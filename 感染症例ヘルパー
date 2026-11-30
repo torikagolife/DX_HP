@@ -1,82 +1,475 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-<meta charset="utf-8">
-<title>感染症例ヘルパー</title>
-<link rel="icon" href="icons/icon32.png">
-<style>
-:root{
-  --ink:#1d2733; --sub:#5b6875; --line:#c3ccd6; --soft:#eef2f6; --accent:#2b5f86;
-  --ok:#1f6b35; --okbg:#dff0e3; --need:#8a6200; --needbg:#fff3c9; --ng:#b4410f; --ngbg:#fde8df;
+"use strict";
+// ============================================================
+// 感染症例ヘルパー v0.3.1（テスト版：J-DOS study 人工関節／脊椎、NOCOTA-II）
+//   感染症例QRで印刷したQRを読み取り、開いている登録シートを埋める
+//   ・データは一切保存しない（読んだら埋めて終わり）
+//   ・登録ボタンは押さない（確認と登録は人が行う）
+// ============================================================
+
+var HOSTS = { "jdos.medicalstream.net":"JD", "nocota2.medicalstream.net":"NC" };
+var REGNAME = { JD:"J-DOS study", NC:"NOCOTA-II" };
+
+// ------------------------------------------------------------
+// シート名と、QRのシート記号 ⇔ ページの job（隠し項目）の対応
+// ------------------------------------------------------------
+var JD_JOB = { NEW:"0new", HAI:"1hai", OPE:"2ope", DRA:"3dra", SSI:"4ssi" };
+var JD_SHEETNAME = { "0new":"新規登録", "1hai":"背景", "2ope":"手術", "3dra":"術後", "4ssi":"SSI" };
+var JD_TYPE = { A:{ code:"01", name:"人工関節" }, S:{ code:"02", name:"脊椎" } };
+
+function sheetName(reg, job){
+  if (reg === "JD") return JD_SHEETNAME[job] || ("不明（" + job + "）");
+  var m;
+  if (job === "0new") return "新規登録";
+  if (job === "2noco") return "参加";
+  if (job === "1com") return "基本情報";
+  if (job === "nop1") return "手術1";
+  if ((m = /^no2(\d)$/.exec(job))) return "手術2（部位" + m[1] + "）";
+  if (job === "nnd0") return "翌日以降1（全身）";
+  if ((m = /^nnd(\d)$/.exec(job))) return "翌日以降2（部位" + m[1] + "）";
+  if ((m = /^nss(\d)$/.exec(job))) return "SSI関連情報（部位" + m[1] + "）";
+  if (job === "ngap") return "合併症";
+  if (job === "ntn") return "転帰等情報";
+  return "不明（" + job + "）";
 }
-*{ box-sizing:border-box; }
-body{
-  margin:0; font-family:"BIZ UDPGothic","Yu Gothic UI","Meiryo",sans-serif;
-  color:var(--ink); font-size:13px; line-height:1.5; background:#f6f8fa;
+function jobForQr(q){
+  if (q.reg === "JD") return JD_JOB[q.sheet] || "";
+  var map = { NEW:"0new", COM:"1com", OP1:"nop1", ND1:"nnd0" };
+  if (q.sheet === "OP2") return q.site ? "no2" + q.site : "";
+  return map[q.sheet] || "";
 }
-header{ display:flex; align-items:center; gap:6px; padding:10px 12px; background:#fff; border-bottom:1px solid var(--line); }
-header h1{ margin:0; font-size:15px; }
-header .v{ margin-left:auto; color:var(--sub); font-size:11px; }
-section{ margin:10px; padding:10px 12px; background:#fff; border:1px solid var(--line); border-radius:8px; }
-h2{ margin:0 0 6px; font-size:12px; color:var(--sub); font-weight:600; }
-dl{ display:grid; grid-template-columns:auto 1fr; gap:2px 10px; margin:0; }
-dt{ color:var(--sub); }
-dd{ margin:0; font-weight:600; }
-.code1{ margin-top:8px; padding:6px 8px; background:var(--soft); border-radius:6px; }
-.code1 b{ font-size:18px; letter-spacing:.04em; }
-.muted{ color:var(--sub); }
 
-#scanBox{ border:2px solid var(--line); border-radius:8px; padding:10px; text-align:center; cursor:text; transition:border-color .15s; }
-#scanBox.ready{ border-color:var(--ok); background:var(--okbg); }
-#scanBox .st{ font-weight:700; }
-#scan{ position:absolute; left:-9999px; width:1px; height:1px; }
-#echo{ margin-top:6px; font-family:Consolas,monospace; font-size:10px; color:var(--sub); word-break:break-all; }
-.btns{ display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
-button{ font:inherit; border:1px solid var(--line); background:#fff; border-radius:6px; padding:5px 10px; cursor:pointer; }
-button:hover{ background:var(--soft); }
-button:disabled{ opacity:.45; cursor:default; }
+// ------------------------------------------------------------
+// 全例固定の値（QRには入れず、ここで持つ）
+//   v: 選択肢の先頭2桁 / l: 選択肢の文言に含まれるべき語（取り違え防止）
+//   チェックボックスは v:"1"（外すときは "0"）
+// ------------------------------------------------------------
+var FIXED = {
+  "JD-A": {
+    "0new": [
+      { n:"R0024", v:"01", l:"人工関節" },
+      { n:"R0014", v:"01", l:"満たす" },
+      { n:"R0015", v:"02", l:"該当しない" },
+      { n:"R0013", v:"03", l:"オプトアウト" }
+    ],
+    "1hai": [
+      { n:"R0183", v:"01", l:"なし" },
+      { n:"R0185", v:"02", l:"あり" }
+    ],
+    "2ope": [
+      { n:"R0242", v:"02", l:"あり" },
+      { n:"C0251", v:"1" },
+      { n:"R0277", v:"03", l:"1時間未満" },
+      { n:"R0278", v:"03", l:"24時間未満" },
+      { n:"R0281", v:"02", l:"アルコール含有ポビドンヨード" },
+      { n:"R0285", v:"02", l:"ヨードあり" },
+      { n:"R0287", v:"01", l:"なし" },
+      { n:"R0288", v:"02", l:"あり" },
+      { n:"R0290", v:"01", l:"なし" },
+      { n:"R0291", v:"01", l:"なし" }
+    ],
+    "3dra": [
+      { n:"R0301", v:"01", l:"なし" }
+    ]
+  },
+  "JD-S": {
+    "0new": [
+      { n:"R0024", v:"02", l:"脊椎" },
+      { n:"R0014", v:"01", l:"満たす" },
+      { n:"R0015", v:"02", l:"該当しない" },
+      { n:"R0013", v:"03", l:"オプトアウト" }
+    ],
+    "1hai": [
+      { n:"R0183", v:"01", l:"なし" },
+      { n:"R0185", v:"01", l:"なし" }
+    ],
+    "2ope": [
+      { n:"R0242", v:"02", l:"あり" },
+      { n:"C0251", v:"1" },
+      { n:"R0277", v:"03", l:"1時間未満" },
+      { n:"R0281", v:"02", l:"アルコール含有ポビドンヨード" },
+      { n:"R0285", v:"02", l:"ヨードあり" },
+      { n:"R0288", v:"02", l:"あり" },
+      { n:"R0289", v:"01", l:"なし" },
+      { n:"R0290", v:"01", l:"なし" },
+      { n:"R0291", v:"01", l:"なし" }
+    ]
+  }
+};
+// NOCOTA-II：シートの種類と割付で決まる値
+function ncFixed(job, info){
+  if (job === "2noco") return [
+    { n:"R0069", v:"01", l:"登録する" },
+    { n:"R0098", v:"01", l:"満たす" },
+    { n:"R0099", v:"02", l:"満たさない" }
+  ];
+  if (/^no2\d$/.test(job)) return [
+    { n:"R3206", v:"01", l:"洗浄" },
+    { n:"R3207", v:"01", l:"使用した" },
+    { n:"C3210", v:"1" }, { n:"C3211", v:"0" }, { n:"C3212", v:"0" }, { n:"C3215", v:"0" }
+  ];
+  if (job === "nnd0"){
+    // 割付：2026/8/1〜9/30 術中のみ、10/1〜1/31 24時間まで投与（サイトの割付表示に合わせる）
+    var al = info.alloc || "";
+    if (/術中のみ/.test(al)) return [
+      { n:"R3151", v:"01", l:"術中のみ" },
+      { n:"R3153", v:"01", l:"0回" }
+    ];
+    if (/24/.test(al)) return [{ n:"R3151", v:"02", l:"24hr未満" }];
+    return [];
+  }
+  if (/^nnd[1-9]$/.test(job)) return [{ n:"R3256", v:"01", l:"なし" }];
+  return [];
+}
+function fixedFor(reg, typeKey, job, info){
+  if (reg === "NC") return ncFixed(job, info);
+  return ((FIXED["JD-" + typeKey] || {})[job] || []).slice();
+}
 
-.msg{ padding:8px 10px; border-radius:6px; margin-bottom:6px; }
-.msg.ok{ background:var(--okbg); color:var(--ok); }
-.msg.ng{ background:var(--ngbg); color:var(--ng); }
-.msg.need{ background:var(--needbg); color:var(--need); }
-ul{ margin:4px 0 0; padding-left:18px; }
-li{ margin:1px 0; }
-.small{ font-size:11px; }
-</style>
-</head>
-<body>
-<header>
-  <img src="icons/icon32.png" width="20" height="20" alt="">
-  <h1>感染症例ヘルパー</h1>
-  <span class="v">v0.3.0 テスト版</span>
-</header>
+// QRで送れない日本語の決まり文句（QRには記号だけ入れる）
+var TEXTCODE = {
+  JD: { T0305:{ K1:"糖尿病ではないため" } },
+  NC: { T3112:{ K1:"神経ブロック", K2:"局所麻酔", K3:"神経ブロック・局所麻酔" } }
+};
 
-<section>
-  <h2>開いているページ</h2>
-  <div id="page" class="muted">確認中…</div>
-</section>
+// ============================================================
+// ページ側で動かす関数（chrome.scripting で注入。外の変数は使えない）
+// ============================================================
 
-<section>
-  <h2>QRを読み取る</h2>
-  <div id="scanBox" tabindex="-1">
-    <div class="st" id="scanState">ここをクリックしてから読み取ってください</div>
-    <div class="small muted">読み取ると、開いているシートにそのまま入力します</div>
-    <input type="password" id="scan" autocomplete="off" aria-label="QRの読み取り欄">
-    <div id="echo"></div>
-  </div>
-  <div class="btns">
-    <button id="btnFixed">固定値だけ入力</button>
-    <button id="btnClear">色付けを消す</button>
-    <button id="btnReload">ページ情報を更新</button>
-  </div>
-</section>
+// ページ情報を読む
+function pgReadInfo(){
+  var f = document.forms.sheet;
+  function g(n){
+    if (!f) return "";
+    var e = f.querySelector('input[type="hidden"][name="' + n + '"]');
+    return e ? e.value : "";
+  }
+  return {
+    hasForm: !!f,
+    title: document.title,
+    job: g("job"),
+    mode: g("mode"),
+    type: g("R0024"),
+    age: g("T0010"),
+    sex: g("R0011"),
+    op: g("T0205") || g("T0017"),
+    code1: g("T0007"),
+    code2: g("T0012"),
+    alloc: g("R0008")
+  };
+}
 
-<section id="resultSec" hidden>
-  <h2>結果</h2>
-  <div id="result"></div>
-</section>
+// 値を埋める（ページのJSを使うため MAIN world で実行）
+function pgFill(items){
+  var f = document.forms.sheet;
+  if (!f) return { error:"入力フォームが見つかりません" };
 
-<script src="sidepanel.js"></script>
-</body>
-</html>
+  var OK = "2px solid #1f9d4c", NEEDBG = "#fff3c9", OKBG = "#dff0e3";
+  function vis(el){ return !!(el.offsetParent || el.getClientRects().length); }
+  function byName(n){
+    return Array.prototype.filter.call(f.querySelectorAll('[name="' + n + '"]'), function(e){ return e.type !== "hidden"; });
+  }
+  function labelOf(el){
+    var tr = el.closest("tr");
+    while (tr){
+      var c = tr.cells && tr.cells[0];
+      var t = c ? c.innerText.replace(/\[\?\]/g, "").replace(/\s+/g, " ").trim() : "";
+      if (t) return t.slice(0, 30);
+      tr = tr.parentElement ? tr.parentElement.closest("tr") : null;
+    }
+    return el.name;
+  }
+  function mark(el){
+    el.setAttribute("data-kq", "1");
+    if (el.type === "radio" || el.type === "checkbox"){ el.style.outline = OK; el.style.outlineOffset = "1px"; }
+    else el.style.background = OKBG;
+  }
+
+  var res = { ok:[], skip:[], bad:[], need:[] };
+  var done = {};
+
+  items.forEach(function(it){
+    var els = byName(it.n);
+    if (!els.length){ res.skip.push(it.n); return; }
+    var t = els[0].type;
+    if (t === "radio"){
+      var c = els.filter(function(e){ return e.value === it.v || e.value.indexOf(it.v + " ") === 0; });
+      if (it.l) c = c.filter(function(e){ return e.value.indexOf(it.l) >= 0; });
+      if (!c.length){ res.bad.push(labelOf(els[0]) + "（" + it.v + (it.l ? " " + it.l : "") + " が見つからない）"); return; }
+      var tgt = c.filter(vis)[0] || c[0];
+      tgt.checked = true;
+      mark(tgt);
+      // 選ぶと下の欄が出る仕組み（J-DOS新規登録の分類など）。参照先が無いページもあるので失敗は無視
+      if (/openclose/.test(tgt.getAttribute("onclick") || "") && typeof window.openclose === "function"){ try { window.openclose(); } catch (e) {} }
+      res.ok.push(labelOf(tgt) + "：" + tgt.value.replace(/^\d+\s*/, ""));
+    } else if (t === "checkbox"){
+      els[0].checked = (it.v === "1");
+      mark(els[0]);
+      var nm = els[0].value.replace(/^\d+\s*/, "");
+      if (it.v === "1") res.ok.push(labelOf(els[0]) + "：" + nm + " ✓");
+    } else {
+      els[0].value = it.v;
+      els[0].dispatchEvent(new Event("input", { bubbles:true }));
+      els[0].dispatchEvent(new Event("change", { bubbles:true }));
+      mark(els[0]);
+      res.ok.push(labelOf(els[0]) + "：" + it.v);
+    }
+    done[it.n] = true;
+  });
+
+  // 「もう一度押すと外れる」仕組みの記憶をリセット
+  try { window.lastfocus = 0; } catch (e) {}
+
+  // 人が入力する項目：表示されているのに未選択のラジオ
+  var seen = {};
+  Array.prototype.forEach.call(f.elements, function(el){
+    if (el.type !== "radio" || seen[el.name] || done[el.name] || !vis(el)) return;
+    seen[el.name] = true;
+    var g = byName(el.name).filter(vis);
+    if (!g.some(function(e){ return e.checked; })){
+      var tr = el.closest("tr");
+      if (tr){ tr.style.background = NEEDBG; tr.setAttribute("data-kq", "1"); }
+      res.need.push(labelOf(el));
+    }
+  });
+  return res;
+}
+
+// 色付けを消す
+function pgClear(){
+  document.querySelectorAll("[data-kq]").forEach(function(el){
+    el.style.outline = ""; el.style.outlineOffset = ""; el.style.background = "";
+    el.removeAttribute("data-kq");
+  });
+  return true;
+}
+
+// ============================================================
+// サイドバー側
+// ============================================================
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+var cur = { tab:null, reg:"", info:null };
+
+async function activeTab(){
+  var tabs = await chrome.tabs.query({ active:true, currentWindow:true });
+  return tabs[0] || null;
+}
+async function run(tabId, func, args, world){
+  var r = await chrome.scripting.executeScript({ target:{ tabId:tabId }, func:func, args:args || [], world:world || "ISOLATED" });
+  return r && r[0] ? r[0].result : null;
+}
+function hostOf(url){ try { return new URL(url).host; } catch (e) { return ""; } }
+function pageTypeKey(info){
+  var c = (info && info.type || "").slice(0, 2);
+  if (c === "01") return "A";
+  if (c === "02") return "S";
+  return "";
+}
+function fmtOpDate(op8){ return op8 ? op8.slice(0,4) + "/" + op8.slice(4,6) + "/" + op8.slice(6,8) : ""; }
+
+async function refresh(){
+  var tab = await activeTab();
+  cur.tab = tab; cur.reg = ""; cur.info = null;
+  var reg = tab && tab.url ? HOSTS[hostOf(tab.url)] : "";
+  if (!reg){
+    $("page").innerHTML = '<span class="muted">J-DOS study または NOCOTA-II のページを開いてください。</span>';
+    return;
+  }
+  cur.reg = reg;
+  var info = null;
+  try { info = await run(tab.id, pgReadInfo); } catch (e) {}
+  cur.info = info;
+  if (!info || !info.hasForm){
+    $("page").innerHTML = esc(REGNAME[reg]) + '<br><span class="muted">入力シートではないページです（症例一覧・確認画面など）。</span>';
+    return;
+  }
+  var html = "<dl><dt>登録先</dt><dd>" + esc(REGNAME[reg]) + "</dd>" +
+             "<dt>シート</dt><dd>" + esc(sheetName(reg, info.job)) + "</dd>";
+  if (info.job !== "0new"){
+    if (reg === "JD"){
+      var tk = pageTypeKey(info);
+      html += "<dt>分類</dt><dd>" + esc(tk ? JD_TYPE[tk].name : info.type) + "</dd>";
+    } else if (info.alloc){
+      html += "<dt>割付</dt><dd>" + esc(info.alloc.replace(/^\d+\s*/, "")) + "</dd>";
+    }
+    if (info.age) html += "<dt>患者</dt><dd>" + esc(info.age) + "歳　" + esc(info.sex.replace(/^\d+\s*/, "")) + "</dd>";
+    if (info.op) html += "<dt>手術日</dt><dd>" + esc(info.op) + "</dd>";
+  }
+  html += "</dl>";
+  if (info.code1) html += '<div class="code1">コード1　<b>' + esc(info.code1) + '</b><div class="small muted">紙の「コード1」欄に控えてください</div></div>';
+  $("page").innerHTML = html;
+}
+
+// ------------------------------------------------------------
+// QRの解釈とチェック
+//   KQ1/登録先/分類/シート/AG年齢/SX性別/OP手術日/(ST部位)/項目名-値/...
+// ------------------------------------------------------------
+function parseQr(text){
+  var t = String(text || "").trim().toUpperCase();
+  var p = t.split("/");
+  if (p[0] !== "KQ1" || p.length < 4) return { error:"感染症例QRで作ったQRではないようです。" };
+  var q = { reg:p[1], type:p[2], sheet:p[3], age:"", sex:"", op:"", site:"", items:[] };
+  for (var i=4;i<p.length;i++){
+    var tok = p[i];
+    if (!tok) continue;
+    var k = tok.indexOf("-");
+    if (k < 0){
+      if (/^AG\d+$/.test(tok)) q.age = tok.slice(2);
+      else if (/^SX\d$/.test(tok)) q.sex = tok.slice(2);
+      else if (/^OP\d{8}$/.test(tok)) q.op = tok.slice(2);
+      else if (/^ST\d$/.test(tok)) q.site = tok.slice(2);
+      continue;
+    }
+    q.items.push({ n:tok.slice(0, k), v:tok.slice(k + 1) });
+  }
+  return q;
+}
+
+function checkQr(q, info){
+  var errs = [];
+  if (q.reg === "JD" && q.sheet === "SSI") return ["SSIシートはQRでの入力はありません。"];
+  var job = jobForQr(q);
+  if (!job) return ["QRのシート記号（" + q.sheet + "）が不明です。"];
+  if (info.job !== job){
+    errs.push("このQRは「" + sheetName(q.reg, job) + "」用です。今開いているのは「" + sheetName(q.reg, info.job) + "」です。");
+    return errs;
+  }
+  if (q.reg === "JD" && !JD_TYPE[q.type]) errs.push("QRの分類（" + q.type + "）が不明です。");
+  if (info.job === "0new") return errs;   // 新規登録はページ側に照合する情報が無い
+
+  if (q.reg === "JD"){
+    var tk = pageTypeKey(info);
+    if (tk && tk !== q.type) errs.push("分類が違います（ページ：" + JD_TYPE[tk].name + "／QR：" + (JD_TYPE[q.type] ? JD_TYPE[q.type].name : q.type) + "）。");
+  }
+  if (q.age && info.age && String(parseInt(info.age, 10)) !== String(parseInt(q.age, 10)))
+    errs.push("年齢が違います（ページ：" + info.age + "歳／QR：" + q.age + "歳）。別の患者のQRかもしれません。");
+  if (q.sex && info.sex && info.sex.slice(0, 2) !== "0" + q.sex)
+    errs.push("性別が違います（ページ：" + info.sex.replace(/^\d+\s*/, "") + "／QR：" + (q.sex === "1" ? "男" : "女") + "）。別の患者のQRかもしれません。");
+  if (q.op && info.op && info.op.replace(/\D/g, "") !== q.op)
+    errs.push("手術日が違います（ページ：" + info.op + "／QR：" + fmtOpDate(q.op) + "）。別の患者のQRかもしれません。");
+  return errs;
+}
+
+// エラーの見出し（どんな種類の間違いか）
+function alertHead(title, extra){
+  var all = [title].concat(extra || []).join(" ");
+  if (/別の患者/.test(all)) return "⛔ 別の患者のQRかもしれません";
+  if (/」用です。今開いているのは|シートはQRでの入力はありません/.test(all)) return "⛔ QRとシートが違います";
+  if (/用です。開いているのは/.test(all)) return "⛔ 登録先が違います";
+  if (/分類が違います/.test(all)) return "⛔ 分類が違います";
+  if (/感染症例QRで作ったQRではない/.test(all)) return "⛔ 読み取れないQRです";
+  return "⛔ 入力できませんでした";
+}
+function setScanError(on){
+  box.classList.toggle("err", !!on);
+  $("scanState").textContent = on ? "⛔ エラー：下の赤い枠を確認してください" : (document.activeElement === scan ? "読み取り待ち" : "ここをクリックしてから読み取ってください");
+}
+
+function showResult(kind, title, res, extra){
+  var sec = $("resultSec");
+  sec.hidden = false;
+  sec.classList.toggle("has-error", kind === "ng");
+  setScanError(kind === "ng");
+  var h = "";
+  if (kind === "ng"){
+    // 何も入力していないことが一目で分かるよう、赤い太枠＋見出し帯で表示する
+    h += '<div class="alert" role="alert">' +
+           '<div class="alert-head">' + esc(alertHead(title, extra)) + '</div>' +
+           '<div class="alert-body">' +
+             '<div class="alert-title">' + esc(title) + '</div>' +
+             (extra && extra.length ? '<ul class="alert-list">' + extra.map(function(x){ return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") +
+             '<div class="alert-foot">J-DOSの画面には<b>何も入力していません</b>。用紙と開いている画面を確かめてから、もう一度読み取ってください。</div>' +
+           '</div></div>';
+  } else {
+    h += '<div class="msg ' + kind + '">' + esc(title) + '</div>';
+  }
+  if (res){
+    if (res.need && res.need.length)
+      h += '<div class="msg need">人が入力する項目（黄色）：' + res.need.length + '件<ul>' + res.need.map(function(x){ return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
+    if (res.bad && res.bad.length)
+      h += '<div class="msg ng">⚠ 入力できなかった項目：' + res.bad.length + '件（手で入力してください）<ul>' + res.bad.map(function(x){ return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
+    if (res.ok && res.ok.length)
+      h += '<details><summary>入力した項目（緑）：' + res.ok.length + '件</summary><ul class="small">' + res.ok.map(function(x){ return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></details>";
+    if (res.skip && res.skip.length)
+      h += '<div class="small muted" style="margin-top:6px">ページに無かったため飛ばした項目：' + esc(res.skip.join("、")) + '</div>';
+  }
+  $("result").innerHTML = h;
+  try { sec.scrollIntoView({ block:"nearest", behavior:"smooth" }); } catch (e) {}
+}
+
+async function fillWith(items, title){
+  var res = await run(cur.tab.id, pgFill, [items], "MAIN");
+  if (!res) return showResult("ng", "入力に失敗しました。ページを再読み込みしてからやり直してください。");
+  if (res.error) return showResult("ng", res.error);
+  if (!res.ok.length && res.skip.length) return showResult("ng", "入力欄が見つかりませんでした。確認画面ではなく入力シートを開いてください。", res);
+  showResult("ok", title, res);
+}
+
+async function onScan(text){
+  $("echo").textContent = text;
+  await refresh();
+  var q = parseQr(text);
+  if (q.error) return showResult("ng", q.error);
+  if (!cur.reg) return showResult("ng", "J-DOS study または NOCOTA-II のページを開いてから読み取ってください。");
+  if (q.reg !== cur.reg) return showResult("ng", "このQRは " + (REGNAME[q.reg] || q.reg) + " 用です。開いているのは " + REGNAME[cur.reg] + " です。");
+  if (!cur.info || !cur.info.hasForm) return showResult("ng", "入力シートを開いてから読み取ってください。");
+
+  var errs = checkQr(q, cur.info);
+  if (errs.length) return showResult("ng", "入力を中止しました", null, errs);
+
+  var job = jobForQr(q);
+  var items = fixedFor(q.reg, q.type, job, cur.info);
+  var dict = TEXTCODE[q.reg] || {};
+  q.items.forEach(function(it){
+    var v = it.v;
+    if (dict[it.n]) v = dict[it.n][v] || "";
+    if (v !== "") items.push({ n:it.n, v:v });
+  });
+  var title = sheetName(q.reg, job) + "に入力しました。内容を確認して「登録」を押してください。";
+  if (job === "0new") title = "新規登録に入力しました。新規登録は後から変更できないので、年齢・性別・IDを特に確認してください。";
+  await fillWith(items, title);
+}
+
+async function onFixedOnly(){
+  await refresh();
+  if (!cur.reg) return showResult("ng", "J-DOS study または NOCOTA-II の入力シートを開いてください。");
+  if (!cur.info || !cur.info.hasForm) return showResult("ng", "入力シートを開いてください。");
+  if (cur.info.job === "0new") return showResult("ng", "新規登録はQRを読み取ってください（年齢・IDなどがQRに入っています）。");
+  var tk = cur.reg === "JD" ? pageTypeKey(cur.info) : "";
+  var fixed = fixedFor(cur.reg, tk, cur.info.job, cur.info);
+  if (!fixed.length){
+    var why = (cur.reg === "NC" && cur.info.job === "nnd0") ? "割付（" + (cur.info.alloc || "不明").replace(/^\d+\s*/, "") + "）から投与期間を決められませんでした。手で選んでください。" : "このシートには全例固定の項目がありません。";
+    return showResult("ng", why);
+  }
+  await fillWith(fixed, "全例固定の項目を入力しました。内容を確認して「登録」を押してください。");
+}
+
+// ------------------------------------------------------------
+// 読み取り欄（type=password にしてIMEを無効化。日本語入力のままでも英数字で入る）
+// ------------------------------------------------------------
+var scan = $("scan"), box = $("scanBox");
+box.addEventListener("click", function(){ scan.focus(); });
+scan.addEventListener("focus", function(){ box.classList.add("ready"); if (!box.classList.contains("err")) $("scanState").textContent = "読み取り待ち"; });
+scan.addEventListener("blur", function(){ box.classList.remove("ready"); if (!box.classList.contains("err")) $("scanState").textContent = "ここをクリックしてから読み取ってください"; });
+scan.addEventListener("keydown", function(e){
+  if (e.key === "Enter" || e.key === "Tab"){
+    e.preventDefault();
+    var v = scan.value; scan.value = "";
+    if (v.trim()){ setScanError(false); onScan(v).finally(function(){ scan.focus(); }); }
+  }
+});
+
+$("btnFixed").addEventListener("click", function(){ onFixedOnly(); });
+$("btnClear").addEventListener("click", async function(){
+  await refresh();
+  if (cur.tab && cur.reg) await run(cur.tab.id, pgClear);
+  $("resultSec").hidden = true;
+  $("resultSec").classList.remove("has-error");
+  setScanError(false);
+});
+$("btnReload").addEventListener("click", refresh);
+
+chrome.tabs.onActivated.addListener(refresh);
+chrome.tabs.onUpdated.addListener(function(id, ch, tab){ if (ch.status === "complete" && tab.active) refresh(); });
+refresh();
