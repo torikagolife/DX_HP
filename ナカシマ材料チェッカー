@@ -1,0 +1,568 @@
+# -*- coding: utf-8 -*-
+"""
+ナカシマ材料チェッカー 🦴
+- タスクトレイ常駐（左クリック：材料表示 / 右クリック：メニュー）
+- シートごとにタブ切替、数量は手入力＋上下ボタン、表示中タブの合計金額を表示
+- 材料一覧（マスタ）は exe と同じフォルダの「材料設定.json」から読む。exe とセットで配布する
+  → 材料設定.json が無い・読めない場合は、メッセージを出して起動しない（コード内に材料データは持たない）
+- 画面下にマスタの最終更新日時を表示
+- 右クリック：材料表示 / 設定エクスポート / 設定インポート / 終了
+- 呼び出し：起動中にもう一度起動すると、起動中の画面を最前面に出す
+  → ショートカットのプロパティで「ショートカットキー」を設定すると、キー1つで呼び出せる
+  （キーボードの監視・レジストリの書き換えは行わない）
+- 共有フォルダ対応：材料画面を表示するたびに材料設定.json の更新を確認し、変わっていれば読み直す
+- スタートアップ起動：shell:startup にショートカットを置く（末尾に --startup でトレイに隠れた状態で起動）
+
+必要: pip install pystray pillow openpyxl
+アイコン作成: python nakashima_checker.py --make-ico  → bone.ico
+"""
+import ctypes
+import os
+import sys
+
+APP_NAME = "ナカシマ材料チェッカー"
+APP_ID = "NakashimaMaterialChecker"
+MUTEX_NAME = "Local\\" + APP_ID
+SHOW_EVENT_NAME = "Local\\" + APP_ID + ".Show"
+
+_MUTEX = None       # 二重起動防止（プロセス終了まで保持）
+SHOW_EVENT = None   # 2つ目の起動から「画面を出して」を受け取るイベント
+
+
+# ===== 二重起動チェック =====
+# 重いライブラリを読み込む前に判定して、ショートカットキーで呼び出したときの反応を速くする
+def _kernel32():
+    import ctypes.wintypes as wt
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateMutexW.argtypes = [wt.LPVOID, wt.BOOL, wt.LPCWSTR]
+    k.CreateMutexW.restype = wt.HANDLE
+    k.CreateEventW.argtypes = [wt.LPVOID, wt.BOOL, wt.BOOL, wt.LPCWSTR]
+    k.CreateEventW.restype = wt.HANDLE
+    k.OpenEventW.argtypes = [wt.DWORD, wt.BOOL, wt.LPCWSTR]
+    k.OpenEventW.restype = wt.HANDLE
+    k.SetEvent.argtypes = [wt.HANDLE]
+    k.WaitForSingleObject.argtypes = [wt.HANDLE, wt.DWORD]
+    k.WaitForSingleObject.restype = wt.DWORD
+    k.CloseHandle.argtypes = [wt.HANDLE]
+    return k
+
+
+def single_instance():
+    """起動済みなら、その画面を呼び出して True を返す。初回起動なら目印を作って False を返す"""
+    global _MUTEX, SHOW_EVENT
+    if os.name != "nt":
+        return False
+    k = _kernel32()
+    _MUTEX = k.CreateMutexW(None, False, MUTEX_NAME)
+    if ctypes.get_last_error() != 183:  # ERROR_ALREADY_EXISTS 以外 ＝ 初回起動
+        SHOW_EVENT = k.CreateEventW(None, False, False, SHOW_EVENT_NAME)  # 自動リセット
+        return False
+    h = k.OpenEventW(0x0002, False, SHOW_EVENT_NAME)  # EVENT_MODIFY_STATE
+    if h:
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)  # 起動中のほうが前面に出られるよう許可
+        k.SetEvent(h)
+        k.CloseHandle(h)
+    else:  # 起動処理の途中などで呼び出せなかった場合
+        ctypes.windll.user32.MessageBoxW(0, "すでに起動しています（タスクトレイの🦴）。", APP_NAME, 0x40)
+    return True
+
+
+if __name__ == "__main__" and "--make-ico" not in sys.argv and single_instance():
+    sys.exit(0)
+
+import json  # noqa: E402
+import queue  # noqa: E402
+import re  # noqa: E402
+import socket  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+import tkinter as tk  # noqa: E402
+from datetime import datetime  # noqa: E402
+from tkinter import filedialog, messagebox, ttk  # noqa: E402
+
+import pystray  # noqa: E402
+from openpyxl import Workbook, load_workbook  # noqa: E402
+from openpyxl.styles import Alignment, Font, PatternFill  # noqa: E402
+from PIL import Image, ImageDraw, ImageFont, ImageTk  # noqa: E402
+
+CONFIG_NAME = "材料設定.json"
+HEADERS = ["名称", "分類番号", "価格", "数量"]
+UI_FONT = "Meiryo UI"
+
+
+def app_dir():
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+CONFIG_PATH = os.path.join(app_dir(), CONFIG_NAME)
+
+# ===== ユーティリティ =====
+def to_int(v):
+    if v is None:
+        return 0
+    if isinstance(v, (int, float)):
+        return int(round(v))
+    s = str(v).replace(",", "").replace("¥", "").replace("￥", "").strip()
+    try:
+        return int(float(s))
+    except ValueError:
+        return 0
+
+
+def parse_qty(s):
+    try:
+        return max(0, int(str(s).strip() or 0))  # 全角数字もOK
+    except ValueError:
+        return 0
+
+
+def config_signature():
+    """材料設定.json の更新日時とサイズ。ファイルが無ければ None"""
+    try:
+        st = os.stat(CONFIG_PATH)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def config_mtime_text():
+    """材料設定.json の最終更新日時（例：2026/10/30 08:05）。ファイルが無ければ None"""
+    try:
+        return datetime.fromtimestamp(os.stat(CONFIG_PATH).st_mtime).strftime("%Y/%m/%d %H:%M")
+    except OSError:
+        return None
+
+
+def read_config_file():
+    """材料設定.json を読む。形式が正しくなければ例外"""
+    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, list) or not all(isinstance(s, dict) and "name" in s and "items" in s for s in data):
+        raise ValueError("材料設定.json の形式が正しくありません")
+    if not data:
+        raise ValueError("材料設定.json に材料が1件も登録されていません")
+    return data
+
+
+def load_config():
+    """起動時の読み込み。材料設定.json が無い・読めない場合は (None, 理由) を返す"""
+    if not os.path.exists(CONFIG_PATH):
+        return None, f"材料設定.json がありません。\n\nexe と同じフォルダに 材料設定.json を置いてから起動してください。\n\n{CONFIG_PATH}"
+    try:
+        return read_config_file(), None
+    except Exception as e:
+        return None, f"材料設定.json を読み込めません。\n\n{e}\n\n{CONFIG_PATH}"
+
+
+def fatal(msg):
+    """画面を作る前に、エラーを表示して終了する"""
+    if os.name == "nt":
+        ctypes.windll.user32.MessageBoxW(0, msg, APP_NAME, 0x10)  # MB_ICONERROR
+    else:
+        print(msg, file=sys.stderr)
+    sys.exit(1)
+
+
+def tmp_path():
+    """一時ファイル名にPC名とプロセスIDを付け、共有フォルダで複数人が同時に保存してもぶつからないようにする"""
+    host = os.environ.get("COMPUTERNAME") or socket.gethostname() or "PC"
+    host = re.sub(r'[\\/:*?"<>|\s]', "_", host)
+    return f"{CONFIG_PATH}.{host}.{os.getpid()}.tmp"
+
+
+def save_config(sheets):
+    tmp = tmp_path()
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(sheets, f, ensure_ascii=False, indent=2)
+        for i in range(10):  # 他のPCが読み込み中で一瞬ロックされている場合は少し待って再試行
+            try:
+                os.replace(tmp, CONFIG_PATH)
+                return
+            except PermissionError:
+                if i == 9:
+                    raise
+                time.sleep(0.2)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def read_excel(path):
+    wb = load_workbook(path, data_only=True, read_only=True)
+    sheets = []
+    for ws in wb.worksheets:
+        items = []
+        for i, row in enumerate(ws.iter_rows(values_only=True)):
+            if i == 0:  # 1行目は見出し
+                continue
+            row = list(row) + [None] * 4
+            name = row[0]
+            if name is None or str(name).strip() == "":  # 名称空欄は無視
+                continue
+            code = "" if row[1] is None else str(row[1]).strip()
+            items.append([str(name).strip(), code, to_int(row[2]), max(0, to_int(row[3]))])
+        if items:
+            sheets.append({"name": ws.title, "items": items})
+    wb.close()
+    return sheets
+
+
+def write_excel(path, sheets):
+    wb = Workbook()
+    wb.remove(wb.active)
+    head_font = Font(bold=True)
+    head_fill = PatternFill("solid", fgColor="DDEBF7")
+    for s in sheets:
+        ws = wb.create_sheet(title=s["name"][:31])
+        ws.append(HEADERS)
+        for c in ws[1]:
+            c.font = head_font
+            c.fill = head_fill
+            c.alignment = Alignment(horizontal="center")
+        for it in s["items"]:
+            ws.append(it)
+        for r in range(2, ws.max_row + 1):
+            ws.cell(r, 3).number_format = "#,##0"
+        for col, w in zip("ABCD", [48, 16, 12, 8]):
+            ws.column_dimensions[col].width = w
+        ws.freeze_panes = "A2"
+    wb.save(path)
+
+
+# ===== アイコン（🦴）=====
+def make_icon_image(size=256):
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    for fp in (r"C:\Windows\Fonts\seguiemj.ttf", "seguiemj.ttf"):
+        try:
+            font = ImageFont.truetype(fp, int(size * 0.78))
+            d.text((size / 2, size / 2), "🦴", font=font, embedded_color=True, anchor="mm")
+            if img.getbbox():
+                return img
+        except Exception:
+            continue
+    # フォントが無い環境用：手描きの骨
+    s, fill, line = size, (250, 245, 230, 255), (140, 115, 90, 255)
+    r = s * 0.13
+    for cx, cy in [(s * .22, s * .40), (s * .22, s * .60), (s * .78, s * .40), (s * .78, s * .60)]:
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill, outline=line, width=max(2, s // 64))
+    d.rectangle([s * .22, s * .42, s * .78, s * .58], fill=fill)
+    return img.rotate(45, resample=Image.BICUBIC)
+
+
+# ===== 本体 =====
+class App:
+    def __init__(self, sheets, start_hidden):
+        self.q = queue.Queue()
+        self.root = tk.Tk()
+        self.root.title(f"🦴 {APP_NAME}")
+        self.root.geometry("680x500")
+        self.root.minsize(480, 300)
+        self.root.attributes("-topmost", True)  # 電子カルテの上に常に表示
+        self.root.option_add("*Font", (UI_FONT, 11))
+        style = ttk.Style()
+        style.configure(".", font=(UI_FONT, 11))
+        style.configure("TNotebook.Tab", padding=(18, 6), font=(UI_FONT, 11, "bold"))
+
+        self.icon_img = make_icon_image()
+        self._tk_icon = ImageTk.PhotoImage(self.icon_img.resize((64, 64), Image.LANCZOS))
+        self.root.iconphoto(True, self._tk_icon)
+        self.root.protocol("WM_DELETE_WINDOW", self.hide)  # ×はトレイに隠す
+
+        self.sheets = sheets
+        self.config_sig = config_signature()  # 読み込んだ時点の材料設定.json の状態
+        self.tabs = []
+        self.build_ui()
+        self.update_master_label()
+        self.root.bind_all("<MouseWheel>", self.on_wheel)
+
+        if start_hidden:
+            self.root.withdraw()
+        else:
+            self.root.after(200, self.show)  # 手動起動時も最前面で表示
+
+        self.tray = pystray.Icon(APP_ID, self.icon_img.resize((64, 64), Image.LANCZOS), APP_NAME, menu=pystray.Menu(
+            pystray.MenuItem("材料表示", lambda: self.q.put(self.show), default=True),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("設定エクスポート", lambda: self.q.put(self.export_excel)),
+            pystray.MenuItem("設定インポート", lambda: self.q.put(self.import_excel)),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("終了", lambda: self.q.put(self.quit)),
+        ))
+        self.tray.run_detached()
+
+        self.stop_listen = threading.Event()
+        self.start_show_listener()  # 2つ目の起動（ショートカットキー等）からの呼び出しを待つ
+
+        self.root.after(100, self.poll)
+
+    def start_show_listener(self):
+        """2つ目に起動されたプロセスからの「画面を出して」を待ち受ける（キーボードは監視しない）"""
+        if not SHOW_EVENT:
+            return
+        k = _kernel32()
+
+        def loop():
+            while not self.stop_listen.is_set():
+                if k.WaitForSingleObject(SHOW_EVENT, 500) == 0:  # WAIT_OBJECT_0
+                    self.q.put(self.show)
+
+        threading.Thread(target=loop, daemon=True).start()
+
+    # --- 画面構築 ---
+    def build_ui(self):
+        status = tk.Frame(self.root, bg="#F1F3F5")
+        status.pack(side="bottom", fill="x")
+        self.master_var = tk.StringVar()
+        self.master_label = tk.Label(status, textvariable=self.master_var, bg="#F1F3F5", fg="#666666",
+                                     font=(UI_FONT, 9), anchor="w", padx=12, pady=2)
+        self.master_label.pack(side="left", fill="x")
+
+        bottom = ttk.Frame(self.root, padding=(12, 8))
+        bottom.pack(side="bottom", fill="x")
+        ttk.Label(bottom, text="合計", font=(UI_FONT, 13)).pack(side="left")
+        self.total_var = tk.StringVar(value="¥0")
+        ttk.Label(bottom, textvariable=self.total_var, font=(UI_FONT, 20, "bold"),
+                  foreground="#C0392B").pack(side="left", padx=(10, 0))
+        ttk.Button(bottom, text="初期値に戻す", command=self.reset).pack(side="right")
+
+        self.nb = ttk.Notebook(self.root)
+        self.nb.pack(side="top", fill="both", expand=True, padx=8, pady=(8, 0))
+        self.nb.bind("<<NotebookTabChanged>>", lambda e: self.update_total())
+        self.build_tabs()
+
+    def build_tabs(self):
+        for t in self.nb.tabs():
+            self.nb.forget(t)
+        self.tabs = []
+        for sheet in self.sheets:
+            outer = ttk.Frame(self.nb)
+            canvas = tk.Canvas(outer, highlightthickness=0, bg="white")
+            vsb = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+            canvas.configure(yscrollcommand=vsb.set)
+            vsb.pack(side="right", fill="y")
+            canvas.pack(side="left", fill="both", expand=True)
+            inner = tk.Frame(canvas, bg="white")
+            win = canvas.create_window((0, 0), window=inner, anchor="nw")
+            inner.bind("<Configure>", lambda e, c=canvas: c.configure(scrollregion=c.bbox("all")))
+            canvas.bind("<Configure>", lambda e, c=canvas, w=win: c.itemconfigure(w, width=e.width))
+            inner.columnconfigure(0, weight=1)
+
+            for col, h in enumerate(HEADERS):
+                tk.Label(inner, text=h, bg="#E8EEF4", anchor="w" if col == 0 else "center",
+                         padx=8, pady=4, font=(UI_FONT, 10, "bold")).grid(row=0, column=col, sticky="nsew")
+
+            tab = {"canvas": canvas, "rows": []}
+            if not sheet["items"]:
+                tk.Label(inner, text="品目なし", bg="white", fg="#999").grid(row=1, column=0, sticky="w", padx=8)
+            for r, (name, code, price, qty) in enumerate(sheet["items"], start=1):
+                var = tk.StringVar(value=str(qty))
+                labels = [
+                    tk.Label(inner, text=name, anchor="w", padx=8, pady=6),
+                    tk.Label(inner, text=code, anchor="center", padx=8),
+                    tk.Label(inner, text=f"¥{price:,}", anchor="e", padx=8),
+                ]
+                for c, w in enumerate(labels):
+                    w.grid(row=r, column=c, sticky="nsew")
+                cell = tk.Frame(inner, bg="white")
+                cell.grid(row=r, column=3, sticky="nsew")
+                sp = ttk.Spinbox(cell, from_=0, to=999, increment=1, width=5, justify="center",
+                                 textvariable=var, font=(UI_FONT, 12))
+                sp.pack(padx=8, pady=3)
+                sp.bind("<FocusIn>", lambda e, s=sp: s.after(1, lambda: s.selection_range(0, "end")))
+                row = {"var": var, "price": price, "init": qty, "labels": labels, "cell": cell}
+                var.trace_add("write", lambda *a, rw=row: self.on_qty_change(rw))
+                tab["rows"].append(row)
+                self.paint_row(row)
+
+            self.nb.add(outer, text=sheet["name"])
+            self.tabs.append(tab)
+        self.update_total()
+
+    def update_master_label(self):
+        """画面最下部にマスタ（材料設定.json）の最終更新日時を表示する"""
+        ts = config_mtime_text()
+        if ts:
+            self.master_var.set(f"マスタ最終更新：{ts}")
+            self.master_label.configure(fg="#666666")
+        else:  # 起動後に材料設定.json が消された・見えなくなった場合
+            self.master_var.set("マスタ：材料設定.json が見つかりません（起動時の内容で表示中）")
+            self.master_label.configure(fg="#C0392B")
+
+    def paint_row(self, row):
+        active = parse_qty(row["var"].get()) > 0
+        bg = "#FFF3CD" if active else "white"
+        fg = "#222222" if active else "#AAAAAA"
+        for w in row["labels"]:
+            w.configure(bg=bg, fg=fg)
+        row["cell"].configure(bg=bg)
+
+    # --- 数量・合計 ---
+    def current_tab(self):
+        if not self.tabs or not self.nb.tabs():
+            return None
+        return self.tabs[self.nb.index(self.nb.select())]
+
+    def on_qty_change(self, row):
+        self.paint_row(row)
+        self.update_total()
+
+    def update_total(self):
+        tab = self.current_tab()
+        total = sum(r["price"] * parse_qty(r["var"].get()) for r in tab["rows"]) if tab else 0
+        self.total_var.set(f"¥{total:,}")
+
+    def reset(self):
+        for tab in self.tabs:
+            for r in tab["rows"]:
+                r["var"].set(str(r["init"]))
+        self.update_total()
+
+    def on_wheel(self, e):
+        tab = self.current_tab()
+        if tab and self.root.state() != "withdrawn":
+            tab["canvas"].yview_scroll(int(-e.delta / 120), "units")
+
+    # --- ウィンドウ表示 ---
+    def show(self):
+        self.root.deiconify()
+        if self.root.state() == "iconic":  # 最小化されていたら戻す
+            self.root.state("normal")
+        self.root.update_idletasks()
+        self.root.lift()
+        self.root.attributes("-topmost", True)  # 常に最前面
+        self.force_foreground()
+        self.root.focus_force()
+        self.check_reload()  # 共有フォルダで他の人が更新していないか確認
+
+    def check_reload(self):
+        """材料設定.json が他のPCで更新されていたら読み直す"""
+        sig = config_signature()
+        if sig is None:  # ファイルが消えた・共有フォルダに届かない場合は、起動時の内容のまま表示を続ける
+            self.update_master_label()
+            return
+        if sig == self.config_sig:
+            return
+        try:
+            sheets = read_config_file()
+        except Exception:
+            return  # 書き込み途中などで読めないときは、次に表示したときに再確認する
+        self.sheets = sheets
+        self.config_sig = sig
+        self.build_tabs()
+        self.update_master_label()
+        messagebox.showinfo(APP_NAME, "マスタが更新されたので初期値に戻ります。", parent=self.root)
+
+    def force_foreground(self):
+        """Windowsのフォアグラウンドロックを回避して確実に最前面＆アクティブにする"""
+        if os.name != "nt":
+            return
+        try:
+            user32 = ctypes.windll.user32
+            hwnd = int(self.root.wm_frame(), 16)
+            fg_tid = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
+            cur_tid = ctypes.windll.kernel32.GetCurrentThreadId()
+            attached = fg_tid != cur_tid and user32.AttachThreadInput(fg_tid, cur_tid, True)
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+            if attached:
+                user32.AttachThreadInput(fg_tid, cur_tid, False)
+        except Exception:
+            pass
+
+    def hide(self):
+        self.root.withdraw()
+
+    # --- Excel 入出力 ---
+    def export_excel(self):
+        self.show()
+        path = filedialog.asksaveasfilename(parent=self.root, title="設定エクスポート",
+                                            defaultextension=".xlsx", initialfile="材料一覧.xlsx",
+                                            filetypes=[("Excel", "*.xlsx")])
+        if not path:
+            return
+        try:
+            write_excel(path, self.sheets)
+            messagebox.showinfo(APP_NAME, f"エクスポートしました。\n{path}", parent=self.root)
+        except PermissionError:
+            messagebox.showerror(APP_NAME, "保存できませんでした。\nそのファイルをExcelで開いていたら閉じてから再実行してください。",
+                                 parent=self.root)
+        except Exception as e:
+            messagebox.showerror(APP_NAME, f"エクスポートに失敗しました。\n{e}", parent=self.root)
+
+    def import_excel(self):
+        self.show()
+        path = filedialog.askopenfilename(parent=self.root, title="設定インポート",
+                                          filetypes=[("Excel", "*.xlsx *.xlsm")])
+        if not path:
+            return
+        try:
+            sheets = read_excel(path)
+        except Exception as e:
+            messagebox.showerror(APP_NAME, f"読み込みに失敗しました。\n{e}", parent=self.root)
+            return
+        if not sheets:
+            messagebox.showerror(APP_NAME, "有効なデータが見つかりませんでした。\n（1行目見出し、A:名称 B:分類番号 C:価格 D:数量）",
+                                 parent=self.root)
+            return
+        summary = "\n".join(f"・{s['name']}（{len(s['items'])}品目）" for s in sheets)
+        if not messagebox.askyesno(APP_NAME, f"現在の設定を上書きします。よろしいですか？\n\n{summary}", parent=self.root):
+            return
+        try:
+            save_config(sheets)
+        except Exception as e:
+            messagebox.showerror(APP_NAME, f"設定の保存に失敗しました。\nexeのフォルダに書き込み権限があるか確認してください。\n{e}",
+                                 parent=self.root)
+            return
+        self.sheets = sheets
+        self.config_sig = config_signature()  # 自分の保存では「更新あり」の表示を出さない
+        self.build_tabs()
+        self.update_master_label()
+        messagebox.showinfo(APP_NAME, "インポートしました。", parent=self.root)
+
+    # --- 終了・キュー処理 ---
+    def quit(self):
+        self.stop_listen.set()
+        self.tray.stop()
+        self.root.destroy()
+
+    def poll(self):
+        try:
+            while True:
+                fn = self.q.get_nowait()
+                try:
+                    fn()
+                except Exception as e:
+                    messagebox.showerror(APP_NAME, f"エラー：{e}")
+        except queue.Empty:
+            pass
+        if self.root.winfo_exists():
+            self.root.after(100, self.poll)
+
+
+def main():
+    if "--make-ico" in sys.argv:
+        out = os.path.join(app_dir(), "bone.ico")
+        make_icon_image(256).save(out, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+        print("作成:", out)
+        return
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # 高DPIでボヤけ防止
+    except Exception:
+        pass
+    sheets, err = load_config()
+    if err:
+        fatal(err)
+    app = App(sheets, start_hidden="--startup" in sys.argv)
+    app.root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
