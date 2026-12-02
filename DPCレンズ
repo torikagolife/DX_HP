@@ -50,6 +50,7 @@ table.t th{position:sticky;top:0;background:#f1ecfa;color:#4b3b75;font-weight:60
 table.t td{padding:5px 8px;border-bottom:1px solid #f0edf6;white-space:nowrap}
 table.t tr:hover td{background:#faf7ff}
 table.t td.n{text-align:right;font-variant-numeric:tabular-nums}
+table.t th.n{text-align:right}
 table.t tr.tot td{background:#f7f3ff;font-weight:700}
 .ok{color:var(--ok);font-weight:700} .ng{color:var(--ng);font-weight:700}
 .muted{color:var(--sub);font-size:12px}
@@ -98,6 +99,10 @@ main{max-width:none;padding:14px 22px 40px}
 .minibar .mb-ico{font-size:16px}
 .minibar .sp{flex:1}
 .minibar b{color:#6d3fd8}
+.mbper{display:flex;align-items:center;gap:5px;font-size:12.5px;color:#5b4b80;background:#faf7ff;border:1px solid #e6dafc;border-radius:12px;padding:4px 8px}
+.mbper select{font-size:12.5px;padding:3px 4px;border-radius:8px;border:1px solid #d9c8ff;background:#fff;color:#4b3a78}
+.mbper button{font-size:11.5px;padding:3px 9px;border-radius:999px}
+.mbper button.on{background:#8b5cf6;color:#fff;border-color:#8b5cf6}
 body.dragging .minibar{outline:2.5px dashed #c4b0f7;outline-offset:3px;background:#f6f0ff}
 #panes .tw{max-height:calc(100vh - 190px) !important}
 .tabs{position:sticky;top:0;z-index:5;background:rgba(251,248,255,.92);backdrop-filter:blur(4px);padding:8px 0;margin-top:-8px}
@@ -155,6 +160,14 @@ input[type=text]:focus,input[type=number]:focus,select:focus{ outline:none; bord
 .modal .mh{ background:linear-gradient(100deg,#f1e9ff,#ffeaf3); border-radius:20px 20px 0 0; }
 .fact{ border-radius:12px; background:linear-gradient(180deg,#fcfaff,#fff); }
 #busy{ color:#8b5cf6; font-size:18px; }
+/* ===== 病院情報の公表 ===== */
+.pubcard{ margin-top:12px }
+.pubh{ display:flex; align-items:center; gap:8px }
+.pubh h2{ margin:0 }
+.pubsec{ margin:22px 0 4px; color:#5b2fc9; font-size:18px }
+.pubdept{ margin:12px 0 4px; color:#4c2fa8 }
+textarea.pubc{ width:100%; margin-top:8px; font-family:inherit; font-size:13px; border:1.5px solid #e9e0f8; border-radius:10px; padding:6px 10px; background:#fdfbff }
+.ngc{ color:#d03b62; font-weight:700 } .warnc{ color:#b37400 }
 /* ===== タブのグループ ===== */
 .tabs{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
 .tgroups{ display:flex; gap:8px; flex-wrap:wrap; }
@@ -164,6 +177,17 @@ input[type=text]:focus,input[type=number]:focus,select:focus{ outline:none; bord
 .tgrp .tn{ display:inline-block; margin-left:6px; font-size:11px; background:#efe6ff; color:#7c4dcc; border-radius:999px; padding:0 7px; }
 .tgrp.on .tn{ background:#8b5cf6; color:#fff; }
 .tsub{ display:flex; gap:6px; flex-wrap:wrap; padding:5px 8px; background:#fff; border:1px solid #efe6fb; border-radius:14px; }
+/* 内訳（クリック）を分かりやすく */
+table.t tbody tr.dbl td:first-child{ position:relative; padding-left:24px }
+table.t tbody tr.dbl td:first-child::before{ content:'🔍'; position:absolute; left:5px; top:50%; transform:translateY(-50%); font-size:11px; opacity:.45 }
+table.t tbody tr.dbl:hover td:first-child::before{ opacity:1 }
+table.t tbody tr.dbl:hover td{ box-shadow:inset 0 1px 0 #d9c8ff, inset 0 -1px 0 #d9c8ff }
+table.t td.pdd{ cursor:pointer } table.t td.pdd:hover{ background:#f3ecff !important; outline:1.5px solid #b79cf5 }
+.ddhint{ display:inline-flex; align-items:center; gap:4px; font-size:11.5px; font-weight:700; color:#6d3fd8; background:#f1eaff; border:1px dashed #b79cf5; border-radius:999px; padding:3px 10px; white-space:nowrap }
+.ddbadge{ display:inline-block; margin-left:8px; font-size:11px; font-weight:700; color:#fff; background:linear-gradient(90deg,#8b5cf6,#c06bd6); border-radius:999px; padding:2px 9px; vertical-align:middle; letter-spacing:.02em }
+.mcsv{ border:1.5px solid #c9b8f5; color:#6d3fd8; background:#faf7ff; font-weight:600 }
+.kpi.kdd{ cursor:pointer } .kpi.kdd .l{ padding-right:46px } .kpi.kdd:hover{ border-color:#b79cf5; box-shadow:0 4px 16px rgba(139,92,246,.18) } .kpi.kdd .kddm{ position:absolute; right:10px; top:8px; font-size:11px; color:#8b5cf6; font-weight:700 }
+.sevbox{ display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; margin-bottom:10px }
 .tsearch .sp{ flex:1 } .tcsv{ border:1.5px solid #c9b8f5; color:#6d3fd8; background:#faf7ff; font-weight:600; padding:4px 12px; font-size:12px; }
 .mbg{ background:rgba(80,60,130,.25); backdrop-filter:blur(2px); }
 </style>
@@ -175,15 +199,18 @@ input[type=text]:focus,input[type=number]:focus,select:focus{ outline:none; bord
   <div class="sp"></div>
   <div id="facName" style="font-weight:700;font-size:15px"></div>
   <button id="btnSet">🛠 設定</button>
-  <button id="btnCfg">⚙ 設定JSON読込</button>
-  <button id="btnPdf">📄 総合レポート(PDF)</button>
-  <button id="btnAllXl">📗 全集計をExcel出力</button>
+  <button id="btnCfg">⚙ 設定JSON</button>
+  <button id="btnPub">📢 病院情報の公表</button>
+  <button id="btnPdf">📄 総合レポート</button>
+  <button id="btnAllXl">📗 全集計Excel</button>
 </header>
 <div id="busy">集計中…</div>
 <main>
   <div id="miniBar" class="minibar hidden">
     <div class="mb-info"><span class="mb-ico">📂</span><span id="mbFiles"></span></div>
     <div class="mb-info"><span class="mb-ico">🧮</span><span id="mbCond"></span></div>
+    <span class="mbper" title="集計する月を切り替え（読み込んだ前の月のデータは、月をまたぐ入院などの計算にそのまま使います）">📅 <select id="mbFrom"></select>〜<select id="mbTo"></select>
+      <button data-per="1">最新月</button><button data-per="3">直近3か月</button><button data-per="all">全期間</button></span>
     <span class="sp"></span>
     <button id="mbAdd" title="ファイルを追加（画面のどこにドロップしてもOK）">＋ ファイル追加</button>
     <button class="pri" id="mbOpen">▼ ファイル・条件を開く</button>
@@ -199,7 +226,8 @@ input[type=text]:focus,input[type=number]:focus,select:focus{ outline:none; bord
         <tr><td><span class="tag">便利</span></td><td>様式3</td><td><code>FF3_All_2609.ff3</code></td><td>病棟の入院料・病床数 → 対象病棟・回復期・届出病床数を自動設定、病床利用率</td></tr>
         <tr><td><span class="tag">更新時</span></td><td>厚労省 別紙7 別表1・2</td><td><code>001707255.xlsx</code> など</td><td>コード一覧の入れ替え（🛠設定からも可）</td></tr>
         <tr><td><span class="tag">初回</span></td><td>設定JSON</td><td><code>dpc_config.json</code></td><td>2回目以降は記憶してるので不要（前の hitsuyodo_config.json もそのまま使える）</td></tr>
-        <tr><td><span class="tag y">不要</span></td><td colspan="3">EFg/Eg/Fg（外来）、En/Fn/Dn/Kn、FF4、.xls版 … 入れても自動でスキップ</td></tr>
+        <tr><td><span class="tag">公表用</span></td><td>Dファイル・外来EF・様式4</td><td><code>Dn_…／EFg_…／FF4_…</code></td><td>📢 病院情報の公表（DPCコード・血液培養・保険区分）</td></tr>
+        <tr><td><span class="tag y">不要</span></td><td colspan="3">Eg/Fg、En/Fn/Kn、.xls版 … 入れても自動でスキップ</td></tr>
       </table>
       <span class="muted">※ファイル名の数字は「施設コード_年月」。月が変わっても同じ形式で読み込めます</span>
     </div>
@@ -256,6 +284,8 @@ var HCore = (function(){
       if (f[0]==='施設コード' && f[3]==='回数管理番号') return 'FF1';
       if (f.length >= 16 && /^[A-Z]{1,3}\d{4,6}$/.test((f[5]||'').trim()) && /^\d{8}$/.test((f[6]||'').trim()) && /^\d+$/.test((f[3]||'').trim())) return 'FF1';
       if (f.length >= 20 && /^[A-Z]{3}\d{4}$/.test((f[6]||'').trim())) return 'H';
+      if (f.length === 5 && /^\d{9}$/.test(f[0].trim()) && /^\d{10}$/.test(f[1].trim()) && /^\d{8}$/.test(f[2].trim()) && /^[1-5]$/.test(f[4].trim())) return 'FF4';
+      if (f.length >= 29 && /^\d{2}$/.test((f[4]||'').trim()) && !/^\d{3}$/.test((f[6]||'').trim()) && (/^[0-9]{4}[0-9xX]{10}$/.test((f[28]||'').trim()) || /(^|[\\\/])Dn?_/i.test(name))) return 'D';
       if (f.length >= 28 && /^\d{3}$/.test((f[6]||'').trim()) && /^\d{2}$/.test((f[4]||'').trim())) {
         if (/EFg|外来/i.test(name)) return 'EFg';
         if ((f[29]||'').trim()==='1') return 'EFg';
@@ -306,6 +336,9 @@ var HCore = (function(){
       stay.wards[ward]=1;
       if (ward) (stay.wd || (stay.wd = {}))[date] = ward;
       var row = (f[6]||'').trim(), kai = (f[9]||'').trim(), nm = (f[10]||'').replace(/[\s　]+$/,'');
+      // 医科保険で入院料（データ区分90・92）を算定した日＝平均在院日数の計算対象になる日
+      if (kubun === '90' || kubun === '92') (stay.ib || (stay.ib = {}))[date] = 1;
+      if (/短期滞在手術等基本料/.test(nm)) { var tn = /短期滞在手術等基本料[３3]/.test(nm) ? 3 : 1; if (!stay.tan || tn === 3) stay.tan = tn; }
       // ---- DPC集計用（退院時処方も含めて数える） ----
       if (row === '000') stay.pts = (stay.pts||0) + ((+f[17]||0) + (+f[18]||0) + (+f[19]||0)) * (+f[20]||1);
       else {
@@ -316,7 +349,14 @@ var HCore = (function(){
         if (kubun==='80' && /休日リハビリテーション加算/.test(nm)) (stay.rhHol || (stay.rhHol = {}))[date] = 1;
         if (inj.indexOf(kubun) >= 0 && kwHit(nm, abxKw)) { var ad = stay.abx || (stay.abx = {}); (ad[date] || (ad[date] = {}))[nm.slice(0,30)] = 1; }
         if (acKb.indexOf(kubun) >= 0 && kwHit(nm, acKw)) { var cd = stay.ac || (stay.ac = {}); (cd[date] || (cd[date] = {}))[nm.slice(0,30)] = 1; }
-        if (/肺血栓塞栓症予防管理料/.test(nm) || kai.indexOf('B001-6')===0) { if (!stay.pte || date < stay.pte) stay.pte = date; }
+        if (/肺血栓塞栓症予防管理料/.test(nm) || kai.indexOf('B001-6')===0 || code === '113006910') { if (!stay.pte || date < stay.pte) stay.pte = date; }
+        // ---- 病院情報の公表（医療の質指標）用 ----
+        var PB = cfg.pub || {};
+        if (code === '160058610') { var bc = stay.bc || (stay.bc = {}); bc[date] = (bc[date]||0) + Math.max(1, +f[11]||0) * (+f[20]||1); }
+        if (kai.indexOf('D018') === 0) { if (!stay.cult || date < stay.cult) stay.cult = date; (stay.cultD || (stay.cultD = {}))[date] = 1; }
+        if (/^6/.test(code) && kwHit(nm, PB.broadKeywords)) { (stay.broad || (stay.broad = {}))[date] = 1; }
+        if (/^6/.test(code) && kwHit(nm, PB.acKeywords)) stay.pubAc = 1;
+        if (kubun === '50') (stay.k50 || (stay.k50 = {}))[code] = 1;
         if (kubun==='50' && /^K\d/.test(kai) && !/加算/.test(nm)) {
           var ko = stay.kops || (stay.kops = []);
           if (!ko.some(function(o){ return o.date===date && o.kai===kai; })) ko.push({date:date, kai:kai, name:nm});
@@ -340,6 +380,36 @@ var HCore = (function(){
     }
     return {rows:n, kept:kept};
   }
+  // 外来EF：血液培養（細菌培養同定検査（血液））だけ数える
+  function parseEFg(text, cfg, st){
+    var lines = text.split(/\r?\n/), n = 0, O = st.bcOut || (st.bcOut = {}); st.efgLoaded = true;
+    for (var i=0;i<lines.length;i++){
+      var f = lines[i].split('\t'); if (f.length < 24) continue;
+      if ((f[8]||'').trim() !== '160058610' || (f[6]||'').trim() === '000') continue;
+      var k = f[1].trim() + '|' + (f[23]||'').trim();
+      O[k] = (O[k]||0) + Math.max(1, +f[11]||0) * (+f[20]||1); n++;
+    }
+    return n;
+  }
+  // Dファイル：データ区分93の分類番号（DPCコード）。入院ごとに直近のものを採用
+  function parseD(text, cfg, st){
+    var lines = text.split(/\r?\n/), n = 0, D = st.dpc || (st.dpc = {});
+    for (var i=0;i<lines.length;i++){
+      var f = lines[i].split('\t'); if (f.length < 29 || (f[4]||'').trim() !== '93') continue;
+      var code = (f[28]||'').trim().toUpperCase(); if (!code) continue;
+      var sk = f[1].trim() + '|' + f[3].trim(), d = (f[17]||'').trim() || (f[2]||'').trim();
+      var cur = D[sk];
+      if (!cur || d >= cur.date) D[sk] = {code:code, name:(f[9]||'').replace(/[\s　]+$/,'').trim(), date:d, coef:(f[29]||'').trim()};
+      n++;
+    }
+    return n;
+  }
+  // 様式4：医療保険外との組合せ（1 医科のみ 2 歯科あり 3 請求なし 4 他制度併用 5 その他）
+  function parseFF4(text, cfg, st){
+    var lines = text.split(/\r?\n/), n = 0, F = st.ff4 || (st.ff4 = {});
+    for (var i=0;i<lines.length;i++){ var f = lines[i].split('\t'); if (f.length < 5 || !/^\d{10}$/.test((f[1]||'').trim())) continue; F[f[1].trim()+'|'+f[2].trim()] = f[4].trim(); n++; }
+    return n;
+  }
   function grpNum(s){ s = String(s||'0').trim(); return /^\d+$/.test(s) ? +s : parseInt(s, 36); }  // 統括診療情報番号（0〜9,A〜）
   // 様式1（FF1）取り込み：病棟グループ期間・入退院情報・病名・手術・FIM
   function parseFF1(text, cfg, st){
@@ -354,7 +424,17 @@ var HCore = (function(){
       var name = (f[16]||'').trim();
       if (code==='A000031') { g.from = P(1); g.to = P(2); }
       else if (code==='A000020') { g.route = P(2); g.refer = P(3); g.fromOut = P(4); g.emg = P(5); g.amb = P(6); }
-      else if (code==='A000030') { g.dis = P(1); g.disTo = P(2); g.outcome = P(3); }
+      else if (code==='A000030') { g.dis = P(1); g.disTo = P(2); g.outcome = P(3); g.death24 = P(4); }
+      else if (code==='A000050') { g.fIppan = P(2); g.fSeishin = P(3); g.fOther = P(4); }
+      else if (code==='A004040') { g.fall = P(2); g.fall3b = P(3); }
+      else if (code==='A004050') { g.restraint = P(2); }
+      else if (code==='A001040') { g.puIn = P(3); g.puMax = P(5); }
+      else if (code==='A004030') { g.nut48 = P(9); }
+      else if (code==='M010010') { g.strokeOnset = P(3); }
+      else if (code==='M040020') { g.pneu = P(2); }
+      else if (code==='CAN0010') { g.canRec = P(3); }
+      else if (code==='CAN0020') { g.tnm = {t:P(3), n:P(4), m:P(5), ver:P(6)}; }
+      else if (code==='CAN0030') { g.canStage = P(3); }
       else if (code==='A000040') { g.dept = P(2); }
       else if (code==='A000080') { g.readm = {type:P(2), reason:P(3)}; }
       else if (/^A0060[1-5]/.test(code)) {
@@ -601,26 +681,42 @@ var HCore = (function(){
         route:pick('route'), emg:pick('emg'), amb:pick('amb'), refer:pick('refer'), fromOut:pick('fromOut'), dept:pick('dept'),
         age:ageAt(pick('birth'), p[1]), sex:pick('sex'), dx1:dx1, dx3:dx3, ops:mo, op:op, opSrc:op ? src : '',
         group: op ? surgeryGroup(cfg, op.k, gIcd) : '',
-        acuteDays:acute, recDays:rec, firstWard:firstW, transDate:trans, pts:ef ? (ef.pts||0) : null, efFull:efFull, hasFF1:!!ff, hasEF:!!ef};
+        acuteDays:acute, recDays:rec, firstWard:firstW, transDate:trans, pts:ef ? (ef.pts||0) : null, efFull:efFull, hasFF1:!!ff, hasEF:!!ef,
+        ff4:(st.ff4 || {})[sk] || '', tan:ef ? (ef.tan || 0) : 0, insOnlyOut:!!(ef && ef.wd && !ef.ib && Object.keys(st.stays).some(function(k){ return st.stays[k].ib; })) || (st.ff4 || {})[sk] === '3'};
     });
     return out;
   }
   // 施設基準式の平均在院日数（対象病棟）：在院患者延日数 ÷ ((新入棟＋新退棟)÷2)
+  // 施設基準式の平均在院日数の材料（在院患者延日数・新入棟・新退棟）
+  //  ・医科保険で入院料を算定していない日（労災・自賠責・自費のみの入院など）は数えない
+  //  ・短期滞在手術等基本料1・3を算定した患者は入院から5日目までを数えない（別表第二）
   function wardCensus(cfg, st, wards){
-    var res = {};
+    var L = cfg.los || {}, res = {}, ex = {ins:{}, insDays:0, tan:{}, tanDays:0};
+    var hasIb = Object.keys(st.stays).some(function(k){ return st.stays[k].ib; });
+    var useIb = hasIb && L.insuredOnly !== false, useTan = L.excludeShortStay !== false;
     var M = function(m){ return res[m] || (res[m] = {pd:0, inn:0, out:0}); };
     Object.keys(st.stays).forEach(function(sk){
       var s = st.stays[sk]; if (!s.wd) return;
-      var ds = Object.keys(s.wd).sort(), dis = s.dis && s.dis !== '00000000' ? s.dis : '';
-      ds.forEach(function(d, i){
-        var inT = wards.indexOf(s.wd[d]) >= 0; if (!inT) return;
-        var prev = s.wd[addDays(d, -1)], next = s.wd[addDays(d, 1)];
-        if (d === s.adm || (prev && wards.indexOf(prev) < 0)) M(d.slice(0,6)).inn++;
+      var ds = Object.keys(s.wd).sort(), dis = s.dis && s.dis !== '00000000' ? s.dis : '', ib = s.ib || {};
+      var ff4no = (st.ff4 || {})[sk] === '3';   // 様式4：保険請求なし
+      var why = function(d){   // その日を数えない理由（''＝数える）
+        if (ff4no) return 'ins';
+        if (useTan && s.tan && diffDays(s.adm, d) < 5) return 'tan';
+        if (useIb && !ib[d] && !(d === dis && ib[addDays(d, -1)])) return 'ins';
+        return '';
+      };
+      var T = function(d){ return !!s.wd[d] && wards.indexOf(s.wd[d]) >= 0 && !why(d); };
+      ds.forEach(function(d){
+        if (wards.indexOf(s.wd[d]) < 0) return;
+        var w = why(d); if (w) { if (w === 'ins') { ex.ins[sk] = 1; ex.insDays++; } else { ex.tan[sk] = 1; ex.tanDays++; } return; }
+        var pd = addDays(d, -1), nd = addDays(d, 1);
+        if (d === s.adm || (s.wd[pd] && !T(pd))) M(d.slice(0,6)).inn++;
         if (d === dis) { M(d.slice(0,6)).out++; return; }          // 退院日は延日数に入れない
         M(d.slice(0,6)).pd++;
-        if (next && wards.indexOf(next) < 0) M(addDays(d, 1).slice(0,6)).out++; // 翌日に他病棟へ転棟
+        if (s.wd[nd] && !T(nd)) M(nd.slice(0,6)).out++;             // 翌日に他病棟へ転棟（または計算対象外になる）
       });
     });
+    Object.defineProperty(res, '_ex', {value:{ins:Object.keys(ex.ins), insDays:ex.insDays, tan:Object.keys(ex.tan), tanDays:ex.tanDays, useIb:useIb, useTan:useTan}, enumerable:false});
     return res;
   }
   // 手術日から連続して投与された日（術当日に無ければ前日・翌日開始も許す）
@@ -633,7 +729,7 @@ var HCore = (function(){
     var names = {}; Object.keys(dates).forEach(function(x){ if (x >= start && x <= last) Object.keys(dates[x]).forEach(function(n){ names[n]=1; }); });
     return {start:start, last:last, post:diffDays(opDate, last), names:Object.keys(names)};
   }
-  return {kwHit:kwHit, stayInfo:stayInfo, surgeryGroup:surgeryGroup, mainOps:mainOps, wardCensus:wardCensus, courseFrom:courseFrom, ageAt:ageAt, grpNum:grpNum, addDays:addDays, diffDays:diffDays, decode:decode, detect:detect, parseH:parseH, parseEF:parseEF, parseFF1:parseFF1, fimSum:fimSum, fimRecords:fimRecords, FIM_ITEMS:FIM_ITEMS, findTransfers:findTransfers, buildStayCalc:buildStayCalc, scoreDay:scoreDay, judge:judge, evaluate:evaluate, coef:coef};
+  return {parseEFg:parseEFg, parseD:parseD, parseFF4:parseFF4, kwHit:kwHit, stayInfo:stayInfo, surgeryGroup:surgeryGroup, mainOps:mainOps, wardCensus:wardCensus, courseFrom:courseFrom, ageAt:ageAt, grpNum:grpNum, addDays:addDays, diffDays:diffDays, decode:decode, detect:detect, parseH:parseH, parseEF:parseEF, parseFF1:parseFF1, fimSum:fimSum, fimRecords:fimRecords, FIM_ITEMS:FIM_ITEMS, findTransfers:findTransfers, buildStayCalc:buildStayCalc, scoreDay:scoreDay, judge:judge, evaluate:evaluate, coef:coef};
 })();
 if (typeof module !== 'undefined') module.exports = HCore;
 </script>
@@ -698,7 +794,7 @@ var MiniXlsx = (function(){
     sheets.forEach(function(s,i){ files.push({name:'xl/worksheets/sheet'+(i+1)+'.xml', data:sheetXml(s.rows)}); });
     return zip(files);
   }
-  return {build:build};
+  return {build:build, zip:zip};
 })();
 </script>
 
@@ -706,7 +802,7 @@ var MiniXlsx = (function(){
 /* ===== UI ===== */
 var CFG = null, ST = null, RES = null, LOADED = [];
 var $ = function(id){ return document.getElementById(id); };
-function resetState(){ ST = {hdays:{}, stays:{}, efMonths:{}, ff1:{}, ff3:null}; LOADED = []; RES=null; }
+function resetState(){ ST = {hdays:{}, stays:{}, efMonths:{}, ff1:{}, ff3:null, dpc:{}, ff4:{}, bcOut:{}}; LOADED = []; RES=null; }
 resetState();
 function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
 function lsSet(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
@@ -723,9 +819,9 @@ function setCfg(obj, src){
   if (!obj || !obj.master || !obj.itemRules) { alert('設定JSONの形式が違うみたい（master / itemRules が無い）'); return; }
   CFG = obj;
   CFG.display = CFG.display || {};
-  CFG.fim = CFG.fim || {upperDaysDefault:90, upperDaysRules:[{icd:'S83',days:60},{icd:'S86',days:60},{icd:'S43',days:60},{icd:'S46',days:60},{icd:'S14',days:150},{icd:'S24',days:150},{icd:'S34',days:150},{icd:'I6',days:150}]};
+  CFG.fim = CFG.fim || {severe:{fimMax:55, levelLabel:'回復期リハビリテーション病棟入院料5'}, upperDaysDefault:90, upperDaysRules:[{icd:'S83',days:60},{icd:'S86',days:60},{icd:'S43',days:60},{icd:'S46',days:60},{icd:'S14',days:150},{icd:'S24',days:150},{icd:'S34',days:150},{icd:'I6',days:150}]};
   CFG.facility = CFG.facility || {};
-  applyDpcDefaults(CFG);
+  applyDpcDefaults(CFG); pubCfg();
   if (!CFG.display.excelPrefix || /^(看護必要度|DPC集計)$/.test(CFG.display.excelPrefix)) CFG.display.excelPrefix = 'DPCレンズ';   // 旧名のままなら新しい名前に
   $('facName').textContent = CFG.facility.name || '';
   document.title = (CFG.facility.name ? CFG.facility.name+' ' : '') + 'DPCレンズ 🔎';
@@ -786,7 +882,9 @@ async function handleFiles(list){
       if (type==='H') { info.rows = HCore.parseH(text, CFG, ST); }
       else if (type==='EF') { var r = HCore.parseEF(text, CFG, ST); info.rows = r.rows; info.kept = r.kept; }
       else if (type==='FF1') { info.rows = HCore.parseFF1(text, CFG, ST); }
-      else if (type==='EFg') { info.note='外来EFは不要なのでスキップ'; }
+      else if (type==='EFg') { info.rows = HCore.parseEFg(text, CFG, ST) || '0'; info.note='外来EF（病院情報の公表の血液培養で使用）'; }
+      else if (type==='D') { info.rows = HCore.parseD(text, CFG, ST); info.note='Dファイル（DPCコード）'; }
+      else if (type==='FF4') { info.rows = HCore.parseFF4(text, CFG, ST); info.note='様式4'; }
       else { info.note='集計に使わないファイルなのでスキップ'; }
       LOADED.push(info);
       await new Promise(function(r){ setTimeout(r,0); });
@@ -801,7 +899,7 @@ function renderFiles(){
   if (!LOADED.length) { $('files').innerHTML=''; return; }
   var hm = {}; Object.keys(ST.hdays).forEach(function(k){ var m=ST.hdays[k].date.slice(0,6); hm[m]=(hm[m]||0)+1; });
   var html = '<table>'+LOADED.map(function(x){
-    var cls = x.type==='H'||x.type==='EF'||x.type==='FF1'||x.type==='FF3' ? 'g' : 'y';
+    var cls = /^(H|EF|FF1|FF3|EFg|D|FF4)$/.test(x.type) ? 'g' : 'y';
     return '<tr><td><span class="tag '+cls+'">'+h(x.type)+'</span></td><td>'+h(x.name)+'</td><td class="muted">'+fmt(x.size/1024)+' KB</td><td class="muted">'+(x.rows!==undefined?fmt(x.rows)+' 行':'')+(x.kept!==undefined?'（必要度関連 '+fmt(x.kept)+'）':'')+(x.note?h(x.note):'')+'</td></tr>';
   }).join('')+'</table>';
   html += '<div class="muted" style="margin-top:4px">Hファイルの月：'+(Object.keys(hm).sort().map(function(m){return mFmt(m)+'（'+fmt(hm[m])+'患者日）';}).join('、')||'なし')+
@@ -824,8 +922,9 @@ function buildOptions(forceWards){
   var prevMs = buildOptions.prevMs || [], changed = prevMs.join() !== ms.join();
   buildOptions.prevMs = ms;
   if (ms.length){
-    if (changed) { $('mFrom').value = ms[Math.max(0,ms.length-3)]; $('mTo').value = ms[ms.length-1]; }   // 月が増減したら直近3か月に
-    else { $('mFrom').value = ms.indexOf(f0)>=0?f0:ms[Math.max(0,ms.length-3)]; $('mTo').value = ms.indexOf(t0)>=0?t0:ms[ms.length-1]; }
+    // 既定は最新月だけ（前の月のファイルは、月をまたぐ入院・直近3か月判定・術前日数などの計算に使う）
+    if (changed) { $('mFrom').value = ms[ms.length-1]; $('mTo').value = ms[ms.length-1]; }
+    else { $('mFrom').value = ms.indexOf(f0)>=0?f0:ms[ms.length-1]; $('mTo').value = ms.indexOf(t0)>=0?t0:ms[ms.length-1]; }
   }
   var wards = {}; Object.keys(ST.hdays).forEach(function(k){ wards[ST.hdays[k].ward]=1; });
   Object.keys(ST.stays).forEach(function(k){ Object.keys(ST.stays[k].wards).forEach(function(w){ if(w) wards[w]=1; }); });
@@ -848,7 +947,25 @@ function foldInputs(on){
   $('btnFold').classList.toggle('hidden', on || !RES);
   if (on) updateMiniBar();
 }
+function syncPeriodBar(){
+  var o = $('mFrom').innerHTML; if ($('mbFrom').innerHTML !== o) { $('mbFrom').innerHTML = o; $('mbTo').innerHTML = o; }
+  $('mbFrom').value = $('mFrom').value; $('mbTo').value = $('mTo').value;
+  var all = Array.prototype.map.call($('mFrom').options, function(x){ return x.value; }), sel = selMonths(), last = all[all.length-1];
+  var mode = sel.length === 1 && sel[0] === last ? '1' : sel.length === Math.min(3, all.length) && sel[sel.length-1] === last && all.length > 1 ? '3' : sel.length === all.length && all.length > 1 ? 'all' : '';
+  document.querySelectorAll('.mbper button').forEach(function(b){ b.classList.toggle('on', b.dataset.per === mode); });
+}
+function setPeriod(from, to){ $('mFrom').value = from; $('mTo').value = to; syncPeriodBar(); if (RES) run(); }
+document.addEventListener('change', function(e){
+  if (e.target && (e.target.id === 'mbFrom' || e.target.id === 'mbTo')) setPeriod($('mbFrom').value, $('mbTo').value);
+});
+document.addEventListener('click', function(e){
+  var b = e.target.closest && e.target.closest('.mbper button'); if (!b) return;
+  var all = Array.prototype.map.call($('mFrom').options, function(x){ return x.value; }); if (!all.length) return;
+  var last = all[all.length-1], n = b.dataset.per === 'all' ? all.length : +b.dataset.per;
+  setPeriod(all[Math.max(0, all.length - n)], last);
+});
 function updateMiniBar(){
+  syncPeriodBar();
   var cnt = {}; LOADED.forEach(function(x){ if (x.type==='H'||x.type==='EF'||x.type==='FF1') cnt[x.type]=(cnt[x.type]||0)+1; });
   var hm = {}; Object.keys(ST.hdays).forEach(function(k){ hm[ST.hdays[k].date.slice(0,6)]=1; });
   var ms = Object.keys(hm).sort();
@@ -871,6 +988,7 @@ document.addEventListener('drop', function(e){
 });
 
 // ===== 📄 総合レポート（印刷→PDF保存） =====
+$('btnPub').onclick = function(){ openPub(); };
 $('btnPdf').onclick = function(){ if (!RES) { alert('先に集計してね'); return; } openReport(); };
 function sheetOf(tabId, name){ var t = TABS.filter(function(x){return x.id===tabId;})[0]; var b = getBuilt(t); var sh = b.sheets.filter(function(x){return x.name===name;})[0]; return sh ? sh.rows : null; }
 // ---------- レポート用の小さな部品 ----------
@@ -1586,7 +1704,7 @@ var TABS = [
   {id:'ope', g:'ope', label:'🔪 術式別', build:buildOpe},
   {id:'abx', g:'ope', label:'💊 術後抗菌薬', build:buildAbx},
   {id:'dvt', g:'ope', label:'🦵 DVT予防', build:buildDvt},
-  {id:'trans', g:'reh', label:'🔄 回復期転棟', build:buildTransfer},
+  {id:'trans', g:'reh', label:'🔄 回復期 転入・転出', build:buildTransfer},
   {id:'rehab', g:'reh', label:'🦿 リハ単位', build:buildRehab},
   {id:'fim', g:'reh', label:'🏃 FIM', build:buildFim},
   {id:'coding', g:'dq', label:'🏷 病名コーディング', build:buildCoding},
@@ -1629,10 +1747,10 @@ function tableHtml(rows, opt){
   var tid = 't'+(++TID);
   TBL[tid] = {head:rows[0], body:rows.slice(1), opt:opt, q:''};
   // すべての表に検索とCSVダウンロードを付ける
-  return '<div class="tblbox" data-tid="'+tid+'">' +
-    '<div class="tsearch"><input type="text" class="tq" data-tid="'+tid+'" placeholder="🔍 一覧を検索（ID・病名・病棟・コード…／スペースでAND）"><span class="muted tcount"></span><span class="sp"></span><button class="tcsv" data-tid="'+tid+'" title="この表をCSVでダウンロード（検索中は絞り込んだ行だけ）">⬇ CSV</button></div>' +
+  return '<div class="tblbox'+(opt.onDbl?' hasdd':'')+'" data-tid="'+tid+'">' +
+    '<div class="tsearch"><input type="text" class="tq" data-tid="'+tid+'" placeholder="🔍 一覧を検索（ID・病名・病棟・コード…／スペースでAND）"><span class="muted tcount"></span><span class="sp"></span>'+(opt.onDbl?'<span class="ddhint" title="行をクリックすると、その行に含まれる患者の一覧（内訳）が開きます">👆 行をクリックで内訳</span>':'')+'<button class="tcsv" data-tid="'+tid+'" title="この表をCSVでダウンロード（検索中は絞り込んだ行だけ）">⬇ CSV</button></div>' +
     '<div class="tin">'+tableInner(tid)+'</div>' +
-    (opt.onDbl ? '<div class="muted" style="margin-top:4px">💡 行をダブルクリックで詳細</div>' : '') + '</div>';
+    '</div>';
 }
 function tableHits(T){
   var qs = (T.q||'').toLowerCase().split(/\s+/).filter(Boolean), idx = [];
@@ -1656,7 +1774,9 @@ function tableInner(tid){
   var T = TBL[tid], opt = T.opt, head = T.head, lim = opt.limit || maxRows();
   var idx = tableHits(T);
   T.hits = idx.length;
-  var s = '<div class="tw"'+(opt.maxh?' style="max-height:'+opt.maxh+'px"':'')+'><table class="t"><thead><tr>'+head.map(function(c){return '<th>'+h(c)+'</th>';}).join('')+'</tr></thead><tbody>';
+  // 数字の列は見出しも右寄せ（見出しと数字の位置をそろえる）
+  if (!T.numCol) { T.numCol = head.map(function(_, ci){ var n = 0, t = 0; T.body.forEach(function(r){ var c = r[ci]; if (c === '' || c === null || c === undefined) return; t++; if (typeof c === 'number') n++; }); return t > 0 && n / t >= 0.6; }); }
+  var s = '<div class="tw"'+(opt.maxh?' style="max-height:'+opt.maxh+'px"':'')+'><table class="t"><thead><tr>'+head.map(function(c, ci){return '<th'+(T.numCol[ci] && ci > 0 ? ' class="n"' : '')+'>'+h(c)+'</th>';}).join('')+'</tr></thead><tbody>';
   idx.slice(0,lim).forEach(function(i){
     var r = T.body[i], tot = opt.totalRow && i === T.body.length-1;
     s += '<tr data-ri="'+i+'" class="'+(tot?'tot ':'')+(opt.onDbl?'dbl':'')+'">'+r.map(function(c,ci){
@@ -1680,13 +1800,29 @@ document.addEventListener('input', function(e){
   box.querySelector('.tin').innerHTML = tableInner(tid);
   box.querySelector('.tcount').textContent = T.q ? fmt(T.hits)+' 件ヒット' : '';
 });
-document.addEventListener('dblclick', function(e){
-  var tr = e.target.closest && e.target.closest('tr[data-ri]'); if (!tr) return;
+var LAST_DD = 0;
+document.addEventListener('click', function(e){
+  if (!e.target.closest || e.target.closest('a,button,input,textarea,select,label')) return;
+  var tr = e.target.closest('tr[data-ri]'); if (!tr) return;
   var box = tr.closest('.tblbox'); if (!box) return;
   var T = TBL[box.dataset.tid]; if (!T || !T.opt.onDbl) return;
-  var sel = window.getSelection && window.getSelection(); if (sel) sel.removeAllRanges();
+  var sel = window.getSelection && window.getSelection(); if (sel && String(sel).length > 0) return;   // 文字を選択しているときは開かない
+  if (Date.now() - LAST_DD < 600) return;   // ダブルクリックしても1回だけ
+  LAST_DD = Date.now();
   T.opt.onDbl(T.body[+tr.dataset.ri]);
 });
+document.addEventListener('dblclick', function(){ var sel = window.getSelection && window.getSelection(); if (sel && Date.now() - LAST_DD < 900) sel.removeAllRanges(); });
+// 内訳が開けるカードに「🔍 内訳あり」を付ける
+function markDd(){
+  document.querySelectorAll('.card').forEach(function(c){
+    var h2 = c.querySelector('h2'); if (!h2 || h2.querySelector('.ddbadge')) return;
+    if (!c.querySelector('.tblbox.hasdd, [data-pl], .kpi.kdd')) return;
+    var b = document.createElement('span'); b.className = 'ddbadge'; b.textContent = '🔍 内訳あり'; b.title = '行をクリックすると患者の一覧（内訳）が開きます。内訳画面からCSV・Excelでダウンロードできます';
+    var sp = h2.querySelector('.sp'); if (sp) h2.insertBefore(b, sp); else h2.appendChild(b);
+  });
+}
+var MD_T = 0; new MutationObserver(function(){ clearTimeout(MD_T); MD_T = setTimeout(markDd, 30); }).observe(document.documentElement, {childList:true, subtree:true});
+function rowsCsv(rows){ return '\uFEFF' + rows.map(function(r){ return r.map(csvCell).join(','); }).join('\r\n'); }
 function r1(v){ return isNaN(v)?'':Math.round(v*10)/10; }
 function unfmtYmd(v){ return String(v||'').replace(/\//g,''); }
 function wardCodeOf(name){ if (!CFG) return name; var m = CFG.wardNames||{}; for (var k in m) if (m[k]===name) return k; return name; }
@@ -1696,10 +1832,16 @@ function xlName(){ return (CFG && CFG.display && CFG.display.excelPrefix) || 'DP
 var MODALS = [];
 function openModal(title, html, sheets, after){
   var bg = document.createElement('div'); bg.className = 'mbg'; bg.style.zIndex = 100 + MODALS.length;
-  bg.innerHTML = '<div class="modal"><div class="mh"><h3>'+title+'</h3><span class="sp"></span>'+(sheets&&sheets.length?'<button class="xl mxl">📗 Excel出力</button>':'')+'<button class="mclose">✕ 閉じる</button></div><div class="mb">'+html+'</div></div>';
+  bg.innerHTML = '<div class="modal"><div class="mh"><h3>'+title+'</h3><span class="sp"></span>'+(sheets&&sheets.length?'<button class="mcsv" title="内訳をCSVでダウンロード（表が複数あるときはZIP）">⬇ 内訳CSV</button><button class="xl mxl">📗 Excel出力</button>':'')+'<button class="mclose">✕ 閉じる</button></div><div class="mb">'+html+'</div></div>';
   document.body.appendChild(bg); MODALS.push(bg);
   bg.querySelector('.mclose').onclick = closeModal;
-  bg.addEventListener('mousedown', function(e){ if (e.target === bg) closeModal(); });
+  var t0 = Date.now();
+  bg.addEventListener('mousedown', function(e){ if (e.target === bg && Date.now() - t0 > 700) closeModal(); });
+  if (sheets && sheets.length) bg.querySelector('.mcsv').onclick = function(){
+    var base = xlName()+'_'+title.replace(/<[^>]+>/g,'').replace(/^[^\wぁ-んァ-ヶ一-龠]+/,'').replace(/[\\\/:*?"<>|\s（）()]+/g,'_').replace(/_+$/,'').slice(0,40);
+    if (sheets.length === 1) download(new Blob([rowsCsv(sheets[0].rows)], {type:'text/csv'}), base+'.csv');
+    else download(MiniXlsx.zip(sheets.map(function(sh, i){ return {name:(i+1)+'_'+String(sh.name).replace(/[\\\/:*?"<>|]/g,'_')+'.csv', data:rowsCsv(sh.rows)}; })), base+'_CSV.zip');
+  };
   if (sheets && sheets.length) bg.querySelector('.mxl').onclick = function(){ download(MiniXlsx.build(sheets), xlName()+'_'+title.replace(/<[^>]+>/g,'').replace(/[\\\/:*?"<>|\s]+/g,'_').slice(0,40)+'.xlsx'); };
   if (after) after(bg);
   return bg;
@@ -1778,11 +1920,11 @@ function buildSummary(){
   var i1 = all.p1 + cf, i2 = all.p2 + cf;
   var ok1 = i1 >= c.ratio1.threshold, ok2 = i2 >= c.ratio2.threshold;
   var kp = '<div class="kpis">'+
-    kpi('判定対象 延べ患者数', fmt(all.n), mFmt(RES.months[0])+(RES.months.length>1?'〜'+mFmt(RES.months[RES.months.length-1]):'')+'・'+RES.wards.map(wardName).join('/')) +
-    kpi(c.ratio1.label+' 該当割合', fmt(all.p1,1)+'%', '該当 '+fmt(all.r1)+' 患者日') +
-    kpi(c.ratio1.label+' 指数', fmt(i1,1)+'%', '基準 '+c.ratio1.threshold+'% ／ '+(ok1?(i1<c.ratio1.threshold+warnM()?'達成（余裕'+fmt(i1-c.ratio1.threshold,1)+'pt・注意）':'達成'):'未達'), ok1?(i1<c.ratio1.threshold+warnM()?'warn':'ok'):'ng') +
-    kpi(c.ratio2.label+' 該当割合', fmt(all.p2,1)+'%', '該当 '+fmt(all.r2)+' 患者日') +
-    kpi(c.ratio2.label+' 指数', fmt(i2,1)+'%', '基準 '+c.ratio2.threshold+'% ／ '+(ok2?(i2<c.ratio2.threshold+warnM()?'達成（余裕'+fmt(i2-c.ratio2.threshold,1)+'pt・注意）':'達成'):'未達'), ok2?(i2<c.ratio2.threshold+warnM()?'warn':'ok'):'ng') +
+    kpiD(function(){ showRecList('📋 判定対象の患者日', RES.recs.filter(function(x){ return x.target; })); }, '判定対象 延べ患者数', fmt(all.n), mFmt(RES.months[0])+(RES.months.length>1?'〜'+mFmt(RES.months[RES.months.length-1]):'')+'・'+RES.wards.map(wardName).join('/')) +
+    kpiDd(c.ratio1.label+' 該当割合', fmt(all.p1,1)+'%', '該当 '+fmt(all.r1)+' 患者日（いわゆる重症患者割合）', '', function(){ showRecList('📊 '+h(c.ratio1.label)+' に該当した患者日', RES.recs.filter(function(x){ return x.target && x.r1; })); }) +
+    kpiD(function(){ showRecList('📊 '+h(c.ratio1.label)+' に該当した患者日', RES.recs.filter(function(x){ return x.target && x.r1; })); }, c.ratio1.label+' 指数', fmt(i1,1)+'%', '基準 '+c.ratio1.threshold+'% ／ '+(ok1?(i1<c.ratio1.threshold+warnM()?'達成（余裕'+fmt(i1-c.ratio1.threshold,1)+'pt・注意）':'達成'):'未達'), ok1?(i1<c.ratio1.threshold+warnM()?'warn':'ok'):'ng') +
+    kpiDd(c.ratio2.label+' 該当割合', fmt(all.p2,1)+'%', '該当 '+fmt(all.r2)+' 患者日', '', function(){ showRecList('📊 '+h(c.ratio2.label)+' に該当した患者日', RES.recs.filter(function(x){ return x.target && x.r2; })); }) +
+    kpiD(function(){ showRecList('📊 '+h(c.ratio2.label)+' に該当した患者日', RES.recs.filter(function(x){ return x.target && x.r2; })); }, c.ratio2.label+' 指数', fmt(i2,1)+'%', '基準 '+c.ratio2.threshold+'% ／ '+(ok2?(i2<c.ratio2.threshold+warnM()?'達成（余裕'+fmt(i2-c.ratio2.threshold,1)+'pt・注意）':'達成'):'未達'), ok2?(i2<c.ratio2.threshold+warnM()?'warn':'ok'):'ng') +
     kpi('救急患者応需係数', fmt(cf,2)+'%', '病床'+fmt(+$('bed').value)+' ／ 搬送'+fmt(+$('amb').value)+'件/年') +
     '</div>';
   // 月別
@@ -1804,8 +1946,21 @@ function buildSummary(){
       rrows.push([mFmt(allMonths[i]), ms.map(function(m){return +m.slice(4)+'月';}).join('・'), a.n, r1(a.p1), r1(a.p1+cf), a.p1+cf>=c.ratio1.threshold?'○':'×', r1(a.p2), r1(a.p2+cf), a.p2+cf>=c.ratio2.threshold?'○':'×']);
     }
   }
+  // 基準を満たす患者（実人数）＝いわゆる「重症患者」
+  var tg = recs.filter(function(r){ return r.target; }), gp = groupBy(tg, function(r){ return r.id+'|'+r.adm; });
+  var sevPts = Object.keys(gp).filter(function(k){ return gp[k].some(function(r){ return r.r1 || r.r2; }); });
+  var sevList = function(title, f){
+    var rows = [['データ識別番号','入院日','退院日','判定対象日数','割合①該当日','割合①該当日の割合(%)','割合②該当日','主な該当項目','病棟']];
+    Object.keys(gp).forEach(function(k){ var rr = gp[k]; if (f && !f(rr)) return; var a1 = rr.filter(function(r){return r.r1;}).length, a2 = rr.filter(function(r){return r.r2;}).length, it = {}, wd = {};
+      rr.forEach(function(r){ wd[wardName(r.ward)] = 1; if (r.r1 || r.r2) Object.keys(r.items).forEach(function(x){ it[x] = (it[x]||0) + 1; }); });
+      rows.push([rr[0].id, ymdFmt(rr[0].adm), disFmt(rr[0].id, rr[0].adm), rr.length, a1, r1(pct(a1, rr.length)), a2, Object.keys(it).sort(function(a,b){ return it[b]-it[a]; }).slice(0,4).map(function(x){ return x.replace('_','-')+'×'+it[x]; }).join(' '), Object.keys(wd).join('・')]); });
+    var b = rows.slice(1).sort(function(a,b){ return b[4]-a[4] || b[6]-a[6]; });
+    openModal(title+'（'+fmt(b.length)+'人）', '<div class="facts">'+fact('実患者数', fmt(b.length))+fact('割合①該当の延べ', fmt(b.reduce(function(a,r){return a+r[4];},0))+' 患者日')+'</div>'+tableHtml([rows[0]].concat(b), {search:true, onDbl:onDblPatient(0,1)}), [{name:'患者別',rows:[rows[0]].concat(b)}]);
+  };
+  kp = kp.replace(/<\/div>$/, '') +
+    kpiDd('基準を満たす患者（実人数）', fmt(sevPts.length)+'人', '判定対象 '+fmt(Object.keys(gp).length)+'人中 '+fmt(pct(sevPts.length, Object.keys(gp).length),1)+'%（1日でも割合①②に該当）', '', function(){ sevList('🚨 基準を満たした患者（いわゆる重症患者）', function(rr){ return rr.some(function(r){ return r.r1 || r.r2; }); }); }) + '</div>';
   var html = kp + card('月別の該当患者割合', tableHtml(mrows,{totalRow:true,judge:{5:1,9:1}, onDbl:function(r){ var m = RES.months.filter(function(x){return mFmt(x)===r[0];})[0]; showRecList('📊 '+h(r[0])+' の判定対象患者日', RES.recs.filter(function(x){ return x.target && (!m || x.month===m); })); }}), true) +
-    card('直近3か月ローリング（施設基準の判定単位）', rrows.length>1 ? tableHtml(rrows,{judge:{5:1,8:1}}) : '<div class="muted">Hファイルが3か月分そろうと表示されるよ（今：'+allMonths.length+'か月）</div>') +
+    card('直近3か月ローリング（施設基準の判定単位）', rrows.length>1 ? tableHtml(rrows,{judge:{5:1,8:1}, onDbl:function(r){ var i = allMonths.map(mFmt).indexOf(r[0]); if (i < 2) return; var ms = allMonths.slice(i-2, i+1); showRecList('🔁 '+h(r[0])+' 判定（'+h(r[1])+'）の判定対象患者日', recsAll.filter(function(x){ return x.target && ms.indexOf(x.month) >= 0; })); }}) : '<div class="muted">Hファイルが3か月分そろうと表示されるよ（今：'+allMonths.length+'か月）</div>') +
     '<div class="info">指数＝該当患者割合＋救急患者応需係数（病床あたり年間救急搬送受入件数×'+CFG.criteria.emergencyCoef.factor+'、上限'+(CFG.criteria.emergencyCoef.cap*100)+'%）。退院日・15歳未満などHファイルのTAR区分が「'+CFG.hfile.tarIncludeValues.join('/')+'」以外の日は延べ患者数から除外。</div>';
   var sheets = [{name:'サマリー_月別', rows:mrows}];
   if (rrows.length>1) sheets.push({name:'サマリー_直近3か月', rows:rrows});
@@ -1813,6 +1968,10 @@ function buildSummary(){
   return {html:html, sheets:sheets};
 }
 function warnM(){ return (CFG && CFG.display && +CFG.display.warnMargin) || 0; }
+var KDD = {}, KDDN = 0;
+function kpiD(fn, l, v, s, cls){ return kpiDd(l, v, s, cls, fn); }
+function kpiDd(l, v, s, cls, fn){ var id = 'k' + (++KDDN); KDD[id] = fn; return kpi(l, v, s, cls).replace('<div class="kpi ', '<div data-kdd="'+id+'" title="クリックで内訳" class="kpi kdd ').replace('<div class="l">', '<span class="kddm">🔍 内訳</span><div class="l">'); }
+document.addEventListener('click', function(e){ var k = e.target.closest && e.target.closest('[data-kdd]'); if (!k || !KDD[k.dataset.kdd]) return; if (Date.now() - LAST_DD < 600) return; LAST_DD = Date.now(); KDD[k.dataset.kdd](); });
 function kpi(l, v, s, cls){ return '<div class="kpi '+(cls||'')+'"><div class="l">'+h(l)+'</div><div class="v">'+v+'</div><div class="s">'+h(s||'')+'</div></div>'; }
 
 // ---- 病棟別 ----
@@ -1887,13 +2046,8 @@ function buildItem(){
   });
   // 該当パターン
   var pat = {'C1点以上のみ':0,'A3点以上のみ':0,'A3点以上＋C':0,'A2点のみ(②のみ該当)':0,'A2点＋C':0};
-  recs.forEach(function(r){
-    if (r.A>=3 && r.C>=1) pat['A3点以上＋C']++;
-    else if (r.A>=3) pat['A3点以上のみ']++;
-    else if (r.A===2 && r.C>=1) pat['A2点＋C']++;
-    else if (r.C>=1) pat['C1点以上のみ']++;
-    else if (r.A===2) pat['A2点のみ(②のみ該当)']++;
-  });
+  var patOf = function(r){ return r.A>=3 && r.C>=1 ? 'A3点以上＋C' : r.A>=3 ? 'A3点以上のみ' : r.A===2 && r.C>=1 ? 'A2点＋C' : r.C>=1 ? 'C1点以上のみ' : r.A===2 ? 'A2点のみ(②のみ該当)' : ''; };
+  recs.forEach(function(r){ var k = patOf(r); if (k) pat[k]++; });
   var prow = [['該当パターン','延べ(患者日)','対象延べに占める(%)']];
   Object.keys(pat).forEach(function(k){ prow.push([k, pat[k], r1(pct(pat[k],n))]); });
   // A得点分布
@@ -1903,7 +2057,7 @@ function buildItem(){
   var mx = Math.max.apply(null, rows.slice(1).map(function(r){return r[3];}).concat([1]));
   var barHtml = '<div class="tw" style="max-height:none"><table class="t"><tbody>'+rows.slice(1).map(function(r){ return '<tr><td>'+h(r[0])+'</td><td>'+h(r[1])+'</td><td class="n">'+fmt(r[3])+'</td><td style="width:40%"><span class="bar" style="width:'+(r[3]/mx*100)+'%"></span> '+fmt(r[4],1)+'%</td></tr>'; }).join('')+'</tbody></table></div>';
   var html = card('項目別の該当状況（判定対象 '+fmt(n)+' 患者日）', tableHtml(rows,{onDbl:function(r){ var k = String(r[0]).replace('-','_'); showRecList('🧩 '+h(r[0]+' '+r[1])+' の該当患者日', recs.filter(function(x){ return x.items[k]; })); }}), true) +
-    '<div class="grid2">'+card('どの組み合わせで該当してる？', tableHtml(prow))+'<div>'+card('A得点の分布', tableHtml(arow))+card('C得点の分布', tableHtml(crow))+'</div></div>' +
+    '<div class="grid2">'+card('どの組み合わせで該当してる？', tableHtml(prow, {onDbl:function(r){ showRecList('🧩 '+h(r[0]), recs.filter(function(x){ return patOf(x)===r[0]; })); }}))+'<div>'+card('A得点の分布', tableHtml(arow, {onDbl:function(r){ var v = parseInt(r[0],10); showRecList('🅰 A得点 '+h(r[0])+' の患者日', recs.filter(function(x){ return x.A===v; })); }}))+card('C得点の分布', tableHtml(crow, {onDbl:function(r){ var v = parseInt(r[0],10); showRecList('🅲 C得点 '+h(r[0])+' の患者日', recs.filter(function(x){ return x.C===v; })); }}))+'</div></div>' +
     card('項目別グラフ', barHtml);
   return {html:html, sheets:[{name:'項目別',rows:rows},{name:'該当パターン',rows:prow},{name:'A得点分布',rows:arow},{name:'C得点分布',rows:crow}]};
 }
@@ -1993,12 +2147,65 @@ function buildB(){
   var wrow = [['病棟','延べ','B平均','B3点以上(%)']]; Object.keys(gw).sort().forEach(function(w){ var rr=gw[w]; wrow.push([wardName(w), rr.length, Math.round(rr.reduce(function(s,r){return s+r.B;},0)/rr.length*100)/100, r1(pct(rr.filter(function(r){return r.B>=3;}).length, rr.length))]); });
   var html = '<div class="note">急性期病院B（必要度Ⅱ）ではB項目は該当基準に使わないけど、評価自体は必要。看護補助体制やADLの傾向を見る参考用。B得点＝状態×介助（移乗・口腔清潔・食事摂取・衣服の着脱）＋寝返り＋指示＋危険行動(2点)で計算。</div>' +
     card('B項目 各項目の分布（'+fmt(recs.length)+'患者日）', tableHtml(rows), true) +
-    '<div class="grid2">'+card('B得点の分布', tableHtml(drow))+card('病棟別B得点', tableHtml(wrow))+'</div>';
+    '<div class="grid2">'+card('B得点の分布', tableHtml(drow, {onDbl:function(r){ var v = parseInt(r[0],10); showRecList('🅱 B得点 '+h(r[0])+' の患者日', recs.filter(function(x){ return x.B===v; })); }}))+card('病棟別B得点', tableHtml(wrow, {onDbl:function(r){ showRecList('🅱 '+h(r[0])+' のB項目', recs.filter(function(x){ return wardName(x.ward)===r[0]; })); }}))+'</div>';
   return {html:html, sheets:[{name:'B項目分布',rows:rows},{name:'B得点分布',rows:drow},{name:'病棟別B得点',rows:wrow}]};
 }
 
 // ---- 回復期転棟 ----
 var TBL_TRANS = [];
+// 回復期病棟の入棟・退棟の動き（EFの病棟コードから）
+function recMoves(){
+  var rw = CFG.recoveryWards || [], tw = CFG.targetWards || [], inf = sinfo(), ins = [], outs = [];
+  var fimIn = {}; HCore.fimRecords(CFG, ST).forEach(function(r){ (fimIn[r.id+'|'+r.adm] || (fimIn[r.id+'|'+r.adm] = [])).push(r); });
+  Object.keys(ST.stays).forEach(function(sk){
+    var s = ST.stays[sk]; if (!s.wd) return;
+    var ds = Object.keys(s.wd).sort(), dis = s.dis && s.dis !== '00000000' ? s.dis : '', isR = function(d){ return !!s.wd[d] && rw.indexOf(s.wd[d]) >= 0; };
+    var segIn = '';
+    ds.forEach(function(d){
+      if (!isR(d)) return;
+      var pd = HCore.addDays(d, -1), nd = HCore.addDays(d, 1);
+      if (!isR(pd)) {   // 回復期に入った日
+        segIn = d;
+        if (!s.wd[pd] && d !== s.adm) {   // EFが無い月から入棟中 → 様式1（FIM）の入棟日で補う
+          segIn = '';
+          (fimIn[sk] || []).forEach(function(r){ if (r.inDate && r.inDate <= d && (!r.outDate || r.outDate >= d)) segIn = r.inDate; });
+        }
+        var kind = s.wd[pd] ? (tw.indexOf(s.wd[pd]) >= 0 ? '院内転棟（急性期から）' : '院内転棟（その他病棟から）') : (d === s.adm ? '直接入院' : '');
+        if (kind) ins.push({sk:sk, s:s, date:d, kind:kind, from:s.wd[pd] || ''});
+      }
+      if (!isR(nd)) {   // 回復期から出た日（翌日が回復期以外 or 退院日）
+        var kind2 = '', to = '', od = nd;
+        if (d === dis) { kind2 = '退院'; od = d; }
+        else if (s.wd[nd]) { to = s.wd[nd]; kind2 = tw.indexOf(to) >= 0 ? '急性期病棟へ転出' : 'その他病棟へ転出'; }
+        if (kind2) outs.push({sk:sk, s:s, date:od, kind:kind2, to:to, inDate:segIn, days:segIn ? HCore.diffDays(segIn, d) + (kind2 === '退院' ? 0 : 1) : ''});
+      }
+    });
+  });
+  var inP = function(x){ return RES.months.indexOf(x.date.slice(0,6)) >= 0; };
+  return {ins:ins.filter(inP), outs:outs.filter(inP), inf:inf};
+}
+var MOVE_OUT_HEAD = ['転出日','区分','データ識別番号','入院日','回復期入棟日','回復期の在棟日数','転出先病棟','退院先','退院日','主傷病名','入院中の主たる手術','転出後の手術','再び回復期へ（日付）','入棟時FIM','退棟時FIM'];
+function moveOutRows(list, inf){
+  var fimR = {}; HCore.fimRecords(CFG, ST).forEach(function(r){ fimR[r.id+'|'+r.adm+'|'+r.inDate] = r; });
+  var rows = [MOVE_OUT_HEAD.slice()];
+  list.forEach(function(o){
+    var i = inf[o.sk] || {}, s = o.s, back = '';
+    if (o.kind !== '退院') { var rw = CFG.recoveryWards || []; Object.keys(s.wd).sort().some(function(d){ if (d > o.date && rw.indexOf(s.wd[d]) >= 0) { back = ymdFmt(d); return true; } return false; }); }
+    var after = (i.ops || []).filter(function(x){ return o.kind !== '退院' && x.date >= o.date && !x.add; }).map(function(x){ return ymdFmt(x.date)+' '+x.k+' '+(x.name||''); });
+    var fr = fimR[s.id+'|'+s.adm+'|'+o.inDate] || null;
+    rows.push([ymdFmt(o.date), o.kind, s.id, ymdFmt(s.adm), o.inDate ? ymdFmt(o.inDate) : '（EF読込前から入棟中）', o.days, o.to ? wardName(o.to) : '', o.kind === '退院' ? (DISTO_L[i.disTo] || i.disTo || '') : '', s.dis && s.dis !== '00000000' ? ymdFmt(s.dis) : '入院中',
+      i.dx1 ? i.dx1.icd+' '+i.dx1.name : '', i.op ? ymdFmt(i.op.date)+' '+i.op.k+' '+i.op.name : '', after.join('／'), back,
+      fr && fr.inS ? fr.inS.total : '', fr && fr.outS ? fr.outS.total : '']);
+  });
+  return rows;
+}
+var MOVE_IN_HEAD = ['入棟日','区分','データ識別番号','入院日','転棟元病棟','入院N日目','主傷病名','入院中の主たる手術','術後N日目','退院日'];
+function moveInRows(list, inf){
+  var rows = [MOVE_IN_HEAD.slice()];
+  list.forEach(function(o){ var i = inf[o.sk] || {}, s = o.s;
+    rows.push([ymdFmt(o.date), o.kind, s.id, ymdFmt(s.adm), o.from ? wardName(o.from) : '', HCore.diffDays(s.adm, o.date) + 1, i.dx1 ? i.dx1.icd+' '+i.dx1.name : '', i.op ? ymdFmt(i.op.date)+' '+i.op.k+' '+i.op.name : '', i.op && i.op.date <= o.date ? HCore.diffDays(i.op.date, o.date) : '', s.dis && s.dis !== '00000000' ? ymdFmt(s.dis) : '入院中']); });
+  return rows;
+}
 function buildTransfer(){
   var rw = CFG.recoveryWards || [];
   if (!rw.length) return {html:'<div class="note">設定JSONに recoveryWards（回復期病棟コード）が無いよ。例："recoveryWards":["4F"]</div>', sheets:[]};
@@ -2013,6 +2220,8 @@ function buildTransfer(){
     '転棟日A(参考)','転棟日C(参考)','転棟日 割合①(参考)','転棟日 割合②(参考)',
     '入棟時FIM合計','入棟時FIM運動','入棟時FIM認知','退棟時FIM合計','FIM利得','検出元','注意'];
   var rows = [head];
+  var trI = function(k){ for (var i = 0; i < head.length; i++) if (head[i].indexOf(k) >= 0) return i; return -1; };
+  var trModal = function(title, f){ var b = rows.slice(1).filter(f), t = [head].concat(b); openModal(title+'（'+fmt(b.length)+'件）', tableHtml(t, {search:true, onDbl:onDblPatient(2,3)}), [{name:'一覧',rows:t}]); };
   var n=0, h1=0, h2=0, fimIn=[], postop=[], dxCount={};
   list.forEach(function(t){
     var sk = t.id+'|'+t.adm, ef = ST.stays[sk], ff = ST.ff1[sk];
@@ -2056,18 +2265,38 @@ function buildTransfer(){
   });
   TBL_TRANS = rows.slice(1);
   var avg = function(a){ return a.length ? Math.round(a.reduce(function(x,y){return x+y;},0)/a.length*10)/10 : '-'; };
-  var kp = '<div class="kpis">'+kpi('回復期への転棟', fmt(n)+'件', RES.months.map(mFmt).join('・'))+
-    kpi('急性期最終日 割合①該当', n?fmt(pct(h1,n),1)+'%':'-', fmt(h1)+'件')+
-    kpi('急性期最終日 割合②該当', n?fmt(pct(h2,n),1)+'%':'-', fmt(h2)+'件')+
-    kpi('手術→転棟 平均', avg(postop)+'日', '直近手術日から（'+postop.length+'件）')+
-    kpi('入棟時FIM 平均', avg(fimIn), 'FIMあり '+fimIn.length+'件')+'</div>';
+  var kp = '<div class="kpis">'+kpiD(function(){ trModal('🔄 回復期への転棟', function(){ return true; }); }, '回復期への転棟', fmt(n)+'件', RES.months.map(mFmt).join('・'))+
+    kpiD(function(){ trModal('🔄 急性期最終日に割合①該当', function(r){ return r[trI('割合①')] === '該当'; }); }, '急性期最終日 割合①該当', n?fmt(pct(h1,n),1)+'%':'-', fmt(h1)+'件')+
+    kpiD(function(){ trModal('🔄 急性期最終日に割合②該当', function(r){ return r[trI('割合②')] === '該当'; }); }, '急性期最終日 割合②該当', n?fmt(pct(h2,n),1)+'%':'-', fmt(h2)+'件')+
+    kpiD(function(){ trModal('🔄 手術のあと回復期へ転棟', function(r){ return r[trI('手術日')] !== ''; }); }, '手術→転棟 平均', avg(postop)+'日', '直近手術日から（'+postop.length+'件）')+
+    kpiD(function(){ trModal('🔄 入棟時FIMのある転棟', function(r){ var i = trI('入棟時FIM'); return i >= 0 && r[i] !== ''; }); }, '入棟時FIM 平均', avg(fimIn), 'FIMあり '+fimIn.length+'件')+'</div>';
   var drow = [['主傷病名（ICD10）','件数']];
   Object.keys(dxCount).sort(function(a,b){return dxCount[b]-dxCount[a];}).forEach(function(k){ drow.push([k, dxCount[k]]); });
-  var html = (hasFF1 ? '' : '<div class="note">様式1（FF1_*.txt）が読み込まれてないので、病名・手術・FIMは空欄。転棟日と必要度はEFだけで出してるよ。</div>') + kp +
+  // ---- 転入・転出のまとめ ----
+  var MV = recMoves(), inRows = moveInRows(MV.ins, MV.inf), outRows = moveOutRows(MV.outs, MV.inf);
+  var cntK = function(l, k){ return l.filter(function(o){ return o.kind === k; }).length; };
+  var mvOpen = function(title, li, lo){ var a = moveInRows(li, MV.inf), b = moveOutRows(lo, MV.inf);
+    openModal(title, (li.length ? '<h4 style="margin:4px 0;color:#6d3fd8">⬅ 転入・入棟（'+fmt(li.length)+'件）</h4>'+tableHtml(a, {search:true, onDbl:onDblPatient(2,3)}) : '') + (lo.length ? '<h4 style="margin:12px 0 4px;color:#6d3fd8">➡ 転出・退棟（'+fmt(lo.length)+'件）</h4>'+tableHtml(b, {search:true, onDbl:onDblPatient(2,3)}) : '') + (li.length || lo.length ? '' : '<div class="muted">該当なし</div>'),
+      [li.length ? {name:'転入', rows:a} : null, lo.length ? {name:'転出', rows:b} : null].filter(Boolean)); };
+  var mvHead = ['月','院内転棟（急性期から）','院内転棟（その他）','直接入院','入棟 計','退院','急性期病棟へ転出','その他病棟へ転出','退棟 計'];
+  var mvRow = function(l, li, lo){ return [l, cntK(li,'院内転棟（急性期から）'), cntK(li,'院内転棟（その他病棟から）'), cntK(li,'直接入院'), li.length, cntK(lo,'退院'), cntK(lo,'急性期病棟へ転出'), cntK(lo,'その他病棟へ転出'), lo.length]; };
+  var gi = groupBy(MV.ins, function(o){ return o.date.slice(0,6); }), go = groupBy(MV.outs, function(o){ return o.date.slice(0,6); });
+  var mvRows = [mvHead]; RES.months.forEach(function(m){ mvRows.push(mvRow(mFmt(m), gi[m]||[], go[m]||[])); }); mvRows.push(mvRow('期間合計', MV.ins, MV.outs));
+  var back = MV.outs.filter(function(o){ return o.kind === '急性期病棟へ転出'; });
+  var mvKp = '<div class="kpis">' +
+    kpiDd('⬅ 回復期への入棟', fmt(MV.ins.length)+'件', '院内転棟 '+fmt(MV.ins.length - cntK(MV.ins,'直接入院'))+'・直接入院 '+fmt(cntK(MV.ins,'直接入院')), '', function(){ mvOpen('⬅ 回復期への入棟（転入・直接入院）', MV.ins, []); }) +
+    kpiDd('➡ 回復期からの退棟', fmt(MV.outs.length)+'件', '退院 '+fmt(cntK(MV.outs,'退院'))+'・転出 '+fmt(MV.outs.length - cntK(MV.outs,'退院')), '', function(){ mvOpen('➡ 回復期からの退棟（退院・転出）', [], MV.outs); }) +
+    kpiDd('↩ 急性期病棟へ戻った', fmt(back.length)+'件', back.length ? '転出後の手術あり '+fmt(back.filter(function(o){ return (MV.inf[o.sk]||{}).ops && MV.inf[o.sk].ops.some(function(x){ return x.date >= o.date && !x.add; }); }).length)+'件' : '急性期への転出なし', back.length ? 'warn' : '', function(){ mvOpen('↩ 回復期から急性期病棟へ戻った患者', [], back); }) + '</div>';
+  var mvHtml = mvKp + tableHtml(mvRows, {totalRow:true, search:false, onDbl:function(r){ var m = mOf(r[0]); mvOpen('🔄 '+h(r[0])+' の転入・転出', m ? (gi[m]||[]) : MV.ins, m ? (go[m]||[]) : MV.outs); }}) +
+    '<div class="muted" style="margin-top:6px">EFの病棟コードで、回復期病棟（'+h(rw.map(wardName).join('・'))+'）に入った日・出た日を拾っています。転出日＝転出先の病棟に移った日、退院は退院日。「再び回復期へ」は急性期に戻ったあと、また回復期に入った日。</div>';
+  var html = (hasFF1 ? '' : '<div class="note">様式1（FF1_*.txt）が読み込まれてないので、病名・手術・FIMは空欄。転棟日と必要度はEFだけで出してるよ。</div>') +
+    card('🔄 回復期の転入・転出（まとめ）', mvHtml, true) +
+    card('➡ 回復期からの転出・退棟一覧（'+fmt(outRows.length-1)+'件）', tableHtml(outRows, {search:true, onDbl:onDblPatient(2,3)}), true) +
+    '<h2 class="pubsec">⬅ 回復期への転入（院内転棟）</h2>' + kp +
     card('回復期転棟一覧（'+fmt(n)+'件）', tableHtml(rows,{search:true, onDbl:onDblPatient(2,3)}), true) +
     card('転棟患者の主傷病名', tableHtml(drow,{maxh:360, onDbl:function(r){ var icd = String(r[0]).split(' ')[0]; var tb = TBL_TRANS.filter(function(x){ return x[8]===icd; }); openModal('🔄 '+h(r[0])+' の転棟患者', tableHtml([rows[0]].concat(tb),{search:true, onDbl:onDblPatient(2,3)}), [{name:'転棟',rows:[rows[0]].concat(tb)}]); }})) +
     '<div class="info">転棟日＝EFの病棟コードが回復期病棟（'+rw.map(wardName).join('/')+'）に切り替わった日（様式1の病棟グループ開始日でも確認）。転棟日当日は回復期病棟なのでHファイルの評価対象外 → 「急性期最終日」の判定が正式な必要度、「転棟日(参考)」はEFからA・Cだけ計算した参考値。病名は急性期側の様式1（主傷病名・医療資源を最も投入した傷病名）、FIMは回復期側の様式1（FIM0010 入棟時／退棟時）。</div>';
-  return {html:html, sheets:[{name:'回復期転棟',rows:rows},{name:'転棟_主傷病名',rows:drow}]};
+  return {html:html, sheets:[{name:'回復期_転入転出_月別',rows:mvRows},{name:'回復期_転出退棟',rows:outRows},{name:'回復期_入棟',rows:inRows},{name:'回復期転棟',rows:rows},{name:'転棟_主傷病名',rows:drow}]};
 }
 
 // ---- FIM（回復期リハ） ----
@@ -2094,12 +2323,34 @@ function buildFim(){
   var exOk = ok.filter(function(r){ return !r.exclude.length; });
   var idxAll = fimIndex(ok), idxEx = fimIndex(exOk), exRate = pct(ok.length - exOk.length, ok.length);
   var kp = '<div class="kpis">'+
-    kpi('退棟患者数（FIMあり）', fmt(done.length)+'人', RES.months.map(mFmt).join('・')+'に退棟') +
-    kpi('入棟時FIM → 退棟時FIM', avgOf(ok,function(r){return r.inS.total;})+' → '+avgOf(ok,function(r){return r.outS.total;}), '平均（運動＋認知、126点満点）') +
-    kpi('FIM利得', '+'+avgOf(ok,function(r){return r.gain;}), '運動 +'+avgOf(ok,function(r){return r.gainM;})+' ／ 認知 +'+avgOf(ok,function(r){return r.gainC;}), 'ok') +
-    kpi('平均在棟日数', avgOf(done,function(r){return r.days;})+'日', 'FIM効率 '+avgOf(ok.filter(function(r){return r.days;}),function(r){return r.gainM/r.days;},2)+'（運動利得/日）') +
-    kpi('実績指数（参考・全数）', fmt(idxAll,1), 'Σ運動FIM利得 ÷ Σ(在棟日数÷上限日数)') +
-    kpi('実績指数（除外候補を除く）', fmt(idxEx,1), '除外候補 '+fmt(ok.length-exOk.length)+'人（'+fmt(exRate,1)+'%）') + '</div>';
+    kpiD(function(){ fimList('🏃 退棟患者', done); }, '退棟患者数（FIMあり）', fmt(done.length)+'人', RES.months.map(mFmt).join('・')+'に退棟') +
+    kpiD(function(){ fimList('🏃 入棟時・退棟時FIMのある退棟患者', ok); }, '入棟時FIM → 退棟時FIM', avgOf(ok,function(r){return r.inS.total;})+' → '+avgOf(ok,function(r){return r.outS.total;}), '平均（運動＋認知、126点満点）') +
+    kpiD(function(){ fimList('🏃 FIM利得の大きい順', ok.slice().sort(function(a,b){ return b.gain - a.gain; })); }, 'FIM利得', '+'+avgOf(ok,function(r){return r.gain;}), '運動 +'+avgOf(ok,function(r){return r.gainM;})+' ／ 認知 +'+avgOf(ok,function(r){return r.gainC;}), 'ok') +
+    kpiD(function(){ fimList('🏃 在棟日数の長い順', done.slice().sort(function(a,b){ return (b.days||0) - (a.days||0); })); }, '平均在棟日数', avgOf(done,function(r){return r.days;})+'日', 'FIM効率 '+avgOf(ok.filter(function(r){return r.days;}),function(r){return r.gainM/r.days;},2)+'（運動利得/日）') +
+    kpiD(function(){ fimList('🏃 実績指数の計算に入る患者（全数）', ok); }, '実績指数（参考・全数）', fmt(idxAll,1), 'Σ運動FIM利得 ÷ Σ(在棟日数÷上限日数)') +
+    kpiD(function(){ fimList('🏃 実績指数の除外候補', ok.filter(function(r){ return r.exclude.length; })); }, '実績指数（除外候補を除く）', fmt(idxEx,1), '除外候補 '+fmt(ok.length-exOk.length)+'人（'+fmt(exRate,1)+'%）') + '</div>';
+  // ===== 重症患者（入棟時FIM総得点55点以下）=====
+  var SV = fimSevCfg(), isSev = function(r){ return r.inS && !r.unknownIn && r.inS.total <= SV.fimMax; };
+  var newIn = all.filter(function(r){ return RES.months.indexOf(r.inDate.slice(0,6)) >= 0; });
+  var newJ = newIn.filter(function(r){ return r.inS && !r.unknownIn; }), newS = newJ.filter(isSev);
+  var sevDone = done.filter(isSev), sevOk = sevDone.filter(function(r){ return r.gain !== null && !r.unknownOut; });
+  var rec16 = sevOk.filter(function(r){ return r.gain >= 16; }), rec12 = sevOk.filter(function(r){ return r.gain >= 12; });
+  var sevP = pct(newS.length, newJ.length), rP16 = pct(rec16.length, sevDone.length), rP12 = pct(rec12.length, sevDone.length);
+  var sevTbl = [['入院料','重症患者割合の基準','当院','判定','重症患者回復率の基準（退棟時のFIM改善）','当院','判定']];
+  [['入院料1・2', 40, 16, rP16], ['入院料3・4', 30, 12, rP12], ['入院料5', null, 12, rP12]].forEach(function(x){
+    sevTbl.push([x[0], x[1] === null ? '要件なし' : x[1]+'%以上', r1(sevP), x[1] === null ? '' : (newJ.length ? (sevP >= x[1] ? '○' : '×') : ''), (x[1] === null ? '要件なし（報告は' : '30%以上（') + 'FIM'+x[2]+'点以上改善' + (x[1] === null ? '）' : '）'), r1(x[3]), x[1] === null ? '' : (sevDone.length ? (x[3] >= 30 ? '○' : '×') : '')]); });
+  var gIn = groupBy(newIn, function(r){ return r.inDate.slice(0,6); });
+  var sevM = [['入棟月','新規入棟患者','入棟時FIMあり','重症患者（FIM'+SV.fimMax+'点以下）','重症患者割合(%)','入棟時FIMの平均']];
+  var smr = function(l, rr){ var j = rr.filter(function(r){ return r.inS && !r.unknownIn; }), sv = j.filter(isSev); return [l, rr.length, j.length, sv.length, r1(pct(sv.length, j.length)), avgOf(j, function(r){ return r.inS.total; })]; };
+  RES.months.forEach(function(m){ sevM.push(smr(mFmt(m), gIn[m]||[])); }); sevM.push(smr('期間合計', newIn));
+  var sevHtml = '<div class="sevbox">' +
+      kpiDd('重症患者割合', fmt(sevP,1)+'%', '新規入棟 '+fmt(newJ.length)+'人のうち重症 '+fmt(newS.length)+'人（入棟時FIM'+SV.fimMax+'点以下）', '', function(){ fimList('🚑 新規入棟した重症患者（入棟時FIM'+SV.fimMax+'点以下）', newS); }) +
+      kpiDd('重症患者回復率（16点以上改善）', fmt(rP16,1)+'%', '退棟した重症患者 '+fmt(sevDone.length)+'人のうち '+fmt(rec16.length)+'人（入院料1・2の基準）', '', function(){ fimList('🚑 重症患者のうちFIM16点以上改善した患者', rec16); }) +
+      kpiDd('重症患者回復率（12点以上改善）', fmt(rP12,1)+'%', fmt(rec12.length)+'人（入院料3〜5の基準）', '', function(){ fimList('🚑 重症患者のうちFIM12点以上改善した患者', rec12); }) +
+      kpiDd('退棟した重症患者', fmt(sevDone.length)+'人', '改善が12点未満 '+fmt(sevDone.length - rec12.length)+'人', '', function(){ fimList('🚑 退棟した重症患者（入棟時FIM'+SV.fimMax+'点以下）', sevDone); }) + '</div>' +
+    tableHtml(sevTbl, {search:false, judge:{3:1,6:1}}) +
+    '<div style="margin-top:10px">' + tableHtml(sevM, {totalRow:true, search:false, onDbl:function(r){ var m = mOf(r[0]); fimList('🚑 '+h(r[0])+' に入棟した患者', m ? (gIn[m]||[]) : newIn); }}) + '</div>' +
+    '<div class="muted" style="margin-top:6px">重症の患者＝入棟時に日常生活機能評価10点以上またはFIM総得点'+SV.fimMax+'点以下。DPCデータには日常生活機能評価が無いのでFIMだけで判定しています。重症患者割合は「集計月に新規入棟した患者」、回復率は「集計月に退棟した重症患者」のうち退棟時にFIM総得点が改善した割合（施設基準は直近6か月の新規入院患者・前年8月〜当年7月の退院患者で判定）。FIMに不明(9)がある人は判定から外しています。当院の届出（'+h(SV.levelLabel)+'）では重症患者割合は要件ではありませんが、上位の入院料を目指すときの目安になります。</div>';
   // 月別
   var gm = groupBy(done, function(r){ return r.outDate.slice(0,6); });
   var mrows = [FIM_STAT_HEAD.slice()]; mrows[0][0] = '退棟月';
@@ -2148,20 +2399,23 @@ function buildFim(){
     srow.push([r.id, ymdFmt(r.adm), ymdFmt(r.inDate), dd, r.route, r.age===null?'':r.age, r.dx?r.dx.icd+' '+r.dx.name:'', r.inS?r.inS.total:'', r.inS?r.inS.motor:'', r.mid&&r.mid.s?r.mid.s.total:'', r.mid?ymdFmt(r.mid.date):'', r.upper, r.upper - dd]);
   });
   var html = '<div class="note">🏃 回復期リハビリテーション病棟のFIMを、様式1（FIM0010：入棟時・退棟時FIM）から集計しています。対象は「集計月に<b>退棟</b>した患者」。実績指数は参考値です（算定上限日数は病名から自動で当てているので、🛠設定で確認してね）。</div>' + kp +
+    card('🚑 重症患者割合・重症患者回復率（回復期リハ病棟の施設基準）', sevHtml, false) +
     card('退棟月別', tableHtml(mrows, {dec:{8:2}, totalRow:true, search:false, onDbl:function(r){ var m = RES.months.filter(function(x){return mFmt(x)===r[0];})[0]; fimList('🏃 '+h(r[0])+' に退棟した患者', done.filter(function(x){ return !m || x.outDate.slice(0,6)===m; })); }}), true) +
     '<div class="grid2">' + card('入棟時の運動FIM別（伸びしろ・天井効果）', tableHtml(brows, {dec:{8:2}, search:false, onDbl:function(r){ fimList('🏃 入棟時運動FIM '+h(r[0]), done.filter(function(x){ return band(x)===r[0]; })); }})) +
       card('年齢層別', tableHtml(arows, {dec:{8:2}, search:false, onDbl:function(r){ fimList('🏃 '+h(r[0]), done.filter(function(x){ return ageB(x)===r[0]; })); }})) + '</div>' +
     card('主傷病名別', tableHtml(drows, {dec:{8:2}, onDbl:function(r){ fimList('🏃 '+h(r[0]), done.filter(function(x){ return (x.dx ? x.dx.icd+' '+x.dx.name : '（病名なし）')===r[0]; })); }})) +
-    card('入棟経路別', tableHtml(rrows, {dec:{8:2}, search:false})) +
+    card('入棟経路別', tableHtml(rrows, {dec:{8:2}, search:false, onDbl:function(r){ fimList('🏃 '+h(r[0]), gr[r[0]]||[]); }})) +
     card('FIM 18項目の改善（入棟時→退棟時の平均）', ibars + '<div style="margin-top:10px">' + tableHtml(irows, {dec:{2:2,3:2,4:2}}) + '</div><div class="muted" style="margin-top:6px">7点満点。「自立の割合」は退棟時に6点（修正自立）以上だった人の割合。</div>') +
     card('退棟患者一覧（'+fmt(done.length)+'人）', tableHtml(prow, {search:true, onDbl:onDblPatient(0,1)})) +
     card('入棟中の患者（'+mFmt(lastM)+'末時点・'+fmt(stay.length)+'人）', stay.length ? tableHtml(srow, {search:true, onDbl:onDblPatient(0,1)}) : '<div class="muted">該当なし（入棟中の患者は、様式1に入棟時FIMが載っていれば表示されます）</div>') +
     '<div class="info">FIM効率＝運動FIM利得 ÷ 在棟日数。在棟日数＝退棟日−入棟日＋1。実績指数＝Σ運動FIM利得 ÷ Σ（在棟日数 ÷ 算定上限日数）。除外候補は入棟時の運動FIM20点以下・76点以上、認知FIM24点以下、80歳以上（施設基準では入棟患者の一部を計算から除外できる）。FIMに「9（不明）」を含む人は合計の計算から外しています。</div>';
-  return {html:html, sheets:[{name:'FIM_退棟月別',rows:mrows},{name:'FIM_主傷病名別',rows:drows},{name:'FIM_入棟時運動FIM別',rows:brows},{name:'FIM_年齢層別',rows:arows},{name:'FIM_入棟経路別',rows:rrows},{name:'FIM_18項目',rows:irows},{name:'FIM_退棟患者一覧',rows:prow},{name:'FIM_入棟中',rows:srow}]};
+  return {html:html, sheets:[{name:'FIM_重症患者_基準',rows:sevTbl},{name:'FIM_重症患者_入棟月別',rows:sevM},{name:'FIM_退棟月別',rows:mrows},{name:'FIM_主傷病名別',rows:drows},{name:'FIM_入棟時運動FIM別',rows:brows},{name:'FIM_年齢層別',rows:arows},{name:'FIM_入棟経路別',rows:rrows},{name:'FIM_18項目',rows:irows},{name:'FIM_退棟患者一覧',rows:prow},{name:'FIM_入棟中',rows:srow}]};
 }
+function fimSevCfg(){ var F = CFG.fim || (CFG.fim = {}); var S = F.severe || (F.severe = {}); if (S.fimMax === undefined) S.fimMax = 55; if (S.levelLabel === undefined) S.levelLabel = '回復期リハビリテーション病棟入院料5'; return S; }
 function fimList(title, recs){
-  var rows = [['データ識別番号','入院日','入棟日','退棟日','在棟日数','年齢','主傷病名','入棟時FIM','退棟時FIM','FIM利得','運動FIM利得','FIM効率']];
-  recs.forEach(function(r){ rows.push([r.id, ymdFmt(r.adm), ymdFmt(r.inDate), ymdFmt(r.outDate), r.days, r.age===null?'':r.age, r.dx?r.dx.icd+' '+r.dx.name:'', r.inS?r.inS.total:'', r.outS?r.outS.total:'', r.gain===null?'':r.gain, r.gainM===null?'':r.gainM, (r.gainM!==null&&r.days)?Math.round(r.gainM/r.days*100)/100:'']); });
+  var SV = fimSevCfg();
+  var rows = [['データ識別番号','入院日','入棟日','退棟日','在棟日数','年齢','主傷病名','入棟時FIM','退棟時FIM','FIM利得','運動FIM利得','FIM効率','重症（入棟時FIM'+SV.fimMax+'点以下）']];
+  recs.forEach(function(r){ rows.push([r.id, ymdFmt(r.adm), ymdFmt(r.inDate), r.outDate ? ymdFmt(r.outDate) : '入棟中', r.days===null?'':r.days, r.age===null?'':r.age, r.dx?r.dx.icd+' '+r.dx.name:'', r.inS?r.inS.total:'', r.outS?r.outS.total:'', r.gain===null?'':r.gain, r.gainM===null?'':r.gainM, (r.gainM!==null&&r.days)?Math.round(r.gainM/r.days*100)/100:'', !r.inS||r.unknownIn ? '判定不可' : r.inS.total <= SV.fimMax ? '重症' : '']); });
   var ok = recs.filter(function(r){ return r.gain!==null; });
   openModal(title, '<div class="facts">'+fact('人数', fmt(recs.length))+fact('平均FIM利得', '+'+avgOf(ok,function(r){return r.gain;}))+fact('平均在棟日数', avgOf(recs,function(r){return r.days;})+'日')+fact('実績指数（参考）', fmt(fimIndex(ok),1))+'</div>'+
     tableHtml(rows, {search:true, onDbl:onDblPatient(0,1)}), [{name:'一覧',rows:rows}]);
@@ -2171,7 +2425,7 @@ function fimList(title, recs){
 // ===== DPC集計（在院日数・救急・退院先・術式・抗菌薬・DVT・リハ・病名） =====
 // =====================================================================
 var DPC_DEFAULTS = {
-  los: {limit: 21, longDays: 30},
+  los: {limit: 21, longDays: 30, insuredOnly: true, excludeShortStay: true},
   emergency: {annualRequired: 1500, altAmbulance: 500, altGeneralAnes: 500},
   coding: {uncodedCode: '0000999', uncodedLimit: 10, unspecLimit: 10, unspecIgnore: ['E119','E109','E149']},
   qi: {
@@ -2218,6 +2472,7 @@ function emgType(c){ return !c ? '不明' : c.charAt(0)==='3' ? '救急医療入
 
 var SINFO = null;
 function sinfo(){ if (!SINFO) SINFO = HCore.stayInfo(CFG, ST); return SINFO; }
+var FF4_L = {'1':'1 医科のみ','2':'2 歯科あり','3':'3 保険請求なし（労災・自賠責・自費のみ）','4':'4 保険と他制度の併用','5':'5 その他'};
 function sList(){ var o = sinfo(); return Object.keys(o).map(function(k){ return o[k]; }); }
 function inM(d){ return !!d && RES.months.indexOf(d.slice(0,6)) >= 0; }
 function nums(a){ return a.filter(function(v){ return v !== null && v !== undefined && v !== '' && !isNaN(v); }); }
@@ -2239,6 +2494,7 @@ function stayRows(list, extra){
   list.forEach(function(s){ rows.push([s.id, ymdFmt(s.adm), s.dis ? ymdFmt(s.dis) : '入院中', s.los===null?'':s.los, s.acuteDays, s.recDays, s.age===null?'':s.age, s.sex==='1'?'男':s.sex==='2'?'女':'', dxTxt(s.dx1), dxTxt(s.dx3), s.op ? ymdFmt(s.op.date)+' '+s.op.k+' '+s.op.name : '', s.group, s.op ? (ANES_L[s.op.anes]||s.op.anes||'') : '', ROUTE_L[s.route]||s.route, emgL(s.emg), s.amb==='1'?'有':s.amb==='0'?'無':'', s.refer==='1'?'有':'', DISTO_L[s.disTo]||s.disTo, OUTCOME_L[s.outcome]||s.outcome, s.pts===null?'':Math.round(s.pts)].concat(extra ? extra.fn(s) : [])); });
   return rows;
 }
+function mOf(label){ return RES.months.filter(function(x){ return mFmt(x)===label; })[0]; }   // 「2026年9月」→ 202609（期間合計などは undefined）
 function bucket(v, edges){ for (var i=0;i<edges.length;i++) if (v <= edges[i][0]) return edges[i][1]; return edges[edges.length-1][1]; }
 
 // ---------------------------------------------------------------- 🛌 在院日数
@@ -2255,8 +2511,13 @@ function buildLos(){
   efMs.forEach(function(m, i){ if (i < 2 || RES.months.indexOf(m) < 0) return; var ms = [efMs[i-2], efMs[i-1], m]; if (ms[0] !== prevM(prevM(m))) return;
     var t = {pd:0,inn:0,out:0}; ms.forEach(function(x){ var c = cen[x]; if (c) { t.pd+=c.pd; t.inn+=c.inn; t.out+=c.out; } });
     var a = (t.inn+t.out) ? t.pd/((t.inn+t.out)/2) : NaN; rrow.push([mFmt(m), ms.map(function(x){return +x.slice(4)+'月';}).join('・'), t.pd, t.inn, t.out, r1(a), isNaN(a)?'':(a<=L.limit?'○':'×')]); });
-  // 退院患者ベース
-  var dis = sList().filter(function(s){ return inM(s.dis); });
+  // 退院患者ベース（労災・自賠責・自費だけの入院は除く）
+  var disAll = sList().filter(function(s){ return inM(s.dis); });
+  var exOut = disAll.filter(function(s){ return s.insOnlyOut; });
+  var dis = disAll.filter(function(s){ return !s.insOnlyOut; });
+  var EXC = cen._ex || {ins:[], tan:[], insDays:0, tanDays:0};
+  var inf = sinfo(), exList = function(keys){ return keys.map(function(k){ return inf[k]; }).filter(Boolean); };
+  var tanAll = dis.filter(function(s){ return s.tan; });
   var los = dis.map(function(s){ return s.los; });
   var long = dis.filter(function(s){ return s.los > L.longDays; });
   var EDG = [[7,'①1〜7日'],[14,'②8〜14日'],[21,'③15〜21日'],[30,'④22〜30日'],[60,'⑤31〜60日'],[99999,'⑥61日以上']];
@@ -2271,17 +2532,26 @@ function buildLos(){
   var ge = groupBy(dis, function(s){ return emgType(s.emg) + (s.transDate ? '・回復期経由' : ''); });
   var erow = [SH.slice()]; erow[0][0] = '入院の種類'; Object.keys(ge).sort().forEach(function(k){ erow.push(stat(k, ge[k])); });
   var kp = '<div class="kpis">'+
-    kpi('平均在院日数（施設基準式）', fmt(aT,1)+'日', wards.map(wardName).join('/')+'・基準 '+L.limit+'日以内', isNaN(aT)?'':(aT<=L.limit?(aT>L.limit-1?'warn':'ok'):'ng')) +
-    kpi('退院患者数', fmt(dis.length)+'人', RES.months.map(mFmt).join('・')+'に退院') +
-    kpi('平均在院日数（患者単位）', avgN(los)+'日', '入院日〜退院日（回復期を含む）') +
-    kpi('中央値', medN(los)+'日', '') +
-    kpi('急性期病棟の平均日数', avgN(dis.map(function(s){return s.acuteDays;}))+'日', 'EFの病棟コードで数えた日数') +
-    kpi('長期入院（'+L.longDays+'日超）', fmt(long.length)+'人', pr(long.length, dis.length)+'%') + '</div>';
+    kpiD(function(){ openModal('🧮 施設基準式の平均在院日数（月別）', tableHtml(crow, {totalRow:true, search:false}), [{name:'施設基準式',rows:crow}]); }, '平均在院日数（施設基準式）', fmt(aT,1)+'日', wards.map(wardName).join('/')+'・基準 '+L.limit+'日以内', isNaN(aT)?'':(aT<=L.limit?(aT>L.limit-1?'warn':'ok'):'ng')) +
+    kpiD(function(){ stayList('🛌 退院患者', dis); }, '退院患者数', fmt(dis.length)+'人', RES.months.map(mFmt).join('・')+'に退院') +
+    kpiD(function(){ stayList('🛌 在院日数の長い順', dis.slice().sort(function(a,b){ return b.los - a.los; })); }, '平均在院日数（患者単位）', avgN(los)+'日', '入院日〜退院日（回復期を含む）') +
+    kpiD(function(){ stayList('🛌 在院日数の長い順', dis.slice().sort(function(a,b){ return b.los - a.los; })); }, '中央値', medN(los)+'日', '') +
+    kpiD(function(){ stayList('🛌 急性期病棟の日数の長い順', dis.slice().sort(function(a,b){ return (b.acuteDays||0) - (a.acuteDays||0); }), {head:['急性期病棟の日数'], fn:function(s){ return [s.acuteDays]; }}); }, '急性期病棟の平均日数', avgN(dis.map(function(s){return s.acuteDays;}))+'日', 'EFの病棟コードで数えた日数') +
+    kpiD(function(){ stayList('🛌 長期入院（'+L.longDays+'日超）', long); }, '長期入院（'+L.longDays+'日超）', fmt(long.length)+'人', pr(long.length, dis.length)+'%') +
+    kpiDd('計算から除いた患者', fmt(EXC.ins.length + EXC.tan.length)+'人', '保険外（労災・自賠責・自費）'+fmt(EXC.ins.length)+'人・短期滞在'+fmt(EXC.tan.length)+'人', '', function(){
+      var rows = [['理由','データ識別番号','入院日','退院日','在院日数','様式4','除いた日数','主傷病名','手術']], inf2 = sinfo();
+      var add = function(keys, why, fn){ keys.forEach(function(k){ var s = inf2[k] || {id:k.split('|')[0], adm:k.split('|')[1]}, e = ST.stays[k] || {}; rows.push([why, s.id, ymdFmt(s.adm), s.dis ? ymdFmt(s.dis) : '入院中', s.los === null || s.los === undefined ? '' : s.los, FF4_L[s.ff4] || s.ff4 || '', fn(e, s), s.dx1 ? s.dx1.icd+' '+s.dx1.name : '', s.op ? s.op.k+' '+s.op.name : '']); }); };
+      add(EXC.ins, '保険外の日あり（労災・自賠責・自費など）', function(e){ return Object.keys(e.wd||{}).filter(function(d){ return !(e.ib||{})[d]; }).length + '日'; });
+      add(EXC.tan, '短期滞在手術等基本料'+'（5日目まで）', function(e){ return Math.min(5, Object.keys(e.wd||{}).length) + '日'; });
+      exOut.forEach(function(s){ if (EXC.ins.indexOf(s.id+'|'+s.adm) < 0) rows.push(['保険外のみ（患者単位からも除外）', s.id, ymdFmt(s.adm), ymdFmt(s.dis), s.los, FF4_L[s.ff4] || s.ff4 || '', '', s.dx1 ? s.dx1.icd+' '+s.dx1.name : '', '']); });
+      openModal('🚫 平均在院日数の計算から除いた患者（'+fmt(rows.length-1)+'件）', '<div class="muted" style="margin-bottom:8px">施設基準の平均在院日数は「保険診療に係る入院患者」で計算し、別表第二の患者（短期滞在手術等基本料1・3は入院から5日目まで）を除きます。医科保険の入院料（EFのデータ区分90・92）が無い日は、労災・自賠責・自費などとして延日数・入退棟から外しています。</div>' + tableHtml(rows, {search:true, onDbl:onDblPatient(1,2)}), [{name:'除外患者',rows:rows}]);
+    }) + '</div>';
   var html = kp +
     (function(){ var oc = bedOccupancy(); LOS_OCC = oc; return oc ? card('🛏 病床利用率（様式3の病床数）', tableHtml(oc, {totalRow:true}) + '<div class="muted" style="margin-top:4px">病床利用率＝毎日0時の在院患者数（EFの病棟・退院日を除く）の合計 ÷（病床数×暦日数）。</div>') : '<div class="info">💡 様式3（FF3_All_*.ff3）を読み込むと、病棟ごとの病床利用率もここに出るよ。</div>'; })() +
     card('🧮 施設基準式の平均在院日数（'+h(wards.map(wardName).join('・'))+'）', tableHtml(crow, {totalRow:true, judge:{5:1}, search:false}) +
+      '<div class="muted" style="margin-top:6px">計算対象は保険診療の入院患者だけ：医科保険の入院料（EFのデータ区分90・92）を算定した日だけを数え、労災・自賠責・自費などの日は除外'+(EXC.useIb ? '（'+fmt(EXC.ins.length)+'人・'+fmt(EXC.insDays)+'日）' : '（EFに入院料の行が無いため未適用）')+'。短期滞在手術等基本料1・3の患者は入院から5日目まで除外'+(EXC.useTan ? '（'+fmt(EXC.tan.length)+'人・'+fmt(EXC.tanDays)+'日）' : '（設定でオフ）')+'。労災・自費だけの入院はそもそもDPCデータ（EF・様式1）に載りません。上の「計算から除いた患者」で一覧が見られます。</div>' +
       (rrow.length>1 ? '<h4 style="margin:10px 0 4px;color:#6d3fd8">🔁 直近3か月</h4>'+tableHtml(rrow, {judge:{6:1}, search:false}) : '<div class="muted" style="margin-top:6px">EFが3か月連続でそろうと直近3か月の判定も出るよ</div>'), true) +
-    '<div class="grid2">' + card('📅 退院月別（患者単位）', tableHtml(mrow, {totalRow:true, search:false})) +
+    '<div class="grid2">' + card('📅 退院月別（患者単位）', tableHtml(mrow, {totalRow:true, search:false, onDbl:function(r){ var m = mOf(r[0]); stayList('🛌 '+h(r[0])+' に退院', m ? (gm[m]||[]) : dis); }})) +
       card('📊 在院日数の分布', tableHtml(brow, {search:false, onDbl:function(r){ stayList('🛌 在院日数 '+h(r[0]), dis.filter(function(s){ return bucket(s.los, EDG)===r[0]; })); }})) + '</div>' +
     card('🔪 術式グループ別', tableHtml(grow, {onDbl:function(r){ stayList('🛌 '+h(r[0]), dis.filter(function(s){ return (s.group||'手術なし')===r[0]; })); }})) +
     card('🚑 予定・緊急／回復期経由 別', tableHtml(erow, {search:false, onDbl:function(r){ stayList('🛌 '+h(r[0]), ge[r[0]]||[]); }})) +
@@ -2312,15 +2582,30 @@ function buildEmg(){
   var erow = [['予定・救急医療入院','件数','割合(%)','うち救急車']]; Object.keys(ge).sort(function(a,b){return ge[b].length-ge[a].length;}).forEach(function(k){ erow.push([k, ge[k].length, pr(ge[k].length, adm.length), ge[k].filter(function(s){return s.amb==='1';}).length]); });
   var gx = groupBy(amb, function(s){ return dxTxt(s.dx3 || s.dx1) || '（病名なし）'; });
   var xrow = [['医療資源を最も投入した傷病名','救急車搬送','手術あり','平均在院日数']]; Object.keys(gx).sort(function(a,b){return gx[b].length-gx[a].length;}).forEach(function(k){ xrow.push([k, gx[k].length, gx[k].filter(function(s){return s.op;}).length, avgN(gx[k].map(function(s){return s.los;}))]); });
+  // 紹介ありの内訳（様式1 入院情報③ 他院よりの紹介）
+  var ref = adm.filter(function(s){ return s.refer==='1'; });
+  var refTbl = function(label, keyFn, order){
+    var g = groupBy(adm, keyFn), keys = order || Object.keys(g).sort(function(a,b){ return g[b].filter(function(s){return s.refer==='1';}).length - g[a].filter(function(s){return s.refer==='1';}).length || g[b].length - g[a].length; });
+    var rows = [[label,'紹介あり','紹介なし','入院数','紹介率(%)']];
+    keys.forEach(function(k){ var rr = g[k]; if (!rr) return; var a = rr.filter(function(s){return s.refer==='1';}).length; rows.push([k, a, rr.length - a, rr.length, pr(a, rr.length)]); });
+    rows.push(['合計', ref.length, adm.length - ref.length, adm.length, pr(ref.length, adm.length)]);
+    return {rows:rows, g:g};
+  };
+  var rfE = refTbl('予定・救急', function(s){ return emgType(s.emg) || '不明'; }, ['予定入院','予定外入院','救急医療入院','不明']);
+  var rfR = refTbl('入院の入口', function(s){ return s.fromOut==='1' ? '自院の外来から' : (ROUTE_L[s.route] || s.route || '不明'); });
+  var rfG = refTbl('術式グループ', function(s){ return s.group || '手術なし'; });
+  var rfD = refTbl('主傷病名', function(s){ return dxTxt(s.dx1) || '（病名なし）'; });
+  var rfM = refTbl('入院月', function(s){ return mFmt(s.adm.slice(0,6)); }, RES.months.map(mFmt));
+  var rfOpen = function(T, r, title){ var rr = r[0]==='合計' ? ref : (T.g[r[0]]||[]).filter(function(s){ return s.refer==='1'; }); stayList('📨 紹介あり：'+h(title || r[0]), rr); };
   var yA = annual(amb.length), yG = annual(ga);
   var req = E.annualRequired, okA = yA >= req, okB = yA >= E.altAmbulance && yG >= E.altGeneralAnes;
   var kp = '<div class="kpis">'+
-    kpi('入院数（様式1あり）', fmt(adm.length)+'件', RES.months.map(mFmt).join('・')+'に入院') +
-    kpi('救急車で搬送→入院', fmt(amb.length)+'件', '年換算 '+fmt(yA)+'件（入院した分だけ）') +
-    kpi('救急医療入院', fmt(em.length)+'件', pr(em.length, adm.length)+'%（予定外 '+fmt(un.length)+'件）') +
-    kpi('全身麻酔手術', fmt(ga)+'件', '年換算 '+fmt(yG)+'件（全麻＋硬膜外を含む）') +
+    kpiD(function(){ stayList('🚑 入院', adm); }, '入院数（様式1あり）', fmt(adm.length)+'件', RES.months.map(mFmt).join('・')+'に入院') +
+    kpiD(function(){ stayList('🚑 救急車で搬送→入院', amb); }, '救急車で搬送→入院', fmt(amb.length)+'件', '年換算 '+fmt(yA)+'件（入院した分だけ）') +
+    kpiD(function(){ stayList('🚨 救急医療入院', em); }, '救急医療入院', fmt(em.length)+'件', pr(em.length, adm.length)+'%（予定外 '+fmt(un.length)+'件）') +
+    kpiD(function(){ stayList('😴 全身麻酔の手術をした入院', all.filter(function(s){ return s.ops.some(function(o){ return inM(o.date) && (o.anes==='1' || o.anes==='6'); }); })); }, '全身麻酔手術', fmt(ga)+'件', '年換算 '+fmt(yG)+'件（全麻＋硬膜外を含む）') +
     kpi('急性期病院Bの実績要件（参考）', (okA||okB)?'クリア見込み':'要確認', '搬送'+fmt(req)+'件／または搬送'+fmt(E.altAmbulance)+'件＋全麻'+fmt(E.altGeneralAnes)+'件', (okA||okB)?'ok':'warn') +
-    kpi('紹介あり', fmt(adm.filter(function(s){return s.refer==='1';}).length)+'件', pr(adm.filter(function(s){return s.refer==='1';}).length, adm.length)+'%') + '</div>';
+    kpiDd('紹介あり', fmt(ref.length)+'件', pr(ref.length, adm.length)+'%（他院からの紹介）', '', function(){ stayList('📨 紹介ありの入院', ref); }) + '</div>';
   var html = kp +
     '<div class="note">🚑 救急車の件数は「入院した患者」だけ（様式1 入院情報⑥）。救急患者応需係数や施設基準の「救急搬送件数」は外来で帰った搬送も含むので、DPCだけだと<b>少なめに出る</b>よ。外来分は救急外来の台帳などで足してね。' +
       ' <button id="emgApply" style="margin-left:6px">📌 入院分の年換算（'+fmt(yA)+'件）を応需係数の入力に入れる</button></div>' +
@@ -2328,10 +2613,15 @@ function buildEmg(){
     card('📅 入院月別', tableHtml(mrow, {totalRow:true, search:false, onDbl:function(r){ var m = RES.months.filter(function(x){return mFmt(x)===r[0];})[0]; stayList('🚑 '+h(r[0])+' の入院', adm.filter(function(s){ return !m || s.adm.slice(0,6)===m; })); }}), true) +
     '<div class="grid2">' + card('🚪 入院経路', tableHtml(rrow, {search:false, onDbl:function(r){ stayList('🚪 '+h(r[0]), gr[r[0]]||[]); }})) +
       card('🚨 予定・救急医療入院の内訳', tableHtml(erow, {search:false, onDbl:function(r){ stayList('🚨 '+h(r[0]), ge[r[0]]||[]); }})) + '</div>' +
+    card('📨 紹介ありの内訳（'+fmt(ref.length)+'件・紹介率 '+pr(ref.length, adm.length)+'%）',
+      '<div class="grid2">' + tableHtml(rfM.rows, {search:false, totalRow:true, onDbl:function(r){ rfOpen(rfM, r, r[0]+' に入院'); }}) + tableHtml(rfE.rows, {search:false, totalRow:true, onDbl:function(r){ rfOpen(rfE, r); }}) + '</div>' +
+      '<div class="grid2" style="margin-top:12px">' + tableHtml(rfR.rows, {search:false, totalRow:true, onDbl:function(r){ rfOpen(rfR, r); }}) + tableHtml(rfG.rows, {search:false, totalRow:true, maxh:360, onDbl:function(r){ rfOpen(rfG, r); }}) + '</div>' +
+      '<div style="margin-top:12px">' + tableHtml(rfD.rows, {totalRow:true, maxh:360, onDbl:function(r){ rfOpen(rfD, r); }}) + '</div>' +
+      '<div class="muted" style="margin-top:6px">様式1 入院情報③「他院よりの紹介の有無」が「有」の入院。行をクリックすると、その中の紹介ありの患者一覧が開きます（紹介元の医療機関名はDPCデータに無いので出せません）。</div>', true) +
     card('🩺 救急車で来た患者の病名', tableHtml(xrow, {onDbl:function(r){ stayList('🚑 '+h(r[0]), gx[r[0]]||[]); }})) +
     card('🚑 救急車搬送の患者一覧（'+fmt(amb.length)+'人）', amb.length ? tableHtml(stayRows(amb), {search:true, onDbl:onDblPatient(0,1)}) : '<div class="muted">該当なし</div>') +
     '<div class="info">様式1の入院情報（A000020）：②入院経路・③他院よりの紹介・④自院の外来からの入院・⑤予定・救急医療入院・⑥救急車による搬送。院内転棟の子様式は除いて、入院単位で1件。全身麻酔手術は様式1 手術情報⑥麻酔が「1 全身麻酔」「6 全麻＋硬膜外」の手術（加算を除く・手術日が集計月）。</div>';
-  return {html:html, sheets:[{name:'救急_入院月別',rows:mrow},{name:'救急_入院経路',rows:rrow},{name:'救急_予定救急内訳',rows:erow},{name:'救急_搬送患者の病名',rows:xrow},{name:'救急_搬送患者一覧',rows:stayRows(amb)}],
+  return {html:html, sheets:[{name:'救急_入院月別',rows:mrow},{name:'紹介_月別',rows:rfM.rows},{name:'紹介_予定救急',rows:rfE.rows},{name:'紹介_入院の入口',rows:rfR.rows},{name:'紹介_術式',rows:rfG.rows},{name:'紹介_主傷病名',rows:rfD.rows},{name:'紹介_患者一覧',rows:stayRows(ref)},{name:'救急_入院経路',rows:rrow},{name:'救急_予定救急内訳',rows:erow},{name:'救急_搬送患者の病名',rows:xrow},{name:'救急_搬送患者一覧',rows:stayRows(amb)}],
     after:function(){ var b = $('emgApply'); if (b) b.onclick = function(){ $('amb').value = yA; updateCoef(); run(); alert('年間救急搬送受入件数に '+fmt(yA)+' 件を入れて再集計したよ（入院した分だけの数字なので、外来分があれば足してね）'); }; }};
 }
 
@@ -2360,17 +2650,17 @@ function buildDisTo(){
   var ga = groupBy(dis, age), arow = [['年齢','退院患者数','自宅(%)','施設(%)','転院(%)']];
   ['64歳以下','65〜74歳','75〜84歳','85歳以上','不明'].forEach(function(k){ var rr = ga[k]; if (rr) arow.push([k, rr.length, pr(cnt(rr,isHome),rr.length), pr(cnt(rr,isFac),rr.length), pr(cnt(rr,function(s){return s.disTo==='4';}),rr.length)]); });
   var kp = '<div class="kpis">'+
-    kpi('退院患者数', fmt(dis.length)+'人', RES.months.map(mFmt).join('・')+'に退院') +
-    kpi('🏠 自宅へ', pr(cnt(dis,isHome),dis.length)+'%', '急性期から直接 '+pr(cnt(direct,isHome),direct.length)+'% ／ 回復期経由 '+pr(cnt(via,isHome),via.length)+'%', 'ok') +
-    kpi('🏢 施設へ', pr(cnt(dis,isFac),dis.length)+'%', '老健・特養・有料老人ホーム・介護医療院など') +
-    kpi('🏥 転院', pr(cnt(dis,function(s){return s.disTo==='4';}),dis.length)+'%', fmt(cnt(dis,function(s){return s.disTo==='4';}))+'人') +
-    kpi('回復期経由で退院', fmt(via.length)+'人', pr(via.length, dis.length)+'%') +
-    kpi('🕊 死亡退院', fmt(cnt(dis,function(s){return s.disTo==='8';}))+'人', '') + '</div>';
+    kpiD(function(){ stayList('🏠 退院患者', dis); }, '退院患者数', fmt(dis.length)+'人', RES.months.map(mFmt).join('・')+'に退院') +
+    kpiD(function(){ stayList('🏠 自宅へ退院', dis.filter(isHome)); }, '🏠 自宅へ', pr(cnt(dis,isHome),dis.length)+'%', '急性期から直接 '+pr(cnt(direct,isHome),direct.length)+'% ／ 回復期経由 '+pr(cnt(via,isHome),via.length)+'%', 'ok') +
+    kpiD(function(){ stayList('🏢 施設へ退院', dis.filter(isFac)); }, '🏢 施設へ', pr(cnt(dis,isFac),dis.length)+'%', '老健・特養・有料老人ホーム・介護医療院など') +
+    kpiD(function(){ stayList('🏥 転院', dis.filter(function(s){ return s.disTo==='4'; })); }, '🏥 転院', pr(cnt(dis,function(s){return s.disTo==='4';}),dis.length)+'%', fmt(cnt(dis,function(s){return s.disTo==='4';}))+'人') +
+    kpiD(function(){ stayList('🔄 回復期経由で退院', via); }, '回復期経由で退院', fmt(via.length)+'人', pr(via.length, dis.length)+'%') +
+    kpiD(function(){ stayList('🕊 死亡退院', dis.filter(function(s){ return s.disTo==='8'; })); }, '🕊 死亡退院', fmt(cnt(dis,function(s){return s.disTo==='8';}))+'人', '') + '</div>';
   var html = kp +
     card('🏠 退院先の内訳', tableHtml(trow, {totalRow:true, search:false, onDbl:function(r){ var c = String(r[0]).split(' ')[0]; stayList('🏠 '+h(r[0]), dis.filter(function(s){ return r[0]==='合計' || s.disTo===c; })); }}), true) +
-    '<div class="grid2">' + card('🧺 まとめ', tableHtml(grow, {search:false})) + card('📋 退院時転帰', tableHtml(orow, {search:false})) + '</div>' +
-    card('📅 退院月別', tableHtml(mrow, {totalRow:true, search:false})) +
-    '<div class="grid2">' + card('🔪 術式グループ別', tableHtml(srow, {onDbl:function(r){ stayList('🏠 '+h(r[0]), gg[r[0]]||[]); }})) + card('👵 年齢別', tableHtml(arow, {search:false})) + '</div>' +
+    '<div class="grid2">' + card('🧺 まとめ', tableHtml(grow, {search:false, onDbl:function(r){ stayList('🏠 '+h(r[0]), dis.filter(function(s){ return DISGRP_L(s.disTo)===r[0]; })); }})) + card('📋 退院時転帰', tableHtml(orow, {search:false, onDbl:function(r){ stayList('📋 '+h(r[0]), go[r[0]]||[]); }})) + '</div>' +
+    card('📅 退院月別', tableHtml(mrow, {totalRow:true, search:false, onDbl:function(r){ var m = mOf(r[0]); stayList('🏠 '+h(r[0])+' に退院', m ? (gm[m]||[]) : dis); }})) +
+    '<div class="grid2">' + card('🔪 術式グループ別', tableHtml(srow, {onDbl:function(r){ stayList('🏠 '+h(r[0]), gg[r[0]]||[]); }})) + card('👵 年齢別', tableHtml(arow, {search:false, onDbl:function(r){ stayList('🏠 '+h(r[0]), ga[r[0]]||[]); }})) + '</div>' +
     card('📃 退院患者一覧（'+fmt(dis.length)+'人）', tableHtml(stayRows(dis), {search:true, onDbl:onDblPatient(0,1)})) +
     '<div class="info">様式1 退院情報（A000030）②退院先・③退院時転帰。入院全体の様式1（統括0）を優先。「回復期経由」は入院中にEFの病棟が回復期病棟へ切り替わった患者。自宅＝1〜3、施設＝5・6・7・a（介護医療院）。在宅復帰率の届出用の計算とは定義が違うので参考値として見てね。</div>';
   return {html:html, sheets:[{name:'退院先_内訳',rows:trow},{name:'退院先_まとめ',rows:grow},{name:'退院先_転帰',rows:orow},{name:'退院先_月別',rows:mrow},{name:'退院先_術式別',rows:srow},{name:'退院先_年齢別',rows:arow},{name:'退院先_患者一覧',rows:stayRows(dis)}]};
@@ -2403,15 +2693,15 @@ function buildOpe(){
   Object.keys(gk).sort(function(a,b){return gk[b].length-gk[a].length;}).forEach(function(k){ var p = k.split('｜'), rr = gk[k]; krow.push([p[0], p[1], rr[0].group, rr.length, avgN(disd(rr).map(function(s){return s.los;})), pr(rr.filter(function(s){return s.transDate;}).length, rr.length)]); });
   var g1 = grow.slice(1, -1).slice(0, 3).map(function(r){ return r[0]+' '+r[1]+'件'; }).join('・');
   var kp = '<div class="kpis">'+
-    kpi('手術した入院', fmt(cs.length)+'件', RES.months.map(mFmt).join('・')+'（主たる手術の日で集計）') +
-    kpi('全身麻酔手術', fmt(ga)+'件', '年換算 '+fmt(annual(ga))+'件') +
-    kpi('平均術前日数', avgN(cs.map(function(s){return HCore.diffDays(s.adm, s.op.date);}))+'日', '入院日→手術日') +
-    kpi('平均術後在院日数', avgN(disd(cs).map(function(s){return HCore.diffDays(s.op.date, s.dis);}))+'日', '手術日→退院日（退院した人）') +
-    kpi('回復期へ転棟', pr(cs.filter(function(s){return s.transDate;}).length, cs.length)+'%', fmt(cs.filter(function(s){return s.transDate;}).length)+'件') +
-    kpi('いちばん多い術式', grow.length > 2 ? fmt(grow[1][1])+'件' : '-', grow.length > 2 ? grow[1][0] + (grow.length > 3 ? '（次：'+grow[2][0]+' '+grow[2][1]+'件）' : '') : '') + '</div>';
+    kpiD(function(){ stayList('🔪 手術した入院', cs); }, '手術した入院', fmt(cs.length)+'件', RES.months.map(mFmt).join('・')+'（主たる手術の日で集計）') +
+    kpiD(function(){ stayList('😴 全身麻酔の手術', cs.filter(function(s){ return s.op.anes==='1' || s.op.anes==='6'; })); }, '全身麻酔手術', fmt(ga)+'件', '年換算 '+fmt(annual(ga))+'件') +
+    kpiD(function(){ stayList('🔪 術前日数の長い順', cs.slice().sort(function(a,b){ return HCore.diffDays(b.adm,b.op.date) - HCore.diffDays(a.adm,a.op.date); }), {head:['術前日数'], fn:function(s){ return [HCore.diffDays(s.adm, s.op.date)]; }}); }, '平均術前日数', avgN(cs.map(function(s){return HCore.diffDays(s.adm, s.op.date);}))+'日', '入院日→手術日') +
+    kpiD(function(){ stayList('🔪 術後在院日数の長い順', disd(cs).sort(function(a,b){ return HCore.diffDays(b.op.date,b.dis) - HCore.diffDays(a.op.date,a.dis); }), {head:['術後在院日数'], fn:function(s){ return [HCore.diffDays(s.op.date, s.dis)]; }}); }, '平均術後在院日数', avgN(disd(cs).map(function(s){return HCore.diffDays(s.op.date, s.dis);}))+'日', '手術日→退院日（退院した人）') +
+    kpiD(function(){ stayList('🔄 手術後に回復期へ転棟', cs.filter(function(s){ return s.transDate; })); }, '回復期へ転棟', pr(cs.filter(function(s){return s.transDate;}).length, cs.length)+'%', fmt(cs.filter(function(s){return s.transDate;}).length)+'件') +
+    kpiD(function(){ if (grow.length > 2) stayList('🔪 '+h(grow[1][0]), gg[grow[1][0]]||[]); }, 'いちばん多い術式', grow.length > 2 ? fmt(grow[1][1])+'件' : '-', grow.length > 2 ? grow[1][0] + (grow.length > 3 ? '（次：'+grow[2][0]+' '+grow[2][1]+'件）' : '') : '') + '</div>';
   var html = kp +
     card('🔪 術式グループ別', tableHtml(grow, {totalRow:true, onDbl:function(r){ stayList('🔪 '+h(r[0]), r[0]==='合計' ? cs : (gg[r[0]]||[])); }}), true) +
-    card('📅 月別の件数', tableHtml(xrow, {totalRow:true, search:false})) +
+    card('📅 月別の件数', tableHtml(xrow, {totalRow:true, search:false, onDbl:function(r){ stayList('🔪 '+h(r[0]), r[0]==='合計' ? cs : (gg[r[0]]||[])); }})) +
     card('🔖 Kコード別（主たる手術）', tableHtml(krow, {onDbl:function(r){ stayList('🔖 '+h(r[0]+' '+r[1]), gk[r[0]+'｜'+r[1]]||[]); }})) +
     card('📃 手術患者一覧（'+fmt(cs.length)+'人）', tableHtml(stayRows(cs), {search:true, onDbl:onDblPatient(0,1)})) +
     card('😴 全身麻酔手術の一覧（'+fmt(ga)+'件）', tableHtml(gaRows, {search:true, onDbl:onDblPatient(1,2)})) +
@@ -2452,18 +2742,19 @@ function buildAbx(){
     list.forEach(function(x){ var s = x.s; rows.push([s.id, ymdFmt(s.adm), ymdFmt(s.op.date), s.group, s.op.name, dxTxt(s.dx1), x.c?ymdFmt(x.c.start):'', x.c?ymdFmt(x.c.last):'', x.c?x.c.post:'', abxCls(x), x.c?x.c.names.join('／'):'', ABXPRE_L[s.op.abxPre]||s.op.abxPre||'', x.excl ? '感染症の病名（'+x.excl+'）' : (!x.efOk ? '手術月のEFなし' : '')]); });
     return rows; };
   var exN = all.length - tg.length;
+  var abxM = function(t, list){ var rows = lrow(list); openModal(t+'（'+fmt(list.length)+'件）', tableHtml(rows, {search:true, onDbl:onDblPatient(0,1)}), [{name:'一覧',rows:rows}]); };
   var kp = '<div class="kpis">'+
-    kpi('対象の手術', fmt(tg.length)+'件', '感染症の病名・EF不足の '+fmt(exN)+'件を除く') +
-    kpi('翌日までに投与終了', pr(s1, given.length)+'%', '術後24時間以内の目安（投与あり '+fmt(given.length)+'件中）', given.length && s1/given.length >= .9 ? 'ok' : 'warn') +
-    kpi('2日目までに投与終了', pr(s2, given.length)+'%', '術後48時間以内の目安') +
-    kpi('3日目以降も投与', fmt(long.length)+'件', '理由の確認候補', long.length ? 'warn' : 'ok') +
-    kpi('平均の術後投与日数', avgN(given.map(function(x){return x.c.post;}))+'日', '手術日＝0日目') +
-    kpi('術前1時間以内に投与', pr(pre1, preIn)+'%', '全身麻酔の手術・様式1の入力値') + '</div>';
+    kpiD(function(){ abxM('💊 対象の手術', tg); }, '対象の手術', fmt(tg.length)+'件', '感染症の病名・EF不足の '+fmt(exN)+'件を除く') +
+    kpiD(function(){ abxM('💊 翌日までに投与終了', given.filter(function(x){ return x.c.post <= Q.stop1Days; })); }, '翌日までに投与終了', pr(s1, given.length)+'%', '術後24時間以内の目安（投与あり '+fmt(given.length)+'件中）', given.length && s1/given.length >= .9 ? 'ok' : 'warn') +
+    kpiD(function(){ abxM('💊 2日目までに投与終了', given.filter(function(x){ return x.c.post <= Q.stop2Days; })); }, '2日目までに投与終了', pr(s2, given.length)+'%', '術後48時間以内の目安') +
+    kpiD(function(){ abxM('💊 3日目以降も投与（確認候補）', long); }, '3日目以降も投与', fmt(long.length)+'件', '理由の確認候補', long.length ? 'warn' : 'ok') +
+    kpiD(function(){ abxM('💊 術後投与日数の長い順', given.slice().sort(function(a,b){ return b.c.post - a.c.post; })); }, '平均の術後投与日数', avgN(given.map(function(x){return x.c.post;}))+'日', '手術日＝0日目') +
+    kpiD(function(){ abxM('💊 全身麻酔の手術（術前抗菌薬の入力あり）', ga.filter(function(x){ return x.s.op.abxPre; })); }, '術前1時間以内に投与', pr(pre1, preIn)+'%', '全身麻酔の手術・様式1の入力値') + '</div>';
   var html = kp +
     card('💊 術式グループ別', tableHtml(grow, {totalRow:true, onDbl:function(r){ var rr = r[0]==='合計' ? tg : (gg[r[0]]||[]); var rows = lrow(rr); openModal('💊 '+h(r[0]), tableHtml(rows, {search:true, onDbl:onDblPatient(0,1)}), [{name:'一覧',rows:rows}]); }}), true) +
     '<div class="grid2">' + card('⏱ 術後の投与期間', tableHtml(crow, {search:false, onDbl:function(r){ var rows = lrow(gc[r[0]]||[]); openModal('💊 '+h(r[0]), tableHtml(rows, {search:true, onDbl:onDblPatient(0,1)}), [{name:'一覧',rows:rows}]); }})) +
-      card('🧪 使われた抗菌薬', tableHtml(drow, {maxh:360})) + '</div>' +
-    card('📅 手術月別', tableHtml(mrow, {totalRow:true, search:false})) +
+      card('🧪 使われた抗菌薬', tableHtml(drow, {maxh:360, onDbl:function(r){ var rows = lrow(given.filter(function(x){ return x.c.names.indexOf(r[0]) >= 0; })); openModal('🧪 '+h(r[0])+' を使った手術', tableHtml(rows, {search:true, onDbl:onDblPatient(0,1)}), [{name:'一覧',rows:rows}]); }})) + '</div>' +
+    card('📅 手術月別', tableHtml(mrow, {totalRow:true, search:false, onDbl:function(r){ var m = mOf(r[0]); var rows = lrow(m ? (gm[m]||[]) : tg); openModal('💊 '+h(r[0])+' の手術', tableHtml(rows, {search:true, onDbl:onDblPatient(0,1)}), [{name:'一覧',rows:rows}]); }})) +
     card('🔎 3日目以降も投与している手術（'+fmt(long.length)+'件）', long.length ? tableHtml(lrow(long), {search:true, onDbl:onDblPatient(0,1)}) : '<div class="muted">該当なし 🎉</div>') +
     card('📃 全件（除外も含む・'+fmt(all.length)+'件）', tableHtml(lrow(all), {search:true, onDbl:onDblPatient(0,1)})) +
     '<div class="info">EFの注射（データ区分 '+h(CFG.ef.injectionDataKubun.join('・'))+'）で、抗菌薬の名前（🛠設定のキーワード）に当てはまる薬が、手術日から毎日続けて出ている最後の日を「最終投与日」としています（術当日に無ければ前日・翌日から始まったものも拾う）。「翌日まで」＝術後24時間以内、「2日目まで」＝48時間以内の目安。感染症の病名（'+h((Q.abxExcludeIcd||[]).join('・'))+'で始まるICD10）の入院は治療目的の投与なので対象外。術前投与のタイミングは様式1 手術情報⑦の入力値。</div>';
@@ -2493,15 +2784,16 @@ function buildDvt(){
   var drow = [['抗凝固薬','使った件数']]; Object.keys(dn).sort(function(a,b){return dn[b]-dn[a];}).forEach(function(k){ drow.push([k, dn[k]]); });
   var lrow = function(list){ var rows = [['データ識別番号','入院日','手術日','術式グループ','手術名','年齢','主傷病名','肺血栓塞栓症予防管理料','抗凝固薬の開始','抗凝固薬','判定']];
     list.forEach(function(x){ var s = x.s; rows.push([s.id, ymdFmt(s.adm), ymdFmt(s.op.date), s.group, s.op.name, s.age===null?'':s.age, dxTxt(s.dx1), x.pte?ymdFmt(x.pte):'', x.ac?ymdFmt(x.ac):'', x.acN.join('／'), any(x)?'実施':'未実施']); }); return rows; };
+  var dvM = function(t, list){ var rows = lrow(list); openModal(t+'（'+fmt(list.length)+'件）', tableHtml(rows, {search:true, onDbl:onDblPatient(0,1)}), [{name:'一覧',rows:rows}]); };
   var kp = '<div class="kpis">'+
-    kpi('対象の手術', fmt(cs.length)+'件', RES.months.map(mFmt).join('・')+'（手術月のEFがあるもの）') +
-    kpi('肺血栓塞栓症予防管理料', pr(cs.filter(function(x){return x.pte;}).length, cs.length)+'%', '弾性ストッキング・フットポンプ等') +
-    kpi('抗凝固薬', pr(cs.filter(function(x){return x.ac;}).length, cs.length)+'%', '手術前日〜術後'+CFG.qi.dvtDays+'日') +
-    kpi('どちらか実施', pr(cs.filter(any).length, cs.length)+'%', '', cs.length && cs.filter(any).length/cs.length >= .9 ? 'ok' : 'warn') +
-    kpi('未実施', fmt(none.length)+'件', '確認候補', none.length ? 'warn' : 'ok') + '</div>';
+    kpiD(function(){ dvM('🦵 対象の手術', cs); }, '対象の手術', fmt(cs.length)+'件', RES.months.map(mFmt).join('・')+'（手術月のEFがあるもの）') +
+    kpiD(function(){ dvM('🦵 肺血栓塞栓症予防管理料あり', cs.filter(function(x){ return x.pte; })); }, '肺血栓塞栓症予防管理料', pr(cs.filter(function(x){return x.pte;}).length, cs.length)+'%', '弾性ストッキング・フットポンプ等') +
+    kpiD(function(){ dvM('💉 抗凝固薬あり', cs.filter(function(x){ return x.ac; })); }, '抗凝固薬', pr(cs.filter(function(x){return x.ac;}).length, cs.length)+'%', '手術前日〜術後'+CFG.qi.dvtDays+'日') +
+    kpiD(function(){ dvM('🦵 どちらか実施', cs.filter(any)); }, 'どちらか実施', pr(cs.filter(any).length, cs.length)+'%', '', cs.length && cs.filter(any).length/cs.length >= .9 ? 'ok' : 'warn') +
+    kpiD(function(){ dvM('🦵 未実施（確認候補）', none); }, '未実施', fmt(none.length)+'件', '確認候補', none.length ? 'warn' : 'ok') + '</div>';
   var html = kp +
     card('🦵 術式グループ別', tableHtml(grow, {totalRow:true, onDbl:function(r){ var rows = lrow(r[0]==='合計' ? cs : (gg[r[0]]||[])); openModal('🦵 '+h(r[0]), tableHtml(rows, {search:true, onDbl:onDblPatient(0,1)}), [{name:'一覧',rows:rows}]); }}), true) +
-    '<div class="grid2">' + card('📅 手術月別', tableHtml(mrow, {totalRow:true, search:false})) + card('💉 使われた抗凝固薬', tableHtml(drow, {maxh:360})) + '</div>' +
+    '<div class="grid2">' + card('📅 手術月別', tableHtml(mrow, {totalRow:true, search:false, onDbl:function(r){ var m = mOf(r[0]); var rows = lrow(m ? (gm[m]||[]) : cs); openModal('🦵 '+h(r[0])+' の手術', tableHtml(rows, {search:true, onDbl:onDblPatient(0,1)}), [{name:'一覧',rows:rows}]); }})) + card('💉 使われた抗凝固薬', tableHtml(drow, {maxh:360, onDbl:function(r){ var rows = lrow(cs.filter(function(x){ return x.acN.indexOf(r[0]) >= 0; })); openModal('💉 '+h(r[0])+' を使った手術', tableHtml(rows, {search:true, onDbl:onDblPatient(0,1)}), [{name:'一覧',rows:rows}]); }})) + '</div>' +
     card('🔎 予防の記録が無い手術（'+fmt(none.length)+'件）', none.length ? tableHtml(lrow(none), {search:true, onDbl:onDblPatient(0,1)}) : '<div class="muted">該当なし 🎉</div>') +
     card('📃 全件（'+fmt(cs.length)+'件）', tableHtml(lrow(cs), {search:true, onDbl:onDblPatient(0,1)})) +
     '<div class="info">「肺血栓塞栓症予防管理料」（B001-6）がEFにあれば実施。抗凝固薬は内服・注射（データ区分 '+h((CFG.qi.acDataKubun||[]).join('・'))+'）で、🛠設定のキーワード（エドキサバン・エノキサパリン・フォンダパリヌクスなど）に当てはまる薬が手術前日〜術後'+CFG.qi.dvtDays+'日にあれば実施。リスク分類（低・中・高リスク）はDPCデータに無いので、未実施＝ダメとは限らないよ（局所麻酔の小手術など）。</div>';
@@ -2548,24 +2840,29 @@ function buildRehab(){
   Object.keys(gs).sort(function(a,b){return gs[b].length-gs[a].length;}).forEach(function(k){ var rr = gs[k], st = rr.map(function(s){ var f = null; (ST.stays[s.id+'|'+s.adm].rh||[]).forEach(function(r){ if (r[0] >= s.op.date && (!f || r[0] < f)) f = r[0]; }); return f ? HCore.diffDays(s.op.date, f) : null; });
     var sks = {}; rr.forEach(function(s){ sks[s.id+'|'+s.adm]=1; }); var ae = acu.filter(function(e){ return sks[e.sk]; });
     srow.push([k, rr.length, nums(st).length, avgN(st), pr(nums(st).filter(function(v){return v<=1;}).length, nums(st).length), pdays(ae)?Math.round(sumU(ae)/pdays(ae)*100)/100:'']); });
-  // 患者一覧
+  // 患者一覧（内訳でも使う）
+  var ptRows = function(sub){ var g = groupBy(sub, function(e){ return e.sk; }), out = [['データ識別番号','入院日','病棟区分','総単位','実施日数','1実施日あたり','PT','OT','ST','疾患別','主傷病名','術式グループ']];
+    Object.keys(g).forEach(function(sk){ var rr = g[sk], s = info[sk] || {}, kk = {}, cc = {}; rr.forEach(function(e){ kk[e.k]=1; cc[e.cat]=1; });
+      out.push([rr[0].id, ymdFmt(rr[0].adm), Object.keys(kk).join('・'), sumU(rr), pdays(rr), Math.round(sumU(rr)/pdays(rr)*100)/100, sumU(rr.filter(function(e){return e.job==='PT';})), sumU(rr.filter(function(e){return e.job==='OT';})), sumU(rr.filter(function(e){return e.job==='ST';})), Object.keys(cc).join('・'), dxTxt(s.dx1), s.group||'']); });
+    var b = out.slice(1).sort(function(a,b){ return b[3]-a[3]; }); return [out[0]].concat(b); };
+  var rhList = function(title, sub){ var rows = ptRows(sub); openModal('🦿 '+h(title)+'（'+fmt(rows.length-1)+'人・'+fmt(sumU(sub))+'単位）', tableHtml(rows, {search:true, dec:{5:2}, onDbl:onDblPatient(0,1)}), [{name:'患者別',rows:rows}]); };
   var gp = groupBy(ent, function(e){ return e.sk; }), prow = [['データ識別番号','入院日','病棟区分','総単位','実施日数','1実施日あたり','PT','OT','ST','疾患別','主傷病名','術式グループ']];
   Object.keys(gp).forEach(function(sk){ var rr = gp[sk], s = info[sk] || {}, kk = {}; rr.forEach(function(e){ kk[e.k]=1; }); var cc = {}; rr.forEach(function(e){ cc[e.cat]=1; });
     prow.push([rr[0].id, ymdFmt(rr[0].adm), Object.keys(kk).join('・'), sumU(rr), pdays(rr), Math.round(sumU(rr)/pdays(rr)*100)/100, sumU(rr.filter(function(e){return e.job==='PT';})), sumU(rr.filter(function(e){return e.job==='OT';})), sumU(rr.filter(function(e){return e.job==='ST';})), Object.keys(cc).join('・'), dxTxt(s.dx1), s.group||'']); });
   prow = [prow[0]].concat(prow.slice(1).sort(function(a,b){ return b[3]-a[3]; }));
   var recPerBed = D.bed['回復期'] ? sumU(rec)/D.bed['回復期'] : NaN;
   var kp = '<div class="kpis">'+
-    kpi('総単位', fmt(sumU(ent)), RES.months.map(mFmt).join('・')+'・実施 '+fmt(npt(ent))+'人') +
-    kpi('急性期 1実施日あたり', fmt(pdays(acu)?sumU(acu)/pdays(acu):NaN,2)+'単位', '実施 '+fmt(npt(acu))+'人・'+fmt(sumU(acu))+'単位') +
-    kpi('回復期 1実施日あたり', fmt(pdays(rec)?sumU(rec)/pdays(rec):NaN,2)+'単位', '実施 '+fmt(npt(rec))+'人・'+fmt(sumU(rec))+'単位', 'ok') +
-    kpi('回復期 1在棟日あたり', fmt(recPerBed,2)+'単位', '回復期の総単位 ÷ 在棟延べ日数（'+fmt(D.bed['回復期']||0)+'日）') +
-    kpi('休日リハ（加算の日）', fmt((function(){ var o={}; ent.forEach(function(e){ if (e.hol) o[e.sk+'|'+e.d]=1; }); return Object.keys(o).length; })())+'日', '休日リハビリテーション加算') +
-    kpi('PT／OT／ST の割合', [ 'PT','OT','ST' ].map(function(k){ return Math.round(pct(sumU(gj[k]||[]), sumU(ent))) || 0; }).join('／')+'%', 'PT '+fmt(sumU(gj.PT||[]))+'・OT '+fmt(sumU(gj.OT||[]))+'・ST '+fmt(sumU(gj.ST||[]))+' 単位') + '</div>';
+    kpiD(function(){ rhList('リハ実施患者（全体）', ent); }, '総単位', fmt(sumU(ent)), RES.months.map(mFmt).join('・')+'・実施 '+fmt(npt(ent))+'人') +
+    kpiD(function(){ rhList('急性期のリハ', acu); }, '急性期 1実施日あたり', fmt(pdays(acu)?sumU(acu)/pdays(acu):NaN,2)+'単位', '実施 '+fmt(npt(acu))+'人・'+fmt(sumU(acu))+'単位') +
+    kpiD(function(){ rhList('回復期のリハ', rec); }, '回復期 1実施日あたり', fmt(pdays(rec)?sumU(rec)/pdays(rec):NaN,2)+'単位', '実施 '+fmt(npt(rec))+'人・'+fmt(sumU(rec))+'単位', 'ok') +
+    kpiD(function(){ rhList('回復期のリハ', rec); }, '回復期 1在棟日あたり', fmt(recPerBed,2)+'単位', '回復期の総単位 ÷ 在棟延べ日数（'+fmt(D.bed['回復期']||0)+'日）') +
+    kpiD(function(){ rhList('休日リハの日', ent.filter(function(e){ return e.hol; })); }, '休日リハ（加算の日）', fmt((function(){ var o={}; ent.forEach(function(e){ if (e.hol) o[e.sk+'|'+e.d]=1; }); return Object.keys(o).length; })())+'日', '休日リハビリテーション加算') +
+    kpiD(function(){ rhList('リハ実施患者（全体）', ent); }, 'PT／OT／ST の割合', [ 'PT','OT','ST' ].map(function(k){ return Math.round(pct(sumU(gj[k]||[]), sumU(ent))) || 0; }).join('／')+'%', 'PT '+fmt(sumU(gj.PT||[]))+'・OT '+fmt(sumU(gj.OT||[]))+'・ST '+fmt(sumU(gj.ST||[]))+' 単位') + '</div>';
   var html = kp +
-    card('📅 月別・病棟区分別', tableHtml(mrow, {search:false, dec:{4:2,6:2}}), true) +
-    '<div class="grid2">' + card('🏥 病棟別', tableHtml(wrow, {search:false, dec:{4:2,6:2}})) + card('🧑‍⚕️ 職種別', tableHtml(jrow, {search:false})) + '</div>' +
-    '<div class="grid2">' + card('🩺 疾患別リハ', tableHtml(crow, {search:false, dec:{4:2}})) + card('🗓 曜日別', tableHtml(drow, {search:false, dec:{2:2,4:2}})) + '</div>' +
-    card('🔪 術後リハの開始（術式グループ別）', tableHtml(srow, {search:false, dec:{5:2}})) +
+    card('📅 月別・病棟区分別', tableHtml(mrow, {search:false, dec:{4:2,6:2}, onDbl:function(r){ var p = String(r[0]).split(' '), k = p[p.length-1], m = mOf(p[0]); rhList(r[0], ent.filter(function(e){ return e.k===k && (!m || e.d.slice(0,6)===m); })); }}), true) +
+    '<div class="grid2">' + card('🏥 病棟別', tableHtml(wrow, {search:false, dec:{4:2,6:2}, onDbl:function(r){ rhList(r[0], gw[r[0]]||[]); }})) + card('🧑‍⚕️ 職種別', tableHtml(jrow, {search:false, onDbl:function(r){ var k = String(r[0]).split('（')[0]; rhList(r[0], gj[k]||[]); }})) + '</div>' +
+    '<div class="grid2">' + card('🩺 疾患別リハ', tableHtml(crow, {search:false, dec:{4:2}, onDbl:function(r){ rhList(r[0], gc[r[0]]||[]); }})) + card('🗓 曜日別', tableHtml(drow, {search:false, dec:{2:2,4:2}, onDbl:function(r){ var i = wk.indexOf(r[0]); rhList(r[0]+'曜日', ent.filter(function(e){ var d = e.d; return new Date(Date.UTC(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6))).getUTCDay()===i; })); }})) + '</div>' +
+    card('🔪 術後リハの開始（術式グループ別）', tableHtml(srow, {search:false, dec:{5:2}, onDbl:function(r){ var rr = gs[r[0]]||[]; stayList('🔪 '+h(r[0])+'（術後リハの開始）', rr.map(function(s){ return info[s.id+'|'+s.adm] || s; }), {head:['術後リハ開始日','術後何日目'], fn:function(s){ var f = null; ((ST.stays[s.id+'|'+s.adm]||{}).rh||[]).forEach(function(x){ if (s.op && x[0] >= s.op.date && (!f || x[0] < f)) f = x[0]; }); return [f ? ymdFmt(f) : 'なし', f ? HCore.diffDays(s.op.date, f) : '']; }}); }})) +
     card('📃 患者別（総単位の多い順・'+fmt(prow.length-1)+'人）', tableHtml(prow, {search:true, dec:{5:2}, onDbl:onDblPatient(0,1)})) +
     '<div class="info">EFの疾患別リハビリテーション料（データ区分80・心大血管 H000／脳血管 H001／廃用 H001-2／運動器 H002／呼吸器 H003）の「使用量×行為回数」を単位として数えています（加算・評価料は除く）。職種は名称の「理学療法士／作業療法士／言語聴覚士による場合」から判定。在棟延べ日数はEFに載っている日数（退院日も含む・退院日にリハをしていることがあるため）。病棟区分は🛠設定の「必要度対象＝急性期」「回復期」で判定。</div>';
   return {html:html, sheets:[{name:'リハ_月別病棟区分',rows:mrow},{name:'リハ_病棟別',rows:wrow},{name:'リハ_職種別',rows:jrow},{name:'リハ_疾患別',rows:crow},{name:'リハ_曜日別',rows:drow},{name:'リハ_術後開始',rows:srow},{name:'リハ_患者別',rows:prow}]};
@@ -2586,6 +2883,11 @@ function codingEntries(){
   });
   return out;
 }
+function dxList(title, list){
+  var rows = [['データ識別番号','入院日','様式1の終了日','病名の区分','ICD10','傷病名コード','傷病名','チェック']];
+  list.forEach(function(e){ rows.push([e.id, ymdFmt(e.adm), ymdFmt(e.end), DXCODE_L[e.code]||e.code, e.icd, e.dcode, e.name, [e.unc?'未コード化':'', e.uns?'詳細不明':'', e.r?'Rコード（医療資源）':''].filter(Boolean).join('・')]); });
+  openModal(title+'（'+fmt(list.length)+'件）', '<div class="facts">'+fact('傷病名の数', fmt(list.length))+fact('未コード化', fmt(list.filter(function(e){return e.unc;}).length))+fact('詳細不明', fmt(list.filter(function(e){return e.uns;}).length))+'</div>'+tableHtml(rows, {search:true, onDbl:onDblPatient(0,1)}), [{name:'傷病名',rows:rows}]);
+}
 function buildCoding(){
   var C = CFG.coding, en = codingEntries();
   if (!en.length) return {html:'<div class="note">様式1（FF1）が無い、または集計月に終わった様式1が無いよ。</div>', sheets:[]};
@@ -2603,13 +2905,13 @@ function buildCoding(){
   bad.forEach(function(e){ lrow.push([e.id, ymdFmt(e.adm), ymdFmt(e.end), DXCODE_L[e.code]||e.code, e.icd, e.dcode, e.name, [e.unc?'未コード化':'', e.uns?'詳細不明':'', e.r?'Rコード（医療資源）':''].filter(Boolean).join('・')]); });
   var uR = pct(en.filter(function(e){return e.unc;}).length, en.length), sR = pct(en.filter(function(e){return e.uns;}).length, en.length);
   var kp = '<div class="kpis">'+
-    kpi('傷病名の数', fmt(en.length), '様式1 '+fmt(mrow[mrow.length-1][7])+'件（'+RES.months.map(mFmt).join('・')+'に終了）') +
-    kpi('未コード化傷病名', fmt(uR,1)+'%', fmt(en.filter(function(e){return e.unc;}).length)+'件（傷病名コード '+C.uncodedCode+'）・目安 '+C.uncodedLimit+'%未満', uR < C.uncodedLimit ? 'ok' : 'ng') +
-    kpi('詳細不明コード', fmt(sR,1)+'%', fmt(en.filter(function(e){return e.uns;}).length)+'件（ICD10の4桁目が9）・目安 '+C.unspecLimit+'%未満', sR < C.unspecLimit ? (sR > C.unspecLimit*0.8 ? 'warn' : 'ok') : 'ng') +
-    kpi('医療資源最投入にRコード', fmt(en.filter(function(e){return e.r;}).length)+'件', '症状・徴候のコード（使える条件が厳しい）', en.some(function(e){return e.r;}) ? 'warn' : 'ok') + '</div>';
+    kpiD(function(){ dxList('🏷 傷病名', en); }, '傷病名の数', fmt(en.length), '様式1 '+fmt(mrow[mrow.length-1][7])+'件（'+RES.months.map(mFmt).join('・')+'に終了）') +
+    kpiD(function(){ dxList('🏷 未コード化傷病名', en.filter(function(e){ return e.unc; })); }, '未コード化傷病名', fmt(uR,1)+'%', fmt(en.filter(function(e){return e.unc;}).length)+'件（傷病名コード '+C.uncodedCode+'）・目安 '+C.uncodedLimit+'%未満', uR < C.uncodedLimit ? 'ok' : 'ng') +
+    kpiD(function(){ dxList('🔎 詳細不明コード', en.filter(function(e){ return e.uns; })); }, '詳細不明コード', fmt(sR,1)+'%', fmt(en.filter(function(e){return e.uns;}).length)+'件（ICD10の4桁目が9）・目安 '+C.unspecLimit+'%未満', sR < C.unspecLimit ? (sR > C.unspecLimit*0.8 ? 'warn' : 'ok') : 'ng') +
+    kpiD(function(){ dxList('⚠ 医療資源にRコード', en.filter(function(e){ return e.r; })); }, '医療資源最投入にRコード', fmt(en.filter(function(e){return e.r;}).length)+'件', '症状・徴候のコード（使える条件が厳しい）', en.some(function(e){return e.r;}) ? 'warn' : 'ok') + '</div>';
   var html = kp +
-    card('📅 月別', tableHtml(mrow, {totalRow:true, search:false}), true) +
-    '<div class="grid2">' + card('🗂 病名の区分別', tableHtml(crow, {search:false})) + card('🔎 よく使われている詳細不明コード', tableHtml(irow, {maxh:360})) + '</div>' +
+    card('📅 月別', tableHtml(mrow, {totalRow:true, search:false, onDbl:function(r){ var m = mOf(r[0]); dxList('🏷 '+h(r[0])+' の傷病名', m ? (gm[m]||[]) : en); }}), true) +
+    '<div class="grid2">' + card('🗂 病名の区分別', tableHtml(crow, {search:false, onDbl:function(r){ var k = Object.keys(DXCODE_L).filter(function(x){ return DXCODE_L[x]===r[0]; })[0]; dxList('🏷 '+h(r[0]), gc[k]||[]); }})) + card('🔎 よく使われている詳細不明コード', tableHtml(irow, {maxh:360, onDbl:function(r){ dxList('🔎 '+h(r[0])+' を使った傷病名', gi[r[0]]||[]); }})) + '</div>' +
     card('📝 見直し候補の病名（'+fmt(bad.length)+'件）', bad.length ? tableHtml(lrow, {search:true, onDbl:onDblPatient(0,1)}) : '<div class="muted">該当なし 🎉</div>') +
     '<div class="info">様式1の診断情報（A006010〜A006050）を、入院全体の様式1（統括0、無ければ各病棟グループ）で数えています。月は様式1の終了日（A000031）。未コード化＝傷病名コードが '+h(C.uncodedCode)+'。詳細不明＝ICD10が4桁で末尾が「9」のもの（「.9 詳細不明」の目安。「合併症なし」の意味の E11.9 などは🛠設定で除外。厚労省の「部位不明・詳細不明コード」の一覧とは完全には一致しないので、件数は多めに出ることがある）。目安の%は🛠設定で変えられるよ。提出前に医事課で見直す用。</div>';
   return {html:html, sheets:[{name:'病名_月別',rows:mrow},{name:'病名_区分別',rows:crow},{name:'病名_詳細不明ICD',rows:irow},{name:'病名_見直し候補',rows:lrow}]};
@@ -2720,6 +3022,422 @@ function bedOccupancy(){
   });
   rows.push(['全病棟', '', tB].concat(RES.months.map(function(m){ var p = 0, c = 0; Object.keys(B).forEach(function(w){ p += pd[w+'|'+m] || 0; c += B[w] * dim(m); }); return c ? r1(p / c * 100) : ''; })).concat([tD ? r1(tP / tD * 100) : '', tP]));
   return rows;
+}
+
+// =====================================================================
+// ===== 📢 病院情報の公表（令和8年度 集計条件）=====
+// =====================================================================
+var PUB_DEFAULTS = {
+  deptNames: {'120': '整形外科'},
+  adultAge: 15,
+  broadKeywords: ['ピペラシリン','タゾバクタム','ゾシン','テビペネム','オラペネム','メロペネム','メロペン','ビアペネム','ドリペネム','フィニバックス','イミペネム','チエナム','パニペネム','カルベニン','セフタジジム','モダシン','セフピロム','セフェピム','セフォゾプラン','ファーストシン'],
+  acKeywords: ['ヘパリン','エノキサパリン','クレキサン','フォンダパリヌクス','アリクストラ','ダルテパリン','パルナパリン','レビパリン','エドキサバン','リクシアナ','リバーロキサバン','イグザレルト','アピキサバン','エリキュース','ダビガトラン','プラザキサ','ワルファリン','ワーファリン'],
+  // 別表1（危険因子の手術）が未取込のときの仮の判定：Kコードの頭（整形外科で中リスク以上になりやすい手術）
+  riskKFallback: ['K046','K047','K048','K050','K051','K054','K055','K056','K057','K058','K059','K060','K063','K064','K065','K066','K067','K068','K069','K070','K071','K073','K074','K075','K076','K077','K078','K079','K080','K081','K082','K083','K116','K118','K128','K131','K133','K134','K135','K136','K138','K139','K140','K141','K142','K144','K145','K146'],
+  risk: {}, riskSource: '', natAvg: {}, dpcNames: {}, natSource: '', paths: {}
+};
+var PUB_MINOR = 'K0001 K0002 K0003ｲ K0003ﾛ K0004 K0005 K0006 K000-21 K000-22 K000-23 K000-24 K000-25 K000-26 K000-27 K000-28 K0011 K0012 K0013 K0441 K0442 K0443 K0611 K0612 K0613 K0621 K0622 K117 K117-2 K121 K333-3 K428 K430 K432'.split(' ');
+var PUB_DIC = [
+  {dpc:'130100', name:'播種性血管内凝固症候群', icd:['D65']},
+  {dpc:'180010', name:'敗血症', icd:['A021','A327','A391','A393','A395','A40','A41','B377','B387','B393','B407','B417','B427','B464']},
+  {dpc:'180035', name:'その他の真菌感染症', icd:['A43','A44','B35','B36','B370','B372','B373','B374','B378','B379','B380','B381','B382','B383','B388','B389','B390','B391','B392','B394','B395','B399','B400','B401','B402','B403','B408','B409','B410','B418','B419','B420','B421','B428','B429','B430','B432','B438','B439','B447','B448','B449','B451','B452','B453','B457','B458','B459','B460','B461','B462','B463','B465','B468','B469','B47','B48','B49']},
+  {dpc:'180040', name:'手術・術後の合併症', icd:['T80','T81','T820','T822','T823','T824','T825','T826','T827','T828','T829','T83','T84','T850','T851','T853','T854','T855','T856','T857','T858','T859','T87','T880','T881','T882','T883','T884','T885','T886','T888','T889']}
+];
+var PUB_CANCER = [['胃癌',['C16']],['大腸癌',['C18','C19','C20']],['乳癌',['C50']],['肺癌',['C34']],['肝癌',['C22']]];
+function pubCfg(){ CFG.pub = CFG.pub || {}; Object.keys(PUB_DEFAULTS).forEach(function(k){ if (CFG.pub[k] === undefined) CFG.pub[k] = JSON.parse(JSON.stringify(PUB_DEFAULTS[k])); }); return CFG.pub; }
+function pre(icd, list){ icd = icd || ''; return list.some(function(p){ return icd.indexOf(p) === 0; }); }
+function f2(v){ return (Math.round(v * 100) / 100).toFixed(2); }
+function avgF(a){ return a.length ? f2(a.reduce(function(x,y){return x+y;},0) / a.length) : ''; }
+var D_ = function(n){ return n < 10 ? '-' : n; };
+function pubGroups(st){ return Object.keys(st.groups).map(function(k){ return st.groups[k]; }); }
+function pubAny(st, prop){ var g0 = st.groups[0]; if (g0 && g0[prop]) return g0[prop]; var gs = pubGroups(st); for (var i=0;i<gs.length;i++) if (gs[i][prop]) return gs[i][prop]; return ''; }
+
+// 対象患者（親様式）を作る
+function pubRecords(ps, pe){
+  var P = pubCfg(), out = [], qiFrom = String(+ps.slice(0,4) - 1) + ps.slice(4), ff4Loaded = Object.keys(ST.ff4||{}).length > 0, ex = {notIppan:0, death24:0, ff4:0, noG0:0};
+  Object.keys(ST.ff1).forEach(function(sk){
+    var st = ST.ff1[sk], g0 = st.groups[0];
+    if (!g0) { ex.noG0++; return; }
+    var dis = /^\d{8}$/.test(g0.dis||'') && g0.dis !== '00000000' ? g0.dis : (/^\d{8}$/.test(g0.to||'') && g0.to !== '00000000' ? g0.to : '');
+    if (!dis || dis < ps || dis > pe) return;
+    if (g0.fIppan !== '1') { ex.notIppan++; return; }
+    if (g0.death24 === '1') { ex.death24++; return; }
+    if (ff4Loaded && ST.ff4[sk] && !/^[12]$/.test(ST.ff4[sk])) { ex.ff4++; return; }
+    var start = /^\d{8}$/.test(g0.from||'') ? g0.from : st.adm, end = /^\d{8}$/.test(g0.to||'') && g0.to !== '00000000' ? g0.to : dis;
+    var birth = pubAny(st, 'birth'), sex = pubAny(st, 'sex');
+    var op = (g0.ops || []).filter(function(o){ return o.seq === 1; })[0] || null;
+    out.push({sk:sk, id:st.id, adm:st.adm, start:start, end:end, dis:dis, los:HCore.diffDays(start, end) + 1, age:HCore.ageAt(birth, start), sex:sex,
+      dept:(g0.dept || pubAny(st, 'dept') || '').trim(), disTo:g0.disTo || '', dx1:g0.dx.A006010 || null, dx2:g0.dx.A006020 || null, dx3:g0.dx.A006030 || null,
+      op:op, g0:g0, st:st, dpc:(ST.dpc||{})[sk] || null, ef:ST.stays[sk] || null, qi:st.adm >= qiFrom});
+  });
+  return {recs:out, ex:ex};
+}
+function deptName(code){ var P = pubCfg(); return P.deptNames[code] || ('診療科' + (code ? '（' + code + '）' : '不明')); }
+// 診療科（標榜名）でまとめる
+function byDept(recs){
+  var o = {}; recs.forEach(function(r){ var n = deptName(r.dept); var d = o[n] || (o[n] = {name:n, codes:{}, recs:[]}); d.codes[r.dept] = 1; d.recs.push(r); });
+  return Object.keys(o).sort(function(a, b){ return o[b].recs.length - o[a].recs.length; }).map(function(k){ o[k].codes = Object.keys(o[k].codes).filter(Boolean).sort().join(';'); return o[k]; });
+}
+// フローチャート：上位5位。1〜3位で10件未満は「-」、4・5位も10件未満は「-」。上位5位が全て10件未満なら表は掲載不要
+function top5(groups){
+  var top = groups.slice(0, 5), need = top.some(function(g){ return g.n >= 10; });
+  return {need:need, rows:top};
+}
+var PUB_LH = ['区分','データ識別番号','入院日','様式1開始','様式1終了','在院日数','年齢','性別','診療科','主傷病名','医療資源を最も投入した傷病名','主たる手術','退院先','備考'];
+function pubLine(r, cls, note){ return [cls, r.id, ymdFmt(r.adm), ymdFmt(r.start), ymdFmt(r.end), r.los, r.age===null?'':r.age, r.sex==='1'?'男':r.sex==='2'?'女':'', deptName(r.dept), r.dx1 ? r.dx1.icd+' '+r.dx1.name : '', r.dx3 ? r.dx3.icd+' '+r.dx3.name : '', r.op ? ymdFmt(r.op.date)+' '+r.op.k+' '+r.op.name : '', (typeof DISTO_L !== 'undefined' && DISTO_L[r.disTo]) || r.disTo, note || '']; }
+function pubCompute(ps, pe){
+  var P = pubCfg(), R = pubRecords(ps, pe), recs = R.recs, total = recs.length, T = {};
+  var L = {}, add = function(k, r, cls, note){ (L[k] || (L[k] = [])).push(pubLine(r, cls, note)); };
+  // 1) 年齢階級別
+  var AGEL = ['10歳未満','10代','20代','30代','40代','50代','60代','70代','80代','90歳以上'];
+  var ag = [0,0,0,0,0,0,0,0,0,0]; recs.forEach(function(r){ if (r.age === null) { add('age', r, '年齢不明'); return; } var i = Math.min(9, Math.max(0, Math.floor(r.age / 10))); ag[i]++; add('age', r, AGEL[i]); });
+  T.age = {head:AGEL, rows:[ag.map(D_)], raw:ag};
+  // 2) 診断群分類別（診療科別上位5位）
+  var cd = []; byDept(recs.filter(function(r){ return r.dpc; })).forEach(function(d, di){
+    var g = {}; d.recs.forEach(function(r){ (g[r.dpc.code] || (g[r.dpc.code] = [])).push(r); });
+    var list = Object.keys(g).map(function(c){ var rr = g[c]; return {code:c, n:rr.length, rr:rr}; }).sort(function(a, b){ return b.n - a.n || (a.code < b.code ? -1 : 1); });
+    var t5 = top5(list);
+    list.forEach(function(x, i){ x.rr.forEach(function(r){ add('cd', r, x.code, (i < 5 ? (i + 1) + '位' : '上位5位外') + '・' + (r.dpc.name || '').replace(/[　\s]+/g, ' ').replace(/[\uFFFD ].*$/, '')); }); });
+    var rows = t5.rows.map(function(x, i){
+      var dn = (x.rr[0].dpc.name || '').replace(/[　\s]+/g, ' ').trim(); if (/[\uFFFD ]/.test(dn)) dn = '';   // 文字化けしていたら使わない
+      var nm = P.dpcNames[x.code] || dn || x.code, nat = P.natAvg[x.code] !== undefined ? f2(+P.natAvg[x.code]) : '';
+      var pth = (P.paths[x.code] || []).slice(0, 3);
+      if (x.n < 10) return [x.code, nm, '-', '-', nat, '-', '-', pth];
+      return [x.code, nm, x.n, avgF(x.rr.map(function(r){ return r.los; })), nat, f2(x.rr.filter(function(r){ return r.disTo === '4'; }).length / x.n * 100), avgF(x.rr.filter(function(r){ return r.age !== null; }).map(function(r){ return r.age; })), pth];
+    });
+    cd.push({dept:d.name, codes:d.codes, need:t5.need, rows:rows, total:d.recs.length});
+  });
+  T.cd = cd;
+  // 3) 初発の5大癌
+  var can = PUB_CANCER.map(function(c){
+    var st = {I:0, II:0, III:0, IV:0, X:0}, rec = 0, std = {}, ver = {};
+    recs.forEach(function(r){ var icd = r.dx3 ? r.dx3.icd : ''; if (!pre(icd, c[1])) return; var g = r.g0;
+      if (g.canRec === '1') { rec++; add('uicc', r, c[0], '再発'); return; }
+      if (g.canRec !== '0') { add('uicc', r, c[0], '初発・再発が未入力（集計外）'); return; }
+      var s = '';
+      if (g.canStage && (c[0] === '大腸癌' || c[0] === '肝癌')) { var m = /^(Ⅳ|Ⅲ|Ⅱ|Ⅰ|0)/.exec(g.canStage); s = m ? ({'Ⅰ':'I','Ⅱ':'II','Ⅲ':'III','Ⅳ':'IV','0':'0'})[m[1]] : ''; if (s) { std['2'] = 1; ver[g.canStage] = 1; } }
+      if (!s && g.tnm) { var t = g.tnm; std['1'] = 1; if (t.ver) ver[t.ver] = 1; s = /^1/.test(t.m) ? 'IV' : (/^[1-3]/.test(t.n) ? 'III' : (/^(is|0)/i.test(t.t) && /^0/.test(t.n) ? '0' : '')); }
+      if (s === '0') { add('uicc', r, c[0], 'Stage0（集計外）'); return; }
+      st[s || 'X']++; add('uicc', r, c[0], s ? 'Stage' + s : '不明');
+    });
+    var all0 = !st.I && !st.II && !st.III && !st.IV && !st.X && !rec;
+    return [c[0], D_(st.I), D_(st.II), D_(st.III), D_(st.IV), D_(st.X), D_(rec), all0 ? '-' : (Object.keys(std).join(',') || '-'), all0 ? '-' : (Object.keys(ver).join(',') || '-')];
+  });
+  T.uicc = {head:['','StageⅠ','StageⅡ','StageⅢ','StageⅣ','不明','再発','病期分類基準','版数'], rows:can};
+  // 4) 成人市中肺炎
+  var pn = {'軽症':[], '中等症':[], '重症':[], '超重症':[], '不明':[]};
+  recs.forEach(function(r){
+    if (!(r.dx2 && r.dx3 && /^J1[3-8]/.test(r.dx2.icd) && /^J1[3-8]/.test(r.dx3.icd))) return;
+    if (r.age === null || r.age < P.adultAge) return;
+    var c = (r.g0.pneu || '').trim(); if (c.length < 7 || c.charAt(6) !== '5') return;
+    var d = c.split(''), unk = d.slice(0, 4).some(function(x){ return x === '9'; }) || r.sex === '';
+    var age = (r.sex === '1' && r.age >= 70) || (r.sex === '2' && r.age >= 75) ? 1 : 0;
+    var sc = age + (d[0] === '1' ? 1 : 0) + (d[1] !== '0' ? 1 : 0) + (d[2] === '1' ? 1 : 0) + (d[3] === '1' ? 1 : 0);
+    var shock = d[5] === '1';
+    var k = unk ? '不明' : (shock || sc >= 4 ? '超重症' : sc === 3 ? '重症' : sc >= 1 ? '中等症' : '軽症');
+    pn[k].push(r); add('pneu', r, k, '市中肺炎コード ' + c + '・スコア' + sc + (shock ? '・ショック' : ''));
+  });
+  T.pneu = {head:['','患者数','平均在院日数','平均年齢'], rows:Object.keys(pn).map(function(k){ var rr = pn[k]; return rr.length < 10 ? [k,'-','-','-'] : [k, rr.length, avgF(rr.map(function(r){ return r.los; })), avgF(rr.map(function(r){ return r.age; }))]; })};
+  // 5) 脳梗塞
+  var ci = recs.filter(function(r){ return r.dx3 && /^I63/.test(r.dx3.icd); });
+  var c3 = ci.filter(function(r){ return r.g0.strokeOnset === '1'; }), co = ci.filter(function(r){ return r.g0.strokeOnset !== '1'; });
+  ci.forEach(function(r){ add('ci', r, r.g0.strokeOnset === '1' ? '3日以内' : 'その他', '発症時期 ' + (r.g0.strokeOnset || '未入力')); });
+  var ciRow = function(l, rr){ return [l, rr.length, avgF(rr.map(function(r){ return r.los; })), avgF(rr.map(function(r){ return r.age; })), f2(rr.filter(function(r){ return r.disTo === '4'; }).length / rr.length * 100)]; };
+  T.ci = {head:['発症日から','患者数','平均在院日数','平均年齢','転院率'], rows: c3.length >= 10 && co.length >= 10 ? [ciRow('3日以内', c3), ciRow('その他', co)] : (ci.length >= 10 ? [ciRow('合計', ci)] : [['合計','-','-','-','-']])};
+  // 6) 診療科別主要手術（上位5位）
+  var opRecs = recs.filter(function(r){ return r.op && r.op.k && !/^K920/.test(r.op.k) && PUB_MINOR.indexOf(r.op.k) < 0 && !r.op.add; });
+  var ope = []; byDept(opRecs).forEach(function(d){
+    var g = {}; d.recs.forEach(function(r){ (g[r.op.k] || (g[r.op.k] = [])).push(r); });
+    var list = Object.keys(g).map(function(k){ return {code:k, n:g[k].length, rr:g[k]}; }).sort(function(a, b){ return b.n - a.n || (a.code < b.code ? -1 : 1); });
+    var t5 = top5(list);
+    list.forEach(function(x, i){ x.rr.forEach(function(r){ add('ope', r, x.code, (i < 5 ? (i + 1) + '位' : '上位5位外') + '・術前' + HCore.diffDays(r.start, r.op.date) + '日・術後' + HCore.diffDays(r.op.date, r.end) + '日'); }); });
+    var rows = t5.rows.map(function(x){
+      var nm = (x.rr[0].op.name || '').replace(/[　\s]+/g, ' ').trim(), pth = (P.paths[x.code] || []).slice(0, 3);
+      if (x.n < 10) return [x.code, nm, '-', '-', '-', '-', '-', pth];
+      return [x.code, nm, x.n, avgF(x.rr.map(function(r){ return HCore.diffDays(r.start, r.op.date); })), avgF(x.rr.map(function(r){ return HCore.diffDays(r.op.date, r.end); })),
+        f2(x.rr.filter(function(r){ return r.disTo === '4'; }).length / x.n * 100), avgF(x.rr.filter(function(r){ return r.age !== null; }).map(function(r){ return r.age; })), pth];
+    });
+    ope.push({dept:d.name, codes:d.codes, need:t5.need, rows:rows, total:d.recs.length});
+  });
+  T.ope = ope;
+  // 7) DIC・敗血症・真菌症・手術術後の合併症（子様式があれば子様式で数える）
+  var dic = PUB_DIC.map(function(x){ return {x:x, same:0, diff:0}; });
+  recs.forEach(function(r){
+    var kids = pubGroups(r.st).filter(function(g){ return g.grp >= 1 && g.grp < 10; });
+    var forms = (kids.length ? kids : [r.g0]).filter(function(g){ return g.fIppan === '1' && (g.fSeishin || '0') === '0' && (g.fOther || '0') === '0'; });
+    forms.forEach(function(g){
+      var d3 = (g.dx.A006030 || {}).icd || '', d2 = (g.dx.A006020 || {}).icd || '';
+      dic.forEach(function(o){ if (pre(d3, o.x.icd)) { var sm = pre(d2, o.x.icd); if (sm) o.same++; else o.diff++; add('dic', r, o.x.name + '（' + (sm ? '同一' : '異なる') + '）', '入院契機 ' + d2 + '／医療資源 ' + d3 + (g.grp ? '（子様式' + g.grp + '）' : '')); } });
+    });
+  });
+  var dr = []; dic.forEach(function(o){
+    dr.push([o.x.dpc, o.x.name, '同一', D_(o.same), o.same < 10 ? '-' : f2(o.same / total * 100)]);
+    dr.push(['', '', '異なる', D_(o.diff), o.diff < 10 ? '-' : f2(o.diff / total * 100)]);
+  });
+  T.dic = {head:['DPC','傷病名','入院契機','症例数','発生率'], rows:dr, keys:[].concat.apply([], dic.map(function(o){ return [o.x.name + '（同一）', o.x.name + '（異なる）']; }))};
+
+  // ===== 医療の質指標（分子が10件未満なら全部「-」） =====
+  var Q = function(den, num, mul){ return num < 10 ? ['-','-','-'] : [den, num, den ? f2(num / den * mul) : '-']; };
+  var efMs = Object.keys(ST.efMonths).sort();
+  // 1) 肺血栓塞栓症の予防対策
+  var useRisk = Object.keys(P.risk || {}).length > 0, pteDen = 0, pteNum = 0;
+  recs.forEach(function(r){
+    if (r.age === null || r.age < 15 || !r.ef) return;
+    var hit = false;
+    if (useRisk) hit = Object.keys(r.ef.k50 || {}).some(function(c){ var k = P.risk[c]; return k === '1' || (k === '2' && r.age >= 40); });
+    else hit = pubGroups(r.st).some(function(g){ return (g.ops || []).some(function(o){ return !o.add && pre(o.k, P.riskKFallback) && !/肩|上腕|肘|前腕|手関節|手根|指|鎖骨|肩甲/.test(o.name || ''); }); });   // 上肢の手術は低リスク
+    if (!hit) return;
+    pteDen++; if (r.ef.pte || r.ef.pubAc) pteNum++;
+    add('q1', r, (r.ef.pte || r.ef.pubAc) ? '分子（予防あり）' : '分母のみ（予防なし）', [r.ef.pte ? '肺血栓塞栓症予防管理料' : '', r.ef.pubAc ? '抗凝固薬' : ''].filter(Boolean).join('・'));
+  });
+  T.q1 = {id:'embolism_prev_rate', rows:[Q(pteDen, pteNum, 100)], raw:[pteDen, pteNum], note: useRisk ? '別表1（' + (P.riskSource || '取込済み') + '）で判定' : '⚠ 別表1が未取込のため、Kコードの頭で仮判定しています'};
+  // 2) 血液培養2セット
+  var bcDen = 0, bcNum = 0, inP = function(d){ return d >= ps && d <= pe; };
+  var BCH = ['区分','データ識別番号','入院・外来','入院日','血液培養の日','その日の件数（セット）'], bcL = [];
+  Object.keys(ST.stays).forEach(function(sk){ var s = ST.stays[sk]; Object.keys(s.bc || {}).forEach(function(d){ if (!inP(d)) return; bcDen++; if (s.bc[d] >= 2) bcNum++; bcL.push([s.bc[d] >= 2 ? '分子（2セット以上）' : '分母のみ（1セット）', s.id, '入院', ymdFmt(s.adm), ymdFmt(d), s.bc[d]]); }); });
+  Object.keys(ST.bcOut || {}).forEach(function(k){ var p = k.split('|'), d = p[1]; if (!inP(d)) return; bcDen++; if (ST.bcOut[k] >= 2) bcNum++; bcL.push([ST.bcOut[k] >= 2 ? '分子（2セット以上）' : '分母のみ（1セット）', p[0], '外来', '', ymdFmt(d), ST.bcOut[k]]); });
+  T.q2 = {id:'blood_cul_rate', rows:[Q(bcDen, bcNum, 100)], raw:[bcDen, bcNum], note: ST.efgLoaded ? '入院EF＋外来EF' : '⚠ 外来EFが未読込（入院EFだけで集計）'};
+  // 3) 広域スペクトル抗菌薬使用時の細菌培養
+  var brDen = 0, brNum = 0;
+  recs.forEach(function(r){ if (!r.ef || !r.ef.broad) return; var ds = Object.keys(r.ef.broad).filter(inP).sort(); if (!ds.length) return; brDen++;
+    var fb = ds[0], cd = Object.keys(r.ef.cultD || {}).filter(function(d){ return d >= r.adm && d <= fb; }).sort(); if (cd.length) brNum++;
+    add('q3', r, cd.length ? '分子（培養あり）' : '分母のみ（培養なし）', '広域抗菌薬の初日 ' + ymdFmt(fb) + (cd.length ? '・培養 ' + ymdFmt(cd[0]) : '')); });
+  T.q3 = {id:'bacteria_cul_rate', rows:[Q(brDen, brNum, 100)], raw:[brDen, brNum]};
+  // 4) 5) 転倒・転落（様式1 A004040）
+  var qr = recs.filter(function(r){ return r.qi; });
+  var fr = qr.filter(function(r){ return r.g0.fall !== undefined && r.g0.fall !== ''; });
+  fr.forEach(function(r){ var n = +r.g0.fall || 0, n3 = +r.g0.fall3b || 0; add('q4', r, n ? '分子（転倒あり）' : '分母のみ', '転倒 ' + n + '件・在院' + r.los + '日'); add('q5', r, n3 ? '分子（3b以上あり）' : '分母のみ', '3b以上 ' + n3 + '件・在院' + r.los + '日'); });
+  var fDen = fr.reduce(function(a, r){ return a + r.los; }, 0), fNum = fr.reduce(function(a, r){ return a + (+r.g0.fall || 0); }, 0), f3 = fr.reduce(function(a, r){ return a + (+r.g0.fall3b || 0); }, 0);
+  T.q4 = {id:'fall_incidence_rate', rows:[Q(fDen, fNum, 1000)], raw:[fDen, fNum]};
+  T.q5 = {id:'fall3b_incidence_rate', rows:[Q(fDen, f3, 1000)], raw:[fDen, f3]};
+  // 6) 手術開始前1時間以内の予防的抗菌薬
+  var abDen = 0, abNum = 0;
+  qr.forEach(function(r){ var o = r.op; if (!o) return; if ((o.anes === '1' || o.anes === '6') && /^[123]$/.test(o.abxPre || '')) { abDen++; if (o.abxPre === '1') abNum++; add('q6', r, o.abxPre === '1' ? '分子（1時間以内）' : '分母のみ', ymdFmt(o.date) + ' ' + o.k + '・' + (ABXPRE_L[o.abxPre] || o.abxPre)); } });
+  T.q6 = {id:'preop_anti_rate', rows:[Q(abDen, abNum, 100)], raw:[abDen, abNum]};
+  // 7) d2以上の褥瘡
+  var pr7 = qr.filter(function(r){ return r.g0.puMax !== undefined && r.g0.puMax !== '' && r.start !== r.end && !/[1-9]/.test(r.g0.puIn || ''); });
+  pr7.forEach(function(r){ var d2 = +((r.g0.puMax || '0').charAt(0)) >= 2; add('q7', r, d2 ? '分子（d2以上）' : '分母のみ', '最大深度 ' + (r.g0.puMax || '') + '・在院' + r.los + '日'); });
+  var puDen = pr7.reduce(function(a, r){ return a + r.los; }, 0), puNum = pr7.filter(function(r){ return +((r.g0.puMax || '0').charAt(0)) >= 2; }).length;
+  T.q7 = {id:'dec_incidence_rate', rows:[Q(puDen, puNum, 100)], raw:[puDen, puNum]};
+  // 8) 65歳以上の栄養アセスメント
+  var nr = qr.filter(function(r){ return r.age !== null && r.age >= 65; }), nNum = nr.filter(function(r){ return r.g0.nut48 === '1'; }).length;
+  nr.forEach(function(r){ add('q8', r, r.g0.nut48 === '1' ? '分子（48時間以内）' : '分母のみ', '栄養アセスメント ' + (r.g0.nut48 || '未入力')); });
+  T.q8 = {id:'nut_asse_rate', rows:[Q(nr.length, nNum, 100)], raw:[nr.length, nNum]};
+  // 9) 身体的拘束
+  var rr9 = qr.filter(function(r){ return r.g0.restraint !== undefined && r.g0.restraint !== ''; });
+  rr9.forEach(function(r){ var n = +r.g0.restraint || 0; add('q9', r, n ? '分子（拘束あり）' : '分母のみ', '拘束 ' + n + '日・在院' + r.los + '日'); });
+  var rDen = rr9.reduce(function(a, r){ return a + r.los; }, 0), rNum = rr9.reduce(function(a, r){ return a + (+r.g0.restraint || 0); }, 0);
+  T.q9 = {id:'physical_restraint_rate', rows:[Q(rDen, rNum, 100)], raw:[rDen, rNum]};
+  var LL = {}; Object.keys(L).forEach(function(k){ LL[k] = {head:PUB_LH, rows:L[k]}; }); LL.q2 = {head:BCH, rows:bcL};
+  return {T:T, total:total, ex:R.ex, recs:recs, efMs:efMs, L:LL};
+}
+
+// ---- 指標の定義（見出し・TSV名・HTMLのid） ----
+var PUB_QI = [
+  ['q1','リスクレベルが「中」以上の手術を施行した患者の肺血栓塞栓症の予防対策の実施率','qi08_embolism_prev_rate.tsv',['肺血栓塞栓症発症のリスクレベルが「中」以上の手術を施行した退院患者数（分母）','分母のうち、肺血栓塞栓症の予防対策が実施された患者数（分子）','リスクレベルが「中」以上の手術を施行した患者の肺血栓塞栓症の予防対策の実施率']],
+  ['q2','血液培養2セット実施率','qi09_blood_cul_rate.tsv',['血液培養オーダー日数（分母）','血液培養オーダーが1日に2件以上ある日数（分子）','血液培養2セット実施率']],
+  ['q3','広域スペクトル抗菌薬使用時の細菌培養実施率','qi10_bacteria_cul_rate.tsv',['広域スペクトルの抗菌薬が処方された退院患者数（分母）','分母のうち、入院日以降抗菌薬処方日までの間に細菌培養同定検査が実施された患者数（分子）','広域スペクトル抗菌薬使用時の細菌培養実施率']],
+  ['q4','転倒・転落発生率','qi11_fall_incidence_rate.tsv',['退院患者の在院日数の総和もしくは入院患者延べ数（分母）','退院患者に発生した転倒・転落件数（分子）','転倒・転落発生率']],
+  ['q5','転倒転落によるインシデント影響度分類レベル3b以上の発生率','qi12_fall3b_incidence_rate.tsv',['退院患者の在院日数の総和もしくは入院患者延べ数（分母）','退院患者に発生したインシデント影響度分類レベル3b以上の転倒・転落の発生件数（分子）','転倒転落によるインシデント影響度分類レベル3b以上の発生率']],
+  ['q6','手術開始前1時間以内の予防的抗菌薬投与率','qi13_preop_anti_rate.tsv',['全身麻酔手術で、予防的抗菌薬投与が実施された手術件数（分母）','分母のうち、手術開始前１時間以内に予防的抗菌薬が投与開始された手術件数（分子）','手術開始前1時間以内の予防的抗菌薬投与率']],
+  ['q7','d2（真皮までの損傷）以上の褥瘡発生率','qi14_dec_incidence_rate.tsv',['退院患者の在院日数の総和もしくは除外条件に該当する患者を除いた入院患者延べ数（分母）','褥瘡（d2（真皮までの損傷）以上の褥瘡）の発生患者数（分子）','d2（真皮までの損傷）以上の褥瘡発生率']],
+  ['q8','65歳以上の患者の入院早期の栄養アセスメント実施割合','qi15_nut_asse_rate.tsv',['65歳以上の退院患者数（分母）','分母のうち、入院後48時間以内に栄養アセスメントが実施された患者数（分子）','65歳以上の患者の入院早期の栄養アセスメント実施割合']],
+  ['q9','身体的拘束の実施率','qi16_physical_restraint_rate.tsv',['退院患者の在院日数の総和（分母）','分母のうち、身体的拘束日数の総和（分子）','身体的拘束の実施率']]
+];
+function pubTsvFiles(C){
+  var T = C.T, f = [];
+  f.push(['qi01_age_series.tsv', T.age.rows]);
+  var cdR = [], opR = [];
+  var pathCols = function(p){ var o = []; for (var i = 0; i < 3; i++) { o.push(p[i] ? p[i].label : '', p[i] ? p[i].url : ''); } return o; };
+  T.cd.filter(function(d){ return d.need; }).forEach(function(d){ d.rows.forEach(function(r, i){ cdR.push([d.codes, d.dept, i + 1].concat(r.slice(0, 7)).concat(pathCols(r[7]))); }); });
+  T.ope.filter(function(d){ return d.need; }).forEach(function(d){ d.rows.forEach(function(r, i){ opR.push([d.codes, d.dept, i + 1].concat(r.slice(0, 7)).concat(pathCols(r[7]))); }); });
+  f.push(['qi02_clinical_departments_top5.tsv', cdR]);
+  f.push(['qi03_uicc_type.tsv', T.uicc.rows]);
+  f.push(['qi04_com_acquired.tsv', T.pneu.rows]);
+  f.push(['qi05_ci_icd10.tsv', T.ci.rows]);
+  f.push(['qi06_ope_days_top5.tsv', opR]);
+  f.push(['qi07_dic_rate.tsv', T.dic.rows]);
+  PUB_QI.forEach(function(q){ f.push([q[2], T[q[0]].rows]); });
+  return f;
+}
+// ---- Shift_JIS エンコード（ブラウザのデコーダから逆引き表を作る） ----
+var SJIS_MAP = null;
+function sjisEncode(str){
+  if (!SJIS_MAP) {
+    SJIS_MAP = {}; var dec = new TextDecoder('shift_jis');
+    for (var i = 0xA1; i <= 0xDF; i++) SJIS_MAP[dec.decode(new Uint8Array([i]))] = [i];
+    var leads = []; for (var a = 0x81; a <= 0x9F; a++) leads.push(a); for (a = 0xE0; a <= 0xFC; a++) leads.push(a);
+    leads.forEach(function(l){ for (var t = 0x40; t <= 0xFC; t++) { if (t === 0x7F) continue; var c = dec.decode(new Uint8Array([l, t])); if (c.length === 1 && c !== ' ' && !SJIS_MAP[c]) SJIS_MAP[c] = [l, t]; } });
+  }
+  var out = [];
+  for (var ch of str) { var c = ch.codePointAt(0); if (c < 0x80) out.push(c); else { var b = SJIS_MAP[ch] || SJIS_MAP[{'－':'−','～':'〜'}[ch]] || [0x81, 0x48]; out.push.apply(out, b); } }
+  return new Uint8Array(out);
+}
+function tsvText(rows){ return rows.map(function(r){ return r.map(function(c){ return String(c === null || c === undefined ? '' : c).replace(/[\t\r\n]/g, ' '); }).join('\t'); }).join('\r\n') + '\r\n'; }
+
+// ---- コメント（解説）・更新履歴 ----
+function pubComments(){ try { return JSON.parse(localStorage.getItem('dpc_pub_comments') || '{}'); } catch(e){ return {}; } }
+function pubSaveComment(k, v){ var c = pubComments(); c[k] = v; try { localStorage.setItem('dpc_pub_comments', JSON.stringify(c)); } catch(e){} }
+
+// ---- 公表ページ用HTML（別紙の作成手順のid・class） ----
+function pubHtml(C, nendo){
+  var T = C.T, cm = pubComments(), td = function(v){ return /^-?[\d,.]+$|^-$/.test(String(v)) ? '<td class="numbercell">' + h(v) + '</td>' : '<td>' + h(v) + '</td>'; };
+  var cmt = function(id, key){ return '<div id="' + id + '">' + h(cm[key] || '').replace(/\n/g, '<br>') + '</div>'; };
+  var tbl = function(id, head, rows){ return '<table id="' + id + '"><thead><tr>' + head.map(function(x){ return '<th>' + h(x) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.map(function(r){ return '<tr>' + r.map(td).join('') + '</tr>'; }).join('') + '</tbody></table>'; };
+  var path = function(p){ return '<td>' + (p || []).map(function(x){ return '<a href="' + h(x.url) + '">' + h(x.label) + '</a>'; }).join(' ') + '</td>'; };
+  var x = [];
+  x.push('<h2>' + h(nendo) + ' ' + h(CFG.facility.name || '') + ' 病院指標</h2>');
+  x.push('<h3>年齢階級別退院患者数</h3>' + tbl('age_series', ['年齢区分'].concat(T.age.head), [['患者数'].concat(T.age.rows[0])]) + cmt('age_series_comment', 'age'));
+  x.push('<h3>診断群分類別患者数等（診療科別患者数上位５位まで）</h3>');
+  T.cd.filter(function(d){ return d.need; }).forEach(function(d, i){
+    x.push('<h4 id="cd_top5_nm_' + i + '">' + h(d.dept) + '</h4><input type="hidden" id="cd_top5_cd_' + i + '" value="' + h(d.codes) + '">');
+    x.push('<table id="cd_top5_tbl_' + i + '"><thead><tr><th>DPCコード</th><th>DPC名称</th><th>患者数</th><th>平均在院日数（自院）</th><th>平均在院日数（全国）</th><th>転院率</th><th>平均年齢</th><th>患者用パス</th></tr></thead><tbody>' +
+      d.rows.map(function(r){ return '<tr>' + r.slice(0, 7).map(td).join('') + path(r[7]) + '</tr>'; }).join('') + '</tbody></table>' + cmt('cd_top5_comment_' + i, 'cd_' + d.dept));
+  });
+  x.push('<h3>初発の５大癌のUICC病期分類別並びに再発患者数</h3>' + tbl('uicc_type', T.uicc.head, T.uicc.rows) + '<p>※ 1：UICC TNM分類，2：癌取扱い規約</p>' + cmt('uicc_type_comment', 'uicc'));
+  x.push('<h3>成人市中肺炎の重症度別患者数等</h3>' + tbl('com_acquired', T.pneu.head, T.pneu.rows) + cmt('com_acquired_comment', 'pneu'));
+  x.push('<h3>脳梗塞の患者数等</h3>' + tbl('ci_icd10', T.ci.head, T.ci.rows) + cmt('ci_icd10_comment', 'ci'));
+  x.push('<h3>診療科別主要手術別患者数等（診療科別患者数上位５位まで）</h3>');
+  T.ope.filter(function(d){ return d.need; }).forEach(function(d, i){
+    x.push('<h4 id="ope_top5_nm_' + i + '">' + h(d.dept) + '</h4><input type="hidden" id="ope_top5_cd_' + i + '" value="' + h(d.codes) + '">');
+    x.push('<table id="ope_top5_tbl_' + i + '"><thead><tr><th>Kコード</th><th>名称</th><th>患者数</th><th>平均術前日数</th><th>平均術後日数</th><th>転院率</th><th>平均年齢</th><th>患者用パス</th></tr></thead><tbody>' +
+      d.rows.map(function(r){ return '<tr>' + r.slice(0, 7).map(td).join('') + path(r[7]) + '</tr>'; }).join('') + '</tbody></table>' + cmt('ope_top5_comment_' + i, 'ope_' + d.dept));
+  });
+  x.push('<h3>その他（ＤＩＣ、敗血症、その他の真菌症および手術・術後の合併症の発生率）</h3>' + tbl('dic_rate', T.dic.head, T.dic.rows) + cmt('dic_rate_comment', 'dic'));
+  x.push('<h2>医療の質指標</h2>');
+  PUB_QI.forEach(function(q){ x.push('<h3>' + h(q[1]) + '</h3>' + tbl(T[q[0]].id, q[3], T[q[0]].rows) + cmt(T[q[0]].id + '_comment', q[0])); });
+  x.push('<p><a href="https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/iryou/kokokukisei/">医療法における病院等の広告規制について（厚生労働省）</a></p>');
+  x.push('<dl id="up_hist_list"><dt>' + (function(){ var d = new Date(); return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate(); })() + '</dt><dd>更新</dd></dl>');
+  return '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>病院情報の公表</title><style>body{font-family:sans-serif;max-width:1100px;margin:20px auto;color:#333}table{border-collapse:collapse;width:100%;margin:6px 0 4px;font-size:14px}th,td{border:1px solid #ccc;padding:5px 8px}th{background:#f3f0fa}td.numbercell{text-align:right}h3{border-left:5px solid #8b5cf6;padding-left:8px;margin-top:28px}h4{margin:14px 0 4px}div[id$="_comment"]{background:#faf8ff;padding:8px 12px;border-radius:6px;font-size:14px;line-height:1.7}</style></head><body>\n' + x.join('\n') + '\n</body></html>';
+}
+
+// ---- マスタ取込（別表1・全国平均在院日数／DPC名称） ----
+async function pubImport(files){
+  var P = pubCfg(), msg = [];
+  for (var i = 0; i < files.length; i++) {
+    var f = files[i], buf = await readBuf(f), sheets;
+    if (/\.xlsx$/i.test(f.name)) sheets = await MiniXlsxRead.read(buf);
+    else sheets = [{name:f.name, rows:HCore.decode(buf).split(/\r?\n/).map(function(l){ return l.split(/\t|,/); })}];
+    var risk = 0, nat = 0, nm = 0;
+    sheets.forEach(function(sh){
+      var rows = sh.rows, hi = -1, H = [];
+      for (var r = 0; r < Math.min(rows.length, 15); r++) { var t = (rows[r] || []).join('|'); if (/区分|平均在院日数|名称|DPC|コード/.test(t)) { hi = r; H = rows[r].map(function(x){ return String(x||''); }); } }
+      var colOf = function(re){ for (var c = 0; c < H.length; c++) if (re.test(H[c])) return c; return -1; };
+      var cKbn = colOf(/区分/), cAvg = colOf(/平均在院日数/), cNm = colOf(/名称|傷病名/);
+      rows.forEach(function(row){
+        row = (row || []).map(function(x){ return String(x === null || x === undefined ? '' : x).trim(); });
+        var dpc = row.filter(function(x){ return /^[0-9]{4}[0-9xX]{10}$/.test(x); })[0];
+        if (dpc) { dpc = dpc.toUpperCase();
+          if (cAvg >= 0 && row[cAvg] !== '' && !isNaN(+row[cAvg])) { P.natAvg[dpc] = +row[cAvg]; nat++; }
+          if (cNm >= 0 && row[cNm] && !/^[0-9.]+$/.test(row[cNm])) { P.dpcNames[dpc] = row[cNm]; nm++; }
+          return; }
+        var rc = row.filter(function(x){ return /^15\d{7}$/.test(x); })[0];
+        if (rc) { var k = cKbn >= 0 ? row[cKbn] : '1'; P.risk[rc] = /2/.test(k) ? '2' : '1'; risk++; }
+      });
+    });
+    if (risk) { P.riskSource = f.name; msg.push(f.name + '：別表1（危険因子の手術）' + risk + '件'); }
+    if (nat || nm) { P.natSource = f.name; msg.push(f.name + '：全国平均在院日数 ' + nat + '件・DPC名称 ' + nm + '件'); }
+    if (!risk && !nat && !nm) msg.push(f.name + '：使えるコードが見つかりませんでした');
+  }
+  saveCfgSilent();
+  alert(msg.join('\n'));
+}
+function saveCfgSilent(){ try { lsSet('dpc_cfg', JSON.stringify(CFG)); } catch(e){} }
+
+// ---- 画面 ----
+var PUB_STATE = {ps:'', pe:''};
+function pubDefaultPeriod(){
+  var ds = []; Object.keys(ST.ff1).forEach(function(sk){ var g = ST.ff1[sk].groups[0]; if (g && /^\d{8}$/.test(g.dis||'') && g.dis !== '00000000') ds.push(g.dis); });
+  ds.sort(); if (!ds.length) return null;
+  var last = ds[ds.length - 1], y = +last.slice(0, 4), m = +last.slice(4, 6);
+  var endY = m >= 5 ? y : y - 1, ps = (endY - 1) + '0601', pe = endY + '0531';
+  if (ds[0] > ps) { ps = ds[0].slice(0, 6) + '01'; pe = last; }   // 1年分そろっていないときは読み込んだ期間
+  return {ps:ps, pe:pe};
+}
+function nendoOf(pe){ var y = +pe.slice(0, 4) + (+pe.slice(4, 6) >= 6 ? 1 : 0); return '令和' + (y - 2018) + '年度'; }
+function openPub(){
+  if (!CFG) { alert('先に設定JSONとデータを読み込んでね'); return; }
+  pubCfg();
+  if (!Object.keys(ST.ff1).length) { alert('様式1（FF1）を読み込むと使えるよ。Dファイル・入院EF・外来EF・様式4も一緒に入れると全部の指標が出せる'); return; }
+  if (!PUB_STATE.ps) { var d = pubDefaultPeriod(); if (d) { PUB_STATE.ps = d.ps; PUB_STATE.pe = d.pe; } }
+  renderPub();
+}
+var PUB_LN = {age:'年齢階級', cd:'診断群分類', uicc:'5大癌', pneu:'市中肺炎', ci:'脳梗塞', ope:'主要手術', dic:'DIC等', q1:'質1_肺血栓予防', q2:'質2_血液培養', q3:'質3_広域抗菌薬', q4:'質4_転倒転落', q5:'質5_転倒3b', q6:'質6_術前抗菌薬', q7:'質7_褥瘡', q8:'質8_栄養', q9:'質9_身体拘束'};
+function pubList(C, ln, key){
+  var L = C.L[ln]; if (!L) return;
+  var rows = L.rows.filter(function(r){ return !key || r[0] === key; });
+  var cnt = groupBy(rows, function(r){ return r[0]; });
+  var facts = '<div class="facts">' + fact('件数', fmt(rows.length)) + Object.keys(cnt).slice(0, 6).map(function(k){ return fact(k, fmt(cnt[k].length)); }).join('') + '</div>';
+  var all = [L.head].concat(rows);
+  openModal('📢 内訳：' + h(PUB_LN[ln] || ln) + (key ? '（' + h(key) + '）' : '（全件）'), facts + tableHtml(all, {search:true, onDbl:function(r){ var adm = ln === 'q2' ? r[3] : r[2]; if (adm) showPatient(String(r[1]), unfmtYmd(adm)); }}) +
+    '<div class="muted" style="margin-top:6px">ここは院内確認用です（患者IDを含むので公開しないでね）。10件未満の「-」になった行も、内訳では実際の患者が見られます。</div>', [{name:'内訳_' + (PUB_LN[ln] || ln), rows:all}]);
+}
+function renderPub(){
+  var P = pubCfg(), C = pubCompute(PUB_STATE.ps, PUB_STATE.pe), T = C.T, cm = pubComments(), nendo = nendoOf(PUB_STATE.pe);
+  var ymd = function(s){ return s.slice(0,4) + '-' + s.slice(4,6) + '-' + s.slice(6); };
+  var nD = C.recs.filter(function(r){ return r.dpc; }).length, efOk = C.recs.filter(function(r){ return r.ef; }).length;
+  var depts = {}; C.recs.forEach(function(r){ depts[r.dept] = (depts[r.dept]||0) + 1; });
+  var chk = [
+    ['様式1（親様式・一般病棟・期間内に退院）', fmt(C.total) + '人', C.total ? 'ok' : 'ng'],
+    ['Dファイル（DPCコード）がある患者', fmt(nD) + '人', nD ? (nD >= C.total * 0.9 ? 'ok' : 'warn') : 'ng'],
+    ['入院EFがある患者', fmt(efOk) + '人', efOk >= C.total * 0.9 ? 'ok' : 'warn'],
+    ['外来EF（血液培養）', ST.efgLoaded ? '読込済み（血液培養 ' + fmt(Object.keys(ST.bcOut||{}).length) + '患者日）' : '未読込', ST.efgLoaded ? 'ok' : 'warn'],
+    ['様式4', Object.keys(ST.ff4||{}).length ? '読込済み（対象外 ' + C.ex.ff4 + '人）' : '未読込（全員を医科として扱う）', Object.keys(ST.ff4||{}).length ? 'ok' : 'warn'],
+    ['別表1（肺血栓の危険因子の手術）', Object.keys(P.risk||{}).length ? fmt(Object.keys(P.risk).length) + '件（' + h(P.riskSource) + '）' : '未取込（仮判定）', Object.keys(P.risk||{}).length ? 'ok' : 'warn'],
+    ['全国平均在院日数', Object.keys(P.natAvg||{}).length ? fmt(Object.keys(P.natAvg).length) + '件（' + h(P.natSource) + '）' : '未取込（空欄で出力）', Object.keys(P.natAvg||{}).length ? 'ok' : 'warn'],
+    ['集計から除外', '一般病棟なし ' + C.ex.notIppan + '／24時間以内死亡 ' + C.ex.death24 + '／親様式なし ' + C.ex.noG0, '']
+  ];
+  // ln：内訳リスト名、keys：行ごとの区分（''＝全件）、cellKeys：セルごとの区分（年齢階級のように1行の表）
+  var pv = function(head, rows, ln, keys, cellKeys){ var has = ln && C.L[ln] && C.L[ln].rows.length;
+    var isN = function(c){ return /^-?[\d,.]+$|^-$/.test(String(c)); }, nc = head.map(function(_, ci){ return ci > 0 && rows.length && rows.every(function(r){ return r[ci] === '' || isN(r[ci]); }); });
+    return '<div class="tw" style="max-height:none"><table class="t"><thead><tr>' + head.map(function(x, ci){ return '<th' + (nc[ci] ? ' class="n"' : '') + '>' + h(x) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.map(function(r, ri){
+      var rk = has && !cellKeys ? (keys ? keys[ri] : '') : null;
+      return '<tr' + (rk !== null && rk !== undefined ? ' class="dbl" data-pl="' + ln + '" data-pk="' + h(rk) + '"' : '') + '>' + r.map(function(c, ci){ var ck = has && cellKeys && ci > 0 ? cellKeys[ci] : null;
+        return '<td' + (/^-?[\d,.]+$|^-$/.test(String(c)) ? ' class="n' + (ck ? ' pdd' : '') + '"' : (ck ? ' class="pdd"' : '')) + (ck ? ' data-pl="' + ln + '" data-pk="' + h(ck) + '" title="クリックで内訳"' : '') + '>' + h(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'; };
+  var ddBtn = function(ln){ var n = C.L[ln] ? C.L[ln].rows.length : 0; return n ? '<span class="ddhint">👆 行・数字をクリックで内訳</span><button class="publ" data-pl="' + ln + '" data-pk="">🔍 内訳（全' + fmt(n) + '件）</button>' : '<span class="muted" style="font-size:12px">該当なし</span>'; };
+  var ta = function(key, ph){ return '<textarea class="pubc" data-k="' + key + '" rows="3" placeholder="' + h(ph || '解説（ホームページに載せる文章）') + '">' + h(cm[key] || '') + '</textarea>'; };
+  var tsvBtn = function(i){ return '<button class="pubtsv" data-i="' + i + '">⬇ TSV</button>'; };
+  var sec = function(title, i, body, key, ln){ return '<div class="card pubcard"><div class="pubh"><h2>' + h(title) + '</h2><span class="sp"></span>' + (ln ? ddBtn(ln) : '') + tsvBtn(i) + '</div>' + body + ta(key) + '</div>'; };
+  var cdBody = T.cd.length ? T.cd.map(function(d){ return '<h4 class="pubdept">🏥 ' + h(d.dept) + ' <span class="muted">（様式1の診療科コード ' + h(d.codes || '-') + '・' + fmt(d.total) + '人）' + (d.need ? '' : '　→ 上位5位がすべて10件未満なので掲載不要') + '</span></h4>' +
+      (d.need ? pv(['DPCコード','DPC名称','患者数','平均在院日数（自院）','平均在院日数（全国）','転院率','平均年齢'], d.rows.map(function(r){ return r.slice(0, 7); }), 'cd', d.rows.map(function(r){ return r[0]; })) + ta('cd_' + d.dept, d.dept + 'の解説') : ''); }).join('') : '<div class="note">Dファイル（データ区分93）が読み込まれていないので集計できません。Dファイルを入れてね。</div>';
+  var opBody = T.ope.map(function(d){ return '<h4 class="pubdept">🏥 ' + h(d.dept) + ' <span class="muted">（' + fmt(d.total) + '人）' + (d.need ? '' : '　→ 掲載不要') + '</span></h4>' +
+      (d.need ? pv(['Kコード','名称','患者数','平均術前日数','平均術後日数','転院率','平均年齢'], d.rows.map(function(r){ return r.slice(0, 7); }), 'ope', d.rows.map(function(r){ return r[0]; })) + ta('ope_' + d.dept, d.dept + 'の解説') : ''); }).join('');
+  var deptEdit = Object.keys(depts).sort().map(function(c){ return '<label class="f" style="min-width:180px">様式1コード ' + h(c || '(空)') + '（' + depts[c] + '人）<input type="text" class="pubdn" data-c="' + h(c) + '" value="' + h(P.deptNames[c] || '') + '" placeholder="標榜している診療科名"></label>'; }).join('');
+  var html =
+    '<div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end">' +
+      '<label class="f">集計期間（退院日）<span><input type="date" id="pubPs" value="' + ymd(PUB_STATE.ps) + '"> 〜 <input type="date" id="pubPe" value="' + ymd(PUB_STATE.pe) + '"></span></label>' +
+      '<button id="pubRe">🔄 再集計</button><span class="sp"></span>' +
+      '<button class="pri" id="pubZip">📦 TSVをまとめてダウンロード（ZIP）</button><button id="pubHtml">🌐 公表ページのHTML</button><button id="pubXl" class="xl">📗 Excel</button><button id="pubMst">📥 別表1・全国平均在院日数を取込</button>' +
+    '</div>' +
+    '<div class="info" style="margin-top:8px">' + h(nendo) + 'の公表用（' + ymd(PUB_STATE.ps) + '〜' + ymd(PUB_STATE.pe) + 'に退院）。厚労省「' + h(nendo) + ' 病院情報の公表の集計条件等について」に沿って集計し、10件未満は「-」、診断群分類・手術はフローチャートどおりに出しています。TSVは公開ページの作成手順どおり（タブ区切り・Shift_JIS・CRLF・見出しなし・qi01〜qi16のファイル名）。</div>' +
+    '<div class="grid2"><div class="card"><h2>✅ 読み込み状況</h2><table class="t"><tbody>' + chk.map(function(c){ return '<tr><td>' + c[0] + '</td><td class="' + (c[2]==='ng'?'ngc':c[2]==='warn'?'warnc':'') + '">' + (c[2]==='ok'?'🟢 ':c[2]==='warn'?'🟡 ':c[2]==='ng'?'🔴 ':'') + c[1] + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      '<div class="card"><h2>🏷 診療科名（標榜名）</h2><div class="muted">様式1の診療科コードを、ホームページに出す標榜診療科名に変換します（同じ名前にしたコードはまとめて集計）。</div><div class="row" style="flex-wrap:wrap;gap:10px;margin-top:6px">' + deptEdit + '</div><div class="row" style="justify-content:flex-end;margin-top:8px"><button id="pubDn">✔ 診療科名を保存して再集計</button></div></div></div>' +
+    '<h2 class="pubsec">🏥 病院指標</h2>' +
+    sec('1）年齢階級別退院患者数', 0, pv(['年齢区分'].concat(T.age.head), [['患者数'].concat(T.age.rows[0])], 'age', null, [''].concat(T.age.head)) + '<div class="muted">退院患者数 ' + fmt(C.total) + '人</div>', 'age', 'age') +
+    '<div class="card pubcard"><div class="pubh"><h2>2）診断群分類別患者数等（診療科別患者数上位５位まで）</h2><span class="sp"></span>' + ddBtn('cd') + tsvBtn(1) + '</div>' + cdBody + '</div>' +
+    sec('3）初発の５大癌のUICC病期分類別並びに再発患者数', 2, pv(T.uicc.head, T.uicc.rows, 'uicc', T.uicc.rows.map(function(r){ return r[0]; })) + '<div class="muted">※ 1：UICC TNM分類，2：癌取扱い規約（病期はTNMから簡易判定。該当があるときは要確認）</div>', 'uicc', 'uicc') +
+    sec('4）成人市中肺炎の重症度別患者数等', 3, pv(T.pneu.head, T.pneu.rows, 'pneu', T.pneu.rows.map(function(r){ return r[0]; })), 'pneu', 'pneu') +
+    sec('5）脳梗塞の患者数等', 4, pv(T.ci.head, T.ci.rows, 'ci', T.ci.rows.map(function(r){ return r[0] === '合計' ? '' : r[0]; })), 'ci', 'ci') +
+    '<div class="card pubcard"><div class="pubh"><h2>6）診療科別主要手術別患者数等（診療科別患者数上位５位まで）</h2><span class="sp"></span>' + ddBtn('ope') + tsvBtn(5) + '</div>' + opBody + '</div>' +
+    sec('7）その他（DIC、敗血症、その他の真菌症および手術・術後の合併症の発生率）', 6, pv(T.dic.head, T.dic.rows, 'dic', T.dic.keys), 'dic', 'dic') +
+    '<h2 class="pubsec">📈 医療の質指標</h2>' +
+    PUB_QI.map(function(q, i){ var t = T[q[0]]; return sec((i + 1) + '）' + q[1], 7 + i, pv(q[3], t.rows, q[0], ['']) + '<div class="muted">集計値：分母 ' + fmt(t.raw[0]) + '／分子 ' + fmt(t.raw[1]) + (t.note ? '　' + h(t.note) : '') + '</div>', q[0], q[0]); }).join('') +
+    '<div class="info">医療の質指標4・5・7・8・9は「様式1の入力値を使用する場合」（A004040・A001040・A004030・A004050）で集計しています（令和6年6月1日以降に入院した患者が対象）。1は肺血栓塞栓症予防管理料（113006910）か抗凝固薬（🛠キーワード）、3は広域スペクトル抗菌薬（キーワード）とD018細菌培養同定検査で判定。抗菌薬・抗凝固薬は薬価基準コードがEFに無いため名称のキーワードで拾っています。</div>';
+  var bg = openModal('📢 病院情報の公表（' + h(nendo) + '）', html, null, function(bg){
+    var files = pubTsvFiles(C);
+    bg.querySelectorAll('.pubtsv').forEach(function(b){ b.onclick = function(){ var f = files[+b.dataset.i]; download(new Blob([sjisEncode(tsvText(f[1]))], {type:'text/tab-separated-values'}), f[0]); }; });
+    bg.querySelector('#pubZip').onclick = function(){ download(MiniXlsx.zip(files.map(function(f){ return {name:f[0], data:sjisEncode(tsvText(f[1]))}; })), '病院情報の公表_' + nendo + '_TSV.zip'); };
+    bg.querySelector('#pubHtml').onclick = function(){ download(new Blob([pubHtml(C, nendo)], {type:'text/html'}), '病院情報の公表_' + nendo + '.html'); };
+    bg.querySelector('#pubXl').onclick = function(){ var sh = files.map(function(f){ return {name:f[0].replace(/\.tsv$/, ''), rows:f[1].length ? f[1] : [['（掲載なし）']]}; });
+      Object.keys(C.L).forEach(function(k){ sh.push({name:'内訳_' + (PUB_LN[k] || k), rows:[C.L[k].head].concat(C.L[k].rows)}); });
+      download(MiniXlsx.build(sh), xlName() + '_病院情報の公表_' + nendo + '.xlsx'); };
+    bg.querySelector('#pubMst').onclick = function(){ var i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.xlsx,.csv,.txt,.tsv'; i.onchange = async function(){ busy(true); try { await pubImport(i.files); } finally { busy(false); } closeModal(); renderPub(); }; i.click(); };
+    bg.querySelector('#pubRe').onclick = function(){ PUB_STATE.ps = bg.querySelector('#pubPs').value.replace(/-/g, ''); PUB_STATE.pe = bg.querySelector('#pubPe').value.replace(/-/g, ''); closeModal(); renderPub(); };
+    bg.querySelector('#pubDn').onclick = function(){ bg.querySelectorAll('.pubdn').forEach(function(i){ var v = i.value.trim(); if (v) P.deptNames[i.dataset.c] = v; else delete P.deptNames[i.dataset.c]; }); saveCfgSilent(); closeModal(); renderPub(); };
+    bg.querySelectorAll('.pubc').forEach(function(t){ t.oninput = function(){ pubSaveComment(t.dataset.k, t.value); }; });
+    bg.querySelectorAll('[data-pl]').forEach(function(el){ el.onclick = function(e){ e.stopPropagation(); pubList(C, el.dataset.pl, el.dataset.pk); }; });
+  });
+  bg.querySelector('.modal').style.maxWidth = '1280px';
 }
 
 // ---- 対象外・データチェック ----
