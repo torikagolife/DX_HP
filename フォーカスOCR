@@ -1,0 +1,873 @@
+import tkinter as tk
+from tkinter import ttk, messagebox, simpledialog, filedialog
+from PIL import Image, ImageDraw, ImageGrab, ImageTk, ImageOps, ImageFilter
+import winocr
+import re
+import json
+import os
+import sys
+import csv
+import time
+import threading
+import ctypes
+import datetime
+import difflib
+import unicodedata
+
+try:
+    import winsound
+except ImportError:
+    winsound = None
+
+try:
+    import winreg
+except ImportError:
+    winreg = None
+
+import pystray
+from pystray import MenuItem as item
+
+# --- 高DPIディスプレイ対応 ---
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(1)
+except Exception:
+    pass
+
+if getattr(sys, 'frozen', False):
+    base_dir = os.path.dirname(sys.executable)
+else:
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+
+SETTINGS_FILE = os.path.join(base_dir, "focusqr_tray_settings.json")
+CSV_FILE = os.path.join(base_dir, "focusqr_log.csv")
+ERROR_LOG_FILE = os.path.join(base_dir, "focusqr_errors.log")
+
+DEFAULT_INTERVAL_SEC = 10
+DEFAULT_AUTO_START_DELAY_SEC = 30
+OCR_UPSCALE = 4
+
+# スタートアップ登録(ログインユーザー単位のRunキー。管理者権限不要)
+RUN_KEY_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_VALUE_NAME = "FocusOCR"
+
+
+def get_launch_command():
+    """スタートアップに登録する起動コマンド。exeならexe自身、スクリプトならpythonw経由"""
+    if getattr(sys, 'frozen', False):
+        return f'"{sys.executable}"'
+    pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    if not os.path.exists(pythonw):
+        pythonw = sys.executable
+    return f'"{pythonw}" "{os.path.abspath(__file__)}"'
+
+
+def is_startup_registered():
+    if winreg is None:
+        return False
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY_PATH, 0, winreg.KEY_READ) as key:
+            winreg.QueryValueEx(key, RUN_VALUE_NAME)
+            return True
+    except FileNotFoundError:
+        return False
+    except Exception:
+        return False
+
+
+def set_startup_registered(enable):
+    """True=登録 / False=解除。失敗時は例外を投げる"""
+    if winreg is None:
+        raise RuntimeError("この環境ではスタートアップ登録が使えません。")
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY_PATH, 0, winreg.KEY_SET_VALUE) as key:
+        if enable:
+            winreg.SetValueEx(key, RUN_VALUE_NAME, 0, winreg.REG_SZ, get_launch_command())
+        else:
+            try:
+                winreg.DeleteValue(key, RUN_VALUE_NAME)
+            except FileNotFoundError:
+                pass
+
+
+def otsu_threshold(gray_img):
+    """大津の判別分析法で二値化の閾値を求める"""
+    hist = gray_img.histogram()
+    total = sum(hist)
+    sum_total = sum(i * h for i, h in enumerate(hist))
+    sum_b = 0
+    weight_b = 0
+    max_variance = 0
+    threshold = 127
+    for i in range(256):
+        weight_b += hist[i]
+        if weight_b == 0:
+            continue
+        weight_f = total - weight_b
+        if weight_f == 0:
+            break
+        sum_b += i * hist[i]
+        mean_b = sum_b / weight_b
+        mean_f = (sum_total - sum_b) / weight_f
+        variance = weight_b * weight_f * (mean_b - mean_f) ** 2
+        if variance > max_variance:
+            max_variance = variance
+            threshold = i
+    return threshold
+
+
+def preprocess_for_ocr(img, scale=OCR_UPSCALE, binarize=False):
+    """拡大 → グレースケール化 → (二値化 or コントラスト強調+シャープ化)"""
+    new_size = (img.width * scale, img.height * scale)
+    img = img.resize(new_size, Image.LANCZOS)
+    img = img.convert("L")
+
+    if binarize:
+        th = otsu_threshold(img)
+        img = img.point(lambda p: 255 if p > th else 0)
+    else:
+        img = ImageOps.autocontrast(img, cutoff=1)
+        img = img.filter(ImageFilter.SHARPEN)
+
+    return img.convert("RGB")
+
+
+# 数字と見間違えやすい文字 → 数字 の置き換え表
+# (Windows標準OCRには「数字だけ読め」という指定が無いため、読んだあとで補正する)
+DIGIT_LOOKALIKES = str.maketrans({
+    "O": "0", "o": "0", "〇": "0", "○": "0", "口": "0", "ロ": "0", "D": "0", "Q": "0",
+    "I": "1", "l": "1", "|": "1", "i": "1", "!": "1", "丨": "1", "ı": "1",
+    "Z": "2", "z": "2",
+    "S": "5", "s": "5",
+    "G": "6", "b": "6",
+    "T": "7",
+    "B": "8",
+    "g": "9", "q": "9",
+})
+
+
+def to_digits_only(text):
+    """全角→半角、見間違えやすい文字を数字に置き換えたうえで、半角数字以外を捨てる"""
+    t = unicodedata.normalize("NFKC", text)  # ０１２→012 など全角数字を半角に
+    t = t.translate(DIGIT_LOOKALIKES)
+    return re.sub(r"[^0-9]", "", t)
+
+
+def snap_to_choices(text, choices, cutoff=0.4):
+    if not choices:
+        return text
+    matches = difflib.get_close_matches(text, choices, n=1, cutoff=cutoff)
+    return matches[0] if matches else text
+
+
+def check_ocr_available():
+    try:
+        test_img = Image.new("RGB", (20, 20), color="white")
+        winocr.recognize_pil_sync(test_img, "ja")
+        return True
+    except Exception:
+        return False
+
+
+class SettingsStore:
+    """座標パターン・間隔・二値化設定・アラート設定・自動開始設定などの永続化"""
+
+    def __init__(self):
+        self.data = self.load()
+
+    def load(self):
+        if os.path.exists(SETTINGS_FILE):
+            try:
+                with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception:
+                pass
+        return {
+            "items": [],          # [{label, x1,y1,x2,y2, choices?}, ...]
+            "interval_sec": DEFAULT_INTERVAL_SEC,
+            "binarize": False,
+            "digits_only": False,   # 読取り結果を半角数字だけにするか
+            "alert_threshold": 3,   # 連続failでエラーログに記録
+            "alert_sound": False,   # このPCでも音を鳴らすか(既定OFF)
+            "auto_start": False,    # 起動時に定期取得を自動開始するか
+            "auto_start_delay_sec": DEFAULT_AUTO_START_DELAY_SEC  # 自動開始までの待ち秒数
+        }
+
+    def save(self):
+        with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, ensure_ascii=False, indent=4)
+
+    def import_from(self, filepath):
+        with open(filepath, "r", encoding="utf-8") as f:
+            new_data = json.load(f)
+        self.data = new_data
+        self.save()
+
+    def export_to(self, filepath):
+        with open(filepath, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, ensure_ascii=False, indent=4)
+
+
+class CsvLogger:
+    """日付・時刻(秒まで)＋各ラベルの値をCSVに1行ずつ追記する。
+
+    ・Excelは「2026-12-07 15:44:12」のような日時を1列で開くと、表示上の秒を省いてしまう。
+      日付と時刻を別の列に分けると、時刻の列は「15:44:12」と秒まで表示される。
+    ・項目(ラベル)の構成が変わって見出しが合わなくなったら、古いCSVを
+      日時付きの名前に退避して、新しいCSVを見出しから書き始める(列ズレ防止)。
+    """
+
+    def __init__(self, path):
+        self.path = path
+
+    def _read_existing_header(self):
+        try:
+            with open(self.path, "r", newline="", encoding="utf-8-sig") as f:
+                return next(csv.reader(f), None)
+        except Exception:
+            return None
+
+    def _rotate_old_file(self):
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        root, ext = os.path.splitext(self.path)
+        try:
+            os.replace(self.path, f"{root}_{stamp}{ext}")
+        except Exception:
+            pass  # Excelで開いたままだと退避できない。その場合はそのまま追記する
+
+    def write_row(self, label_values):
+        """label_values: [(label, value), ...] 順序どおり"""
+        labels = [lv[0] for lv in label_values]
+        header = ["日付", "時刻"] + labels
+
+        if os.path.exists(self.path):
+            existing = self._read_existing_header()
+            if existing is not None and existing != header:
+                self._rotate_old_file()
+
+        write_header_now = not os.path.exists(self.path)
+
+        now = datetime.datetime.now()
+        with open(self.path, "a", newline="", encoding="utf-8-sig") as f:
+            writer = csv.writer(f)
+            if write_header_now:
+                writer.writerow(header)
+            writer.writerow(
+                [now.strftime("%Y-%m-%d"), now.strftime("%H:%M:%S")]
+                + [lv[1] for lv in label_values]
+            )
+
+
+class RecordingOverlay:
+    """矩形選択で座標とラベル(・任意で候補リスト)を記憶する"""
+
+    def __init__(self, root, on_done):
+        self.root = root
+        self.on_done = on_done
+
+        self.root.attributes('-fullscreen', True)
+        self.root.attributes('-alpha', 0.3)
+        self.root.config(cursor="cross")
+
+        self.canvas = tk.Canvas(self.root, cursor="cross", bg="gray")
+        self.canvas.pack(fill="both", expand=True)
+
+        self.rect = None
+        self.start_x = None
+        self.start_y = None
+        self.saved_items = []
+
+        instructions = (
+            "【定期取得項目の設定】\n"
+            "◆ 左ドラッグ: OCR範囲を選択 (ラベル名→候補リストの順で入力)\n"
+            "◆ Backspaceキー: 直前の項目を取り消し\n"
+            "◆ Enterキー: 完了して保存 (Escでキャンセル)"
+        )
+        self.canvas.create_text(
+            self.root.winfo_screenwidth() // 2, 50,
+            text=instructions,
+            fill="white", font=("メイリオ", 14, "bold"), justify="center"
+        )
+
+        self.canvas.bind("<ButtonPress-1>", self.on_button_press)
+        self.canvas.bind("<B1-Motion>", self.on_move_press)
+        self.canvas.bind("<ButtonRelease-1>", self.on_button_release)
+        self.root.bind("<BackSpace>", self.undo_last)
+        self.root.bind("<Return>", self.save_and_exit)
+        self.root.bind("<Escape>", self.cancel)
+
+    def update_sidebar(self):
+        self.canvas.delete("sidebar")
+        y_pos = 100
+        for i, it in enumerate(self.saved_items):
+            self.canvas.create_text(
+                30, y_pos, text=f"[{i+1}] {it['label']}",
+                fill="yellow", font=("メイリオ", 12, "bold"), anchor="w", tags="sidebar"
+            )
+            y_pos += 30
+
+    def undo_last(self, event=None):
+        if self.saved_items:
+            self.saved_items.pop()
+            self.update_sidebar()
+
+    def on_button_press(self, event):
+        self.start_x = event.x
+        self.start_y = event.y
+        self.rect = self.canvas.create_rectangle(
+            self.start_x, self.start_y, 1, 1,
+            outline='red', width=3, fill='black', stipple='gray12'
+        )
+
+    def on_move_press(self, event):
+        curX, curY = (event.x, event.y)
+        self.canvas.coords(self.rect, self.start_x, self.start_y, curX, curY)
+
+    def on_button_release(self, event):
+        end_x, end_y = (event.x, event.y)
+
+        x1 = min(self.start_x, end_x)
+        y1 = min(self.start_y, end_y)
+        x2 = max(self.start_x, end_x)
+        y2 = max(self.start_y, end_y)
+
+        if abs(x2 - x1) < 10 or abs(y2 - y1) < 10:
+            return
+
+        self.root.attributes('-alpha', 0.8)
+        label_name = simpledialog.askstring("ラベル入力", "この項目のラベル名を入力:", parent=self.root)
+
+        choices = None
+        if label_name:
+            choices_str = simpledialog.askstring(
+                "候補リスト（任意）",
+                "この項目に入る正しい値をカンマ区切りで入力\n"
+                "（決まった値しか入らない項目のみ。不要なら空でOK）:",
+                parent=self.root
+            )
+            if choices_str:
+                choices = [c.strip() for c in choices_str.split(",") if c.strip()]
+
+        self.root.attributes('-alpha', 0.3)
+
+        if not label_name:
+            self.canvas.delete(self.rect)
+            self.rect = None
+            return
+
+        it = {"label": label_name, "x1": x1, "y1": y1, "x2": x2, "y2": y2}
+        if choices:
+            it["choices"] = choices
+        self.saved_items.append(it)
+
+        self.canvas.delete(self.rect)
+        self.rect = None
+        self.update_sidebar()
+
+    def save_and_exit(self, event=None):
+        self.root.destroy()
+        self.on_done(self.saved_items)
+
+    def cancel(self, event=None):
+        self.root.destroy()
+        self.on_done(None)
+
+
+class SettingsWindow:
+    """間隔・アラート・自動開始の設定、座標の記憶／確認、インポート/エクスポートを行うウィンドウ(通常は非表示、トレイメニューから開く)"""
+
+    def __init__(self, store: SettingsStore, on_change):
+        self.store = store
+        self.on_change = on_change
+        self.root = tk.Tk()
+        self.root.title("フォーカスOCR 定期取得 - 設定")
+        # 高さを固定すると、拡大率125%/150%の画面で下の方のボタンが見切れるため
+        # 高さは中身に合わせて自動にする(幅だけ最低値を決める)
+        self.root.minsize(460, 0)
+        self.root.resizable(True, True)
+        self.root.protocol("WM_DELETE_WINDOW", self.hide)
+
+        self.ocr_available = check_ocr_available()
+
+        self.setup_ui()
+        self.refresh_item_list()
+        self.hide()  # 起動時は隠しておく（トレイ常駐のため）
+
+    def setup_ui(self):
+        frame = tk.Frame(self.root, padx=15, pady=15)
+        frame.pack(fill="both", expand=True)
+
+        if not self.ocr_available:
+            tk.Label(
+                frame, text="⚠ 日本語OCR未検出。言語パックを確認してください。",
+                fg="red", font=("メイリオ", 9)
+            ).pack(anchor="w", pady=(0, 10))
+
+        # ★一番よく使う「OCR座標の設定」を最上部に置く
+        tk.Label(frame, text="OCRで読み取る座標:", font=("メイリオ", 10, "bold")).pack(anchor="w")
+        self.listbox = tk.Listbox(frame, height=5, font=("メイリオ", 9))
+        self.listbox.pack(fill="x", pady=(2, 6))
+
+        btn_row = tk.Frame(frame)
+        btn_row.pack(fill="x", pady=(0, 10))
+        tk.Button(btn_row, text="📐 OCR座標を設定する", command=self.start_recording, font=("メイリオ", 10, "bold"), bg="#ffebcd").pack(side="left", expand=True, fill="x", padx=(0, 5))
+        tk.Button(btn_row, text="全項目クリア", command=self.clear_items, font=("メイリオ", 9)).pack(side="right", padx=(5, 0))
+
+        ttk.Separator(frame, orient="horizontal").pack(fill="x", pady=(0, 10))
+
+        # 取得間隔
+        row1 = tk.Frame(frame)
+        row1.pack(fill="x", pady=(0, 10))
+        tk.Label(row1, text="取得間隔(秒):", font=("メイリオ", 10)).pack(side="left")
+        self.interval_var = tk.IntVar(value=self.store.data.get("interval_sec", DEFAULT_INTERVAL_SEC))
+        tk.Spinbox(row1, from_=1, to=3600, textvariable=self.interval_var, width=8, font=("メイリオ", 10)).pack(side="left", padx=(8, 0))
+        tk.Button(row1, text="適用", command=self.apply_interval, font=("メイリオ", 9)).pack(side="left", padx=(8, 0))
+
+        # 二値化トグル
+        self.binarize_var = tk.BooleanVar(value=self.store.data.get("binarize", False))
+        tk.Checkbutton(
+            frame, text="背景色つき項目向け：二値化前処理を使う",
+            variable=self.binarize_var, command=self.apply_binarize, font=("メイリオ", 9)
+        ).pack(anchor="w")
+
+        # 数字縛りトグル
+        self.digits_only_var = tk.BooleanVar(value=self.store.data.get("digits_only", False))
+        tk.Checkbutton(
+            frame, text="読取り結果を半角数字だけにする（O→0、l→1 などを自動補正）",
+            variable=self.digits_only_var, command=self.apply_digits_only, font=("メイリオ", 9)
+        ).pack(anchor="w", pady=(0, 10))
+
+        ttk.Separator(frame, orient="horizontal").pack(fill="x", pady=(0, 10))
+
+        # 起動・自動開始の設定
+        tk.Label(frame, text="起動の設定:", font=("メイリオ", 10, "bold")).pack(anchor="w")
+
+        self.startup_var = tk.BooleanVar(value=is_startup_registered())
+        tk.Checkbutton(
+            frame, text="Windowsログイン時にフォーカスOCRを自動起動する",
+            variable=self.startup_var, command=self.apply_startup, font=("メイリオ", 9)
+        ).pack(anchor="w")
+
+        self.auto_start_var = tk.BooleanVar(value=self.store.data.get("auto_start", False))
+        tk.Checkbutton(
+            frame, text="起動したら定期取得を自動で開始する",
+            variable=self.auto_start_var, command=self.apply_auto_start, font=("メイリオ", 9)
+        ).pack(anchor="w")
+
+        row_delay = tk.Frame(frame)
+        row_delay.pack(fill="x", pady=(2, 10))
+        tk.Label(row_delay, text="　自動開始までの待ち時間(秒):", font=("メイリオ", 9)).pack(side="left")
+        self.auto_start_delay_var = tk.IntVar(value=self.store.data.get("auto_start_delay_sec", DEFAULT_AUTO_START_DELAY_SEC))
+        tk.Spinbox(row_delay, from_=0, to=600, textvariable=self.auto_start_delay_var, width=5, font=("メイリオ", 9)).pack(side="left", padx=(8, 0))
+        tk.Button(row_delay, text="適用", command=self.apply_auto_start, font=("メイリオ", 9)).pack(side="left", padx=(8, 0))
+
+        ttk.Separator(frame, orient="horizontal").pack(fill="x", pady=(0, 10))
+
+        # 読取り失敗アラート設定
+        tk.Label(frame, text="読取り失敗アラート:", font=("メイリオ", 10, "bold")).pack(anchor="w")
+        tk.Label(
+            frame, text="(連続失敗時、同じフォルダの focusqr_errors.log に記録)",
+            font=("メイリオ", 8), fg="#555"
+        ).pack(anchor="w", pady=(0, 4))
+
+        row_th = tk.Frame(frame)
+        row_th.pack(fill="x", pady=(0, 4))
+        tk.Label(row_th, text="連続失敗◯回で記録:", font=("メイリオ", 9)).pack(side="left")
+        self.alert_threshold_var = tk.IntVar(value=self.store.data.get("alert_threshold", 3))
+        tk.Spinbox(row_th, from_=1, to=20, textvariable=self.alert_threshold_var, width=5, font=("メイリオ", 9)).pack(side="left", padx=(8, 0))
+
+        self.alert_sound_var = tk.BooleanVar(value=self.store.data.get("alert_sound", False))
+        tk.Checkbutton(
+            frame, text="このPCでも警告音を鳴らす(患者さん前のPCでは非推奨)",
+            variable=self.alert_sound_var, font=("メイリオ", 9)
+        ).pack(anchor="w")
+
+        tk.Button(frame, text="アラート設定を適用", command=self.apply_alert_settings, font=("メイリオ", 9)).pack(fill="x", pady=(4, 10))
+
+        ttk.Separator(frame, orient="horizontal").pack(fill="x", pady=(0, 10))
+
+        io_frame = tk.Frame(frame)
+        io_frame.pack(fill="x")
+        tk.Button(io_frame, text="設定読込(Import)", command=self.import_settings, font=("メイリオ", 9)).pack(side="left", expand=True, fill="x", padx=(0, 5))
+        tk.Button(io_frame, text="設定保存(Export)", command=self.export_settings, font=("メイリオ", 9)).pack(side="right", expand=True, fill="x", padx=(5, 0))
+
+    def refresh_item_list(self):
+        self.listbox.delete(0, tk.END)
+        for it in self.store.data.get("items", []):
+            extra = "（候補リストあり）" if it.get("choices") else ""
+            self.listbox.insert(tk.END, f"{it['label']} {extra}")
+
+    def apply_interval(self):
+        self.store.data["interval_sec"] = max(1, int(self.interval_var.get()))
+        self.store.save()
+        self.on_change()
+        messagebox.showinfo("適用しました", f"取得間隔を{self.store.data['interval_sec']}秒にしました。")
+
+    def apply_binarize(self):
+        self.store.data["binarize"] = self.binarize_var.get()
+        self.store.save()
+        self.on_change()
+
+    def apply_digits_only(self):
+        self.store.data["digits_only"] = self.digits_only_var.get()
+        self.store.save()
+        self.on_change()
+
+    def apply_startup(self):
+        enable = self.startup_var.get()
+        try:
+            set_startup_registered(enable)
+            if enable:
+                messagebox.showinfo("登録しました", "次回のWindowsログインから自動で起動します。")
+            else:
+                messagebox.showinfo("解除しました", "スタートアップへの登録を解除しました。")
+        except Exception as e:
+            # 失敗したらチェックを実際の状態に戻す
+            self.startup_var.set(is_startup_registered())
+            messagebox.showerror(
+                "エラー",
+                f"スタートアップ登録に失敗しました:\n{e}\n\n"
+                "端末のポリシーで制限されている場合は、exeのショートカットを\n"
+                "「shell:startup」フォルダに置く方法を使ってください。"
+            )
+
+    def apply_auto_start(self):
+        self.store.data["auto_start"] = self.auto_start_var.get()
+        self.store.data["auto_start_delay_sec"] = max(0, int(self.auto_start_delay_var.get()))
+        self.store.save()
+        self.on_change()
+
+    def apply_alert_settings(self):
+        self.store.data["alert_threshold"] = max(1, int(self.alert_threshold_var.get()))
+        self.store.data["alert_sound"] = self.alert_sound_var.get()
+        self.store.save()
+        self.on_change()
+        messagebox.showinfo("適用しました", "アラート設定を更新しました。")
+
+    def clear_items(self):
+        if messagebox.askyesno("確認", "登録済みの取得項目を全て削除しますか？"):
+            self.store.data["items"] = []
+            self.store.save()
+            self.refresh_item_list()
+            self.on_change()
+
+    def start_recording(self):
+        self.root.withdraw()
+        rec_root = tk.Toplevel()
+
+        def done(items):
+            if items is not None:
+                self.store.data["items"] = items
+                self.store.save()
+                self.refresh_item_list()
+                self.on_change()
+            self.show()
+
+        RecordingOverlay(rec_root, done)
+
+    def import_settings(self):
+        filepath = filedialog.askopenfilename(title="設定ファイルをインポート", filetypes=[("JSONファイル", "*.json")])
+        if filepath:
+            try:
+                self.store.import_from(filepath)
+                self.interval_var.set(self.store.data.get("interval_sec", DEFAULT_INTERVAL_SEC))
+                self.binarize_var.set(self.store.data.get("binarize", False))
+                self.digits_only_var.set(self.store.data.get("digits_only", False))
+                self.alert_threshold_var.set(self.store.data.get("alert_threshold", 3))
+                self.alert_sound_var.set(self.store.data.get("alert_sound", False))
+                self.auto_start_var.set(self.store.data.get("auto_start", False))
+                self.auto_start_delay_var.set(self.store.data.get("auto_start_delay_sec", DEFAULT_AUTO_START_DELAY_SEC))
+                self.refresh_item_list()
+                self.on_change()
+                messagebox.showinfo("インポート完了", f"設定を読み込みました。\n{os.path.basename(filepath)}")
+            except Exception as e:
+                messagebox.showerror("エラー", f"読み込みに失敗しました:\n{e}")
+
+    def export_settings(self):
+        filepath = filedialog.asksaveasfilename(
+            title="設定ファイルをエクスポート", defaultextension=".json",
+            filetypes=[("JSONファイル", "*.json")], initialfile="focusqr_tray_settings_export.json"
+        )
+        if filepath:
+            try:
+                self.store.export_to(filepath)
+                messagebox.showinfo("エクスポート完了", f"設定を保存しました。\n{os.path.basename(filepath)}")
+            except Exception as e:
+                messagebox.showerror("エラー", f"保存に失敗しました:\n{e}")
+
+    def show(self):
+        # 開くたびにスタートアップ登録の実際の状態を反映
+        self.startup_var.set(is_startup_registered())
+        self.root.deiconify()
+        self.root.attributes('-topmost', True)
+        self.root.lift()
+
+    def hide(self):
+        self.root.withdraw()
+
+
+class FocusQRTrayApp:
+    def __init__(self):
+        self.store = SettingsStore()
+        self.logger = CsvLogger(CSV_FILE)
+        self.ocr_available = check_ocr_available()
+        self.en_ocr_available = None  # 英語OCRの有無(None=未確認)
+
+        self.running = False
+        self.stop_event = threading.Event()
+        self.quit_event = threading.Event()
+        self.worker_thread = None
+
+        # 読取り失敗の連続回数(ラベルごと)とログ記録済みフラグ
+        self.fail_streaks = {}       # label -> 連続失敗回数
+        self.logged_labels = set()   # 既にエラーログに記録済み(回復するまで再記録しない)
+        self.last_result = {}        # label -> 最新の取得値
+        self.last_capture_time = None
+
+        # tkinterのメインループはSettingsWindowが持つ(トレイはpystrayが別スレッドで回す)
+        self.settings_window = SettingsWindow(self.store, self.on_settings_changed)
+
+        self.icon = pystray.Icon(
+            "focusqr_tray",
+            self.make_icon_image(),
+            "フォーカスOCR（定期取得・停止中）",
+            menu=self.build_menu()
+        )
+
+    def make_icon_image(self):
+        # 虫眼鏡(🔎)風アイコンをPillowの図形描画で自前生成(外部画像ファイル不要)
+        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+
+        lens_color = (30, 110, 220, 255)   # レンズ：青系
+        handle_color = (60, 60, 60, 255)   # 柄：グレー
+        draw.ellipse((8, 8, 42, 42), outline=lens_color, width=6)
+        draw.line((38, 38, 56, 56), fill=handle_color, width=7)
+
+        return img.convert("RGB")
+
+    def build_menu(self):
+        # 注意: pystrayのメニューに渡す関数は引数が (icon, item) の2つまでしか許されない
+        return pystray.Menu(
+            item(lambda text: f"状態: {'実行中' if self.running else '停止中'}", None, enabled=False),
+            item("今すぐ手動取得", self.manual_capture_action),
+            pystray.Menu.SEPARATOR,
+            item("定期取得を開始", self.start_action, enabled=lambda item: not self.running),
+            item("定期取得を停止", self.stop_action, enabled=lambda item: self.running),
+            pystray.Menu.SEPARATOR,
+            item("設定を開く", self.open_settings_action),
+            item("OCR座標を設定", self.record_action),
+            item("最終取得状況を確認", self.show_status_action),
+            item("ログCSVを開く", self.open_csv_action),
+            item("エラーログを開く", self.open_error_log_action),
+            item("保存フォルダを開く", self.open_folder_action),
+            pystray.Menu.SEPARATOR,
+            item("終了", self.quit_action),
+        )
+
+    def on_settings_changed(self):
+        self.icon.menu = self.build_menu()
+        self.icon.update_menu()
+
+    # --- OCR実行の中核(手動・定期で共通) ---
+    def capture_once(self):
+        items = self.store.data.get("items", [])
+        if not items:
+            return None
+        if not self.ocr_available:
+            return None
+
+        binarize = self.store.data.get("binarize", False)
+        digits_only = self.store.data.get("digits_only", False)
+        threshold = self.store.data.get("alert_threshold", 3)
+        label_values = []
+
+        for it in items:
+            x1, y1, x2, y2 = it["x1"], it["y1"], it["x2"], it["y2"]
+            label = it["label"]
+            choices = it.get("choices")
+            try:
+                img = ImageGrab.grab((x1, y1, x2, y2))
+                img = preprocess_for_ocr(img, binarize=binarize)
+                result = self.recognize(img, digits_only)
+                text = result["text"]
+                text = re.sub(r'\s+', '', text).strip()
+                if digits_only:
+                    text = to_digits_only(text)
+                if not text:
+                    text = "無効"
+                else:
+                    text = snap_to_choices(text, choices)
+            except Exception:
+                text = "読取エラー"
+
+            label_values.append((label, text))
+
+            # 連続失敗カウントの更新とエラーログ記録の判定
+            is_fail = text in ("無効", "読取エラー")
+            if is_fail:
+                self.fail_streaks[label] = self.fail_streaks.get(label, 0) + 1
+            else:
+                self.fail_streaks[label] = 0
+                if label in self.logged_labels:
+                    self.logged_labels.discard(label)
+                    self.write_error_log(f"【復旧】「{label}」の読取りが復旧しました。")
+
+            if is_fail and self.fail_streaks[label] >= threshold and label not in self.logged_labels:
+                self.logged_labels.add(label)
+                self.write_error_log(f"【異常】「{label}」が{self.fail_streaks[label]}回連続で読取れていません。画面を確認してください。")
+
+            self.last_result[label] = text
+
+        self.last_capture_time = datetime.datetime.now()
+        self.logger.write_row(label_values)
+        return label_values
+
+    def recognize(self, img, digits_only):
+        """数字縛りのときは英語OCRを優先する(日本語OCRより数字の読み間違いが少ない)。
+        英語OCRがこのPCに入っていなければ日本語OCRで読む"""
+        if digits_only and self.en_ocr_available is not False:
+            try:
+                result = winocr.recognize_pil_sync(img, "en")
+                self.en_ocr_available = True
+                if to_digits_only(result["text"]):
+                    return result
+                # 英語OCRで数字が1つも取れなかったときは日本語OCRでも読んでみる
+            except Exception:
+                self.en_ocr_available = False  # 英語OCRが無いPC。以後は試さない
+        return winocr.recognize_pil_sync(img, "ja")
+
+    def write_error_log(self, message):
+        """同じフォルダの focusqr_errors.log に追記。必要なら音も鳴らす(既定OFF)"""
+        now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            with open(ERROR_LOG_FILE, "a", encoding="utf-8") as f:
+                f.write(f"[{now}] {message}\n")
+        except Exception:
+            pass
+
+        if self.store.data.get("alert_sound", False) and winsound is not None:
+            try:
+                winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
+            except Exception:
+                pass
+
+    def manual_capture_action(self, icon=None, item=None):
+        result = self.capture_once()
+        if result is None:
+            self.icon.notify("項目が未登録、またはOCRが利用できません。", "フォーカスOCR")
+        else:
+            self.icon.notify("1件取得してCSVに記録しました。", "フォーカスOCR")
+
+    def worker_loop(self):
+        interval = max(1, int(self.store.data.get("interval_sec", DEFAULT_INTERVAL_SEC)))
+        while not self.stop_event.is_set():
+            self.capture_once()
+            # 間隔設定を途中変更しても反映されるよう毎回読み直す
+            interval = max(1, int(self.store.data.get("interval_sec", DEFAULT_INTERVAL_SEC)))
+            self.stop_event.wait(interval)
+
+    def start_action(self, icon=None, item=None):
+        # トレイメニュー用(pystrayの制約で引数はicon, itemの2つまで)
+        self.start_capture(silent=False)
+
+    def start_capture(self, silent=False):
+        if self.running:
+            return
+        if not self.store.data.get("items"):
+            if not silent:
+                self.icon.notify("先に取得項目を記憶してください。", "フォーカスOCR")
+            else:
+                self.write_error_log("【自動開始】取得項目が未登録のため、定期取得を開始できませんでした。")
+            return
+        self.running = True
+        self.stop_event.clear()
+        self.worker_thread = threading.Thread(target=self.worker_loop, daemon=True)
+        self.worker_thread.start()
+        self.icon.title = "フォーカスOCR（定期取得・実行中）"
+        self.icon.menu = self.build_menu()
+        self.icon.update_menu()
+        if not silent:
+            self.icon.notify("定期取得を開始しました。", "フォーカスOCR")
+
+    def stop_action(self, icon=None, item=None):
+        if not self.running:
+            return
+        self.running = False
+        self.stop_event.set()
+        self.icon.title = "フォーカスOCR（定期取得・停止中）"
+        self.icon.menu = self.build_menu()
+        self.icon.update_menu()
+        self.icon.notify("定期取得を停止しました。", "フォーカスOCR")
+
+    def on_tray_ready(self, icon):
+        """トレイアイコン表示後に呼ばれる。自動開始がONなら待ち時間のあと定期取得を開始"""
+        icon.visible = True
+        if not self.store.data.get("auto_start", False):
+            return
+        delay = max(0, int(self.store.data.get("auto_start_delay_sec", DEFAULT_AUTO_START_DELAY_SEC)))
+        # 待っている間に「終了」されたら開始しない
+        if self.quit_event.wait(delay):
+            return
+        # 待っている間に手動で開始済みなら何もしない(start_capture側でガード)
+        # 患者さん側の画面に吹き出しを出さないよう、自動開始は通知なし(silent)
+        self.start_capture(silent=True)
+
+    # 画面(tkinter)の操作はメインスレッドで行う必要があるため、
+    # トレイメニュー(別スレッド)からは root.after で依頼する
+    def open_settings_action(self, icon=None, item=None):
+        self.settings_window.root.after(0, self.settings_window.show)
+
+    def record_action(self, icon=None, item=None):
+        self.settings_window.root.after(0, self.settings_window.start_recording)
+
+    def show_status_action(self, icon=None, item=None):
+        self.settings_window.root.after(0, self._show_status)
+
+    def _show_status(self):
+        if not self.last_result:
+            messagebox.showinfo("フォーカスOCR 状況", "まだ取得実行がありません。")
+            return
+        lines = []
+        if self.last_capture_time:
+            lines.append(f"最終取得: {self.last_capture_time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+        for label, value in self.last_result.items():
+            streak = self.fail_streaks.get(label, 0)
+            flag = f"  ⚠連続{streak}回失敗" if streak > 0 else ""
+            lines.append(f"・{label}: {value}{flag}")
+        messagebox.showinfo("フォーカスOCR 状況", "\n".join(lines))
+
+    def open_csv_action(self, icon=None, item=None):
+        if os.path.exists(CSV_FILE):
+            os.startfile(CSV_FILE)
+        else:
+            self.icon.notify("まだCSVが作成されていません。", "フォーカスOCR")
+
+    def open_error_log_action(self, icon=None, item=None):
+        if os.path.exists(ERROR_LOG_FILE):
+            os.startfile(ERROR_LOG_FILE)
+        else:
+            self.icon.notify("まだエラーログはありません。", "フォーカスOCR")
+
+    def open_folder_action(self, icon=None, item=None):
+        os.startfile(base_dir)
+
+    def quit_action(self, icon=None, item=None):
+        self.quit_event.set()
+        self.stop_event.set()
+        self.icon.stop()
+        self.settings_window.root.quit()
+        self.settings_window.root.destroy()
+
+    def run(self):
+        # pystrayは別スレッドで回し、メインスレッドはtkinterのmainloopに使う
+        tray_thread = threading.Thread(target=lambda: self.icon.run(setup=self.on_tray_ready), daemon=True)
+        tray_thread.start()
+        self.settings_window.root.mainloop()
+
+
+def main():
+    app = FocusQRTrayApp()
+    app.run()
+
+
+if __name__ == "__main__":
+    main()
