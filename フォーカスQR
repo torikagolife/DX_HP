@@ -1,0 +1,500 @@
+import tkinter as tk
+from tkinter import ttk, messagebox, simpledialog, filedialog
+from PIL import Image, ImageGrab, ImageTk, ImageOps, ImageFilter
+import winocr
+import qrcode
+import re
+import json
+import os
+import sys
+import ctypes
+import difflib
+
+# --- 高DPIディスプレイ対応 ---
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(1)
+except Exception:
+    pass
+
+if getattr(sys, 'frozen', False):
+    base_dir = os.path.dirname(sys.executable)
+else:
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+
+SETTINGS_FILE = os.path.join(base_dir, "ocr_settings.json")
+
+DEFAULT_PATTERNS = ["パターン1", "パターン2", "パターン3", "パターン4", "パターン5"]
+PATTERN_LIST_KEY = "__pattern_names__"
+OCR_UPSCALE = 4
+
+
+def otsu_threshold(gray_img):
+    """大津の判別分析法で二値化の閾値を求める（純Python・追加ライブラリ不要）"""
+    hist = gray_img.histogram()
+    total = sum(hist)
+    sum_total = sum(i * h for i, h in enumerate(hist))
+    sum_b = 0
+    weight_b = 0
+    max_variance = 0
+    threshold = 127
+    for i in range(256):
+        weight_b += hist[i]
+        if weight_b == 0:
+            continue
+        weight_f = total - weight_b
+        if weight_f == 0:
+            break
+        sum_b += i * hist[i]
+        mean_b = sum_b / weight_b
+        mean_f = (sum_total - sum_b) / weight_f
+        variance = weight_b * weight_f * (mean_b - mean_f) ** 2
+        if variance > max_variance:
+            max_variance = variance
+            threshold = i
+    return threshold
+
+
+def preprocess_for_ocr(img, scale=OCR_UPSCALE, binarize=False):
+    """OCR精度向上のための前処理：拡大 → グレースケール化 → (二値化 or コントラスト強調+シャープ化)"""
+    new_size = (img.width * scale, img.height * scale)
+    img = img.resize(new_size, Image.LANCZOS)
+    img = img.convert("L")
+
+    if binarize:
+        # 背景色付きフィールド向け：大津の二値化
+        th = otsu_threshold(img)
+        img = img.point(lambda p: 255 if p > th else 0)
+    else:
+        img = ImageOps.autocontrast(img, cutoff=1)
+        img = img.filter(ImageFilter.SHARPEN)
+
+    return img.convert("RGB")
+
+
+def snap_to_choices(text, choices, cutoff=0.4):
+    """候補リストがある項目は、OCR結果を一番近い候補に自動補正する"""
+    if not choices:
+        return text
+    matches = difflib.get_close_matches(text, choices, n=1, cutoff=cutoff)
+    return matches[0] if matches else text
+
+
+def check_ocr_available():
+    try:
+        test_img = Image.new("RGB", (20, 20), color="white")
+        winocr.recognize_pil_sync(test_img, "ja")
+        return True
+    except Exception:
+        return False
+
+
+class OCRApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("フォーカスQR")
+        self.root.geometry("380x420")
+        self.root.attributes('-topmost', True)
+
+        self.ocr_available = check_ocr_available()
+        if not self.ocr_available:
+            messagebox.showwarning(
+                "日本語OCR未検出",
+                "Windowsの「日本語の光学式文字認識」言語パックが\n"
+                "見つかりませんでした。\n\n"
+                "設定 > 時刻と言語 > 言語と地域 から\n"
+                "「日本語」の言語パックにOCR機能を追加してください。"
+            )
+
+        self.settings = self.load_settings()
+        self.patterns = self.settings.get(PATTERN_LIST_KEY, list(DEFAULT_PATTERNS))
+        self.formats = [
+            "値のみタブ区切り (Webフォーム入力用)",
+            "ラベルと値の交互 (Excel記録用)",
+            "JSON形式 (システム連携用)"
+        ]
+        self.binarize_var = tk.BooleanVar(value=False)
+
+        self.setup_ui()
+
+    def load_settings(self):
+        if os.path.exists(SETTINGS_FILE):
+            try:
+                with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception:
+                return {}
+        return {}
+
+    def save_settings(self):
+        with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
+            json.dump(self.settings, f, ensure_ascii=False, indent=4)
+
+    def setup_ui(self):
+        frame = tk.Frame(self.root, padx=20, pady=20)
+        frame.pack(fill="both", expand=True)
+
+        tk.Label(frame, text="画面パターンを選択:", font=("メイリオ", 10)).pack(anchor="w")
+        pattern_row = tk.Frame(frame)
+        pattern_row.pack(fill="x", pady=(0, 10))
+
+        self.pattern_var = tk.StringVar(value=self.patterns[0])
+        self.pattern_combo = ttk.Combobox(pattern_row, textvariable=self.pattern_var, values=self.patterns, state="readonly", font=("メイリオ", 10))
+        self.pattern_combo.pack(side="left", fill="x", expand=True)
+
+        btn_rename = tk.Button(pattern_row, text="名前変更", command=self.rename_pattern, font=("メイリオ", 9))
+        btn_rename.pack(side="left", padx=(5, 0))
+
+        tk.Label(frame, text="出力形式 (QR化のルール):", font=("メイリオ", 10)).pack(anchor="w")
+        self.format_var = tk.StringVar(value=self.formats[0])
+        ttk.Combobox(frame, textvariable=self.format_var, values=self.formats, state="readonly", font=("メイリオ", 10)).pack(fill="x", pady=(0, 10))
+
+        # 二値化トグル
+        chk_binarize = tk.Checkbutton(
+            frame, text="背景色つき項目向け：二値化前処理を使う",
+            variable=self.binarize_var, font=("メイリオ", 9)
+        )
+        chk_binarize.pack(anchor="w", pady=(0, 10))
+
+        btn_record = tk.Button(frame, text="1. このパターンに座標・Tabを記憶", command=self.start_recording, font=("メイリオ", 10), bg="#ffebcd")
+        btn_record.pack(fill="x", pady=5)
+
+        btn_run = tk.Button(frame, text="2. 記憶した座標でQRを生成 (実行)", command=self.run_ocr, font=("メイリオ", 10, "bold"), bg="#87cefa")
+        btn_run.pack(fill="x", pady=15)
+
+        ttk.Separator(frame, orient="horizontal").pack(fill="x", pady=(5, 10))
+
+        io_frame = tk.Frame(frame)
+        io_frame.pack(fill="x")
+
+        btn_import = tk.Button(io_frame, text="設定読込(Import)", command=self.import_settings, font=("メイリオ", 9))
+        btn_import.pack(side="left", expand=True, fill="x", padx=(0, 5))
+
+        btn_export = tk.Button(io_frame, text="設定保存(Export)", command=self.export_settings, font=("メイリオ", 9))
+        btn_export.pack(side="right", expand=True, fill="x", padx=(5, 0))
+
+    def rename_pattern(self):
+        old_name = self.pattern_var.get()
+        self.root.attributes('-topmost', False)
+        new_name = simpledialog.askstring("パターン名を変更", f"「{old_name}」の新しい名前を入力:", parent=self.root)
+        self.root.attributes('-topmost', True)
+
+        if not new_name or new_name == old_name:
+            return
+        if new_name in self.patterns:
+            messagebox.showwarning("名前重複", f"「{new_name}」は既に使われています。別の名前にしてください。")
+            return
+
+        idx = self.patterns.index(old_name)
+        self.patterns[idx] = new_name
+
+        if old_name in self.settings:
+            self.settings[new_name] = self.settings.pop(old_name)
+
+        self.settings[PATTERN_LIST_KEY] = self.patterns
+        self.save_settings()
+
+        self.pattern_combo['values'] = self.patterns
+        self.pattern_var.set(new_name)
+
+        messagebox.showinfo("変更完了", f"「{old_name}」を「{new_name}」に変更しました。")
+
+    def import_settings(self):
+        self.root.attributes('-topmost', False)
+        filepath = filedialog.askopenfilename(
+            title="設定ファイルをインポート",
+            filetypes=[("JSONファイル", "*.json")]
+        )
+        self.root.attributes('-topmost', True)
+
+        if filepath:
+            try:
+                with open(filepath, "r", encoding="utf-8") as f:
+                    new_settings = json.load(f)
+                self.settings = new_settings
+                self.patterns = self.settings.get(PATTERN_LIST_KEY, list(DEFAULT_PATTERNS))
+                self.save_settings()
+                self.pattern_combo['values'] = self.patterns
+                self.pattern_var.set(self.patterns[0])
+                messagebox.showinfo("インポート完了", f"設定ファイルを読み込みました。\n{os.path.basename(filepath)}")
+            except Exception as e:
+                messagebox.showerror("エラー", f"ファイルの読み込みに失敗しました:\n{e}")
+
+    def export_settings(self):
+        self.root.attributes('-topmost', False)
+        filepath = filedialog.asksaveasfilename(
+            title="設定ファイルをエクスポート",
+            defaultextension=".json",
+            filetypes=[("JSONファイル", "*.json")],
+            initialfile="ocr_settings_export.json"
+        )
+        self.root.attributes('-topmost', True)
+
+        if filepath:
+            try:
+                with open(filepath, "w", encoding="utf-8") as f:
+                    json.dump(self.settings, f, ensure_ascii=False, indent=4)
+                messagebox.showinfo("エクスポート完了", f"設定を保存しました。\n{os.path.basename(filepath)}")
+            except Exception as e:
+                messagebox.showerror("エラー", f"ファイルの保存に失敗しました:\n{e}")
+
+    def start_recording(self):
+        pattern_name = self.pattern_var.get()
+        self.root.withdraw()
+        record_window = tk.Toplevel()
+        RecordingOverlay(record_window, self, pattern_name)
+
+    def run_ocr(self):
+        if not self.ocr_available:
+            messagebox.showerror("実行エラー", "日本語OCRが利用できないため実行できません。\nWindowsの言語パック設定を確認してください。")
+            return
+
+        pattern_name = self.pattern_var.get()
+        out_format = self.format_var.get()
+        binarize = self.binarize_var.get()
+
+        if pattern_name not in self.settings or not self.settings[pattern_name]:
+            messagebox.showwarning("未設定", f"{pattern_name} には記憶データがありません。\n先に記憶させてください。")
+            self.root.deiconify()
+            return
+
+        self.root.withdraw()
+        self.root.update()
+
+        items_list = self.settings[pattern_name]
+
+        if isinstance(items_list, list) and len(items_list) > 0 and "type" not in items_list[0]:
+            items_list = [{"type": "ocr", **item} for item in items_list]
+
+        extracted_data = []
+
+        for item in items_list:
+            if item["type"] == "skip":
+                extracted_data.append({"type": "skip", "label": "Tab飛ばし", "value": ""})
+            else:
+                x1, y1, x2, y2 = item["x1"], item["y1"], item["x2"], item["y2"]
+                label_name = item.get("label", "項目")
+                choices = item.get("choices")
+
+                try:
+                    img = ImageGrab.grab((x1, y1, x2, y2))
+                    img = preprocess_for_ocr(img, binarize=binarize)
+                    result = winocr.recognize_pil_sync(img, "ja")
+                    text = result["text"]
+                    text = re.sub(r'\s+', '', text).strip()
+                    if not text:
+                        text = "無効"
+                    else:
+                        text = snap_to_choices(text, choices)
+                except Exception:
+                    text = "読取エラー"
+
+                extracted_data.append({"type": "ocr", "label": label_name, "value": text})
+
+        qr_text = ""
+        display_text = ""
+
+        if "Webフォーム" in out_format:
+            values = [str(d["value"]) for d in extracted_data]
+            qr_text = '\t'.join(values)
+            display_text = qr_text.replace('\t', '\n↓ (Tab移動) ↓\n')
+
+        elif "Excel" in out_format:
+            elements = []
+            for d in extracted_data:
+                if d["type"] == "ocr":
+                    elements.extend([d["label"], d["value"]])
+                else:
+                    elements.extend(["[スキップ]", ""])
+            qr_text = '\t'.join(elements)
+            display_text = qr_text.replace('\t', ' ➡ ')
+
+        elif "JSON" in out_format:
+            result_dict = {d["label"]: d["value"] for d in extracted_data if d["type"] == "ocr"}
+            qr_text = json.dumps(result_dict, ensure_ascii=False, separators=(',', ':'))
+            display_text = json.dumps(result_dict, ensure_ascii=False, indent=2)
+
+        self.show_result_window(qr_text, display_text)
+
+    def show_result_window(self, qr_text, display_text):
+        qr = qrcode.QRCode(
+            version=1,
+            error_correction=qrcode.constants.ERROR_CORRECT_L,
+            box_size=8,
+            border=4,
+        )
+        qr.add_data(qr_text)
+        qr.make(fit=True)
+        qr_img = qr.make_image(fill_color="black", back_color="white")
+
+        res_window = tk.Toplevel()
+        res_window.title("OCR結果 -> QR変換")
+        res_window.attributes('-topmost', True)
+
+        label_text = tk.Label(res_window, text=f"【生成データ】\n{display_text}", font=("メイリオ", 10), justify="left", wraplength=400)
+        label_text.pack(padx=20, pady=10)
+
+        qr_photo = ImageTk.PhotoImage(qr_img)
+        label_qr = tk.Label(res_window, image=qr_photo)
+        label_qr.image = qr_photo
+        label_qr.pack(padx=20, pady=10)
+
+        def on_close():
+            res_window.destroy()
+            self.root.deiconify()
+
+        btn = tk.Button(res_window, text="閉じる", command=on_close, font=("メイリオ", 10))
+        btn.pack(pady=10)
+        res_window.protocol("WM_DELETE_WINDOW", on_close)
+
+        res_window.update_idletasks()
+        x = (res_window.winfo_screenwidth() // 2) - (res_window.winfo_width() // 2)
+        y = (res_window.winfo_screenheight() // 2) - (res_window.winfo_height() // 2)
+        res_window.geometry(f"+{x}+{y}")
+
+
+class RecordingOverlay:
+    def __init__(self, root, app, pattern_name):
+        self.root = root
+        self.app = app
+        self.pattern_name = pattern_name
+
+        self.root.attributes('-fullscreen', True)
+        self.root.attributes('-alpha', 0.3)
+        self.root.config(cursor="cross")
+
+        self.canvas = tk.Canvas(self.root, cursor="cross", bg="gray")
+        self.canvas.pack(fill="both", expand=True)
+
+        self.rect = None
+        self.start_x = None
+        self.start_y = None
+        self.saved_items = []
+
+        instructions = (
+            f"【{self.pattern_name} の設定】\n"
+            "◆ 左ドラッグ: OCR範囲を選択 (ラベル名→候補リストの順で入力)\n"
+            "◆ 右クリック または Spaceキー: 「Tab飛ばし」を挿入\n"
+            "◆ Backspaceキー: 直前の項目を取り消し\n"
+            "◆ Enterキー: 完了して保存 (Escでキャンセル)"
+        )
+        self.canvas.create_text(
+            self.root.winfo_screenwidth() // 2, 50,
+            text=instructions,
+            fill="white", font=("メイリオ", 14, "bold"), justify="center"
+        )
+
+        self.canvas.bind("<ButtonPress-1>", self.on_button_press)
+        self.canvas.bind("<B1-Motion>", self.on_move_press)
+        self.canvas.bind("<ButtonRelease-1>", self.on_button_release)
+        self.root.bind("<Button-3>", self.add_skip)
+        self.root.bind("<space>", self.add_skip)
+        self.root.bind("<BackSpace>", self.undo_last)
+
+        self.root.bind("<Return>", self.save_and_exit)
+        self.root.bind("<Escape>", self.cancel)
+
+    def update_sidebar(self):
+        self.canvas.delete("sidebar")
+        y_pos = 100
+        for i, item in enumerate(self.saved_items):
+            text = f"[{i+1}] {item['label']}"
+            color = "yellow" if item["type"] == "ocr" else "cyan"
+            self.canvas.create_text(
+                30, y_pos,
+                text=text,
+                fill=color, font=("メイリオ", 12, "bold"), anchor="w", tags="sidebar"
+            )
+            y_pos += 30
+
+    def add_skip(self, event=None):
+        self.saved_items.append({"type": "skip", "label": "(Tab飛ばし)"})
+        self.update_sidebar()
+
+    def undo_last(self, event=None):
+        if self.saved_items:
+            self.saved_items.pop()
+            self.update_sidebar()
+
+    def on_button_press(self, event):
+        self.start_x = event.x
+        self.start_y = event.y
+        self.rect = self.canvas.create_rectangle(
+            self.start_x, self.start_y, 1, 1,
+            outline='red', width=3, fill='black', stipple='gray12'
+        )
+
+    def on_move_press(self, event):
+        curX, curY = (event.x, event.y)
+        self.canvas.coords(self.rect, self.start_x, self.start_y, curX, curY)
+
+    def on_button_release(self, event):
+        end_x, end_y = (event.x, event.y)
+
+        x1 = min(self.start_x, end_x)
+        y1 = min(self.start_y, end_y)
+        x2 = max(self.start_x, end_x)
+        y2 = max(self.start_y, end_y)
+
+        if abs(x2 - x1) < 10 or abs(y2 - y1) < 10:
+            return
+
+        self.root.attributes('-alpha', 0.8)
+        label_name = simpledialog.askstring("ラベル入力", "この項目のラベル名を入力:", parent=self.root)
+
+        choices = None
+        if label_name:
+            choices_str = simpledialog.askstring(
+                "候補リスト（任意）",
+                "この項目に入る正しい値をカンマ区切りで入力\n"
+                "（決まった値しか入らない項目のみ。不要なら空でOK）:",
+                parent=self.root
+            )
+            if choices_str:
+                choices = [c.strip() for c in choices_str.split(",") if c.strip()]
+
+        self.root.attributes('-alpha', 0.3)
+
+        if not label_name:
+            self.canvas.delete(self.rect)
+            self.rect = None
+            return
+
+        item = {
+            "type": "ocr",
+            "label": label_name,
+            "x1": x1, "y1": y1, "x2": x2, "y2": y2
+        }
+        if choices:
+            item["choices"] = choices
+
+        self.saved_items.append(item)
+
+        self.canvas.delete(self.rect)
+        self.rect = None
+        self.update_sidebar()
+
+    def save_and_exit(self, event=None):
+        if not self.saved_items:
+            self.cancel()
+            return
+
+        self.app.settings[self.pattern_name] = self.saved_items
+        self.app.save_settings()
+
+        self.root.destroy()
+        self.app.root.deiconify()
+        messagebox.showinfo("保存完了", f"{self.pattern_name} に {len(self.saved_items)} 個のステップを記憶しました。")
+
+    def cancel(self, event=None):
+        self.root.destroy()
+        self.app.root.deiconify()
+
+
+def main():
+    root = tk.Tk()
+    app = OCRApp(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
