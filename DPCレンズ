@@ -187,6 +187,7 @@ table.t td.pdd{ cursor:pointer } table.t td.pdd:hover{ background:#f3ecff !impor
 .ddbadge{ display:inline-block; margin-left:8px; font-size:11px; font-weight:700; color:#fff; background:linear-gradient(90deg,#8b5cf6,#c06bd6); border-radius:999px; padding:2px 9px; vertical-align:middle; letter-spacing:.02em }
 .mcsv{ border:1.5px solid #c9b8f5; color:#6d3fd8; background:#faf7ff; font-weight:600 }
 .kpi.kdd{ cursor:pointer } .kpi.kdd .l{ padding-right:46px } .kpi.kdd:hover{ border-color:#b79cf5; box-shadow:0 4px 16px rgba(139,92,246,.18) } .kpi.kdd .kddm{ position:absolute; right:10px; top:8px; font-size:11px; color:#8b5cf6; font-weight:700 }
+.tmkpis{ grid-template-columns:repeat(auto-fit,minmax(170px,1fr)) !important; margin-top:-4px }
 .sevbox{ display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; margin-bottom:10px }
 .tsearch .sp{ flex:1 } .tcsv{ border:1.5px solid #c9b8f5; color:#6d3fd8; background:#faf7ff; font-weight:600; padding:4px 12px; font-size:12px; }
 .mbg{ background:rgba(80,60,130,.25); backdrop-filter:blur(2px); }
@@ -859,12 +860,16 @@ async function handleFiles(list){
   try {
     var arr = Array.prototype.slice.call(list), xlsxList = [];
     // 設定JSONを先に
+    var teamJs = [];
     for (var i=0;i<arr.length;i++){
       if (/\.json$/i.test(arr[i].name)) {
         var t = HCore.decode(await readBuf(arr[i]));
-        try { var o = JSON.parse(t); setCfg(o, arr[i].name); lsSet('dpc_cfg', t); } catch(e){ alert('JSONの読込に失敗：'+arr[i].name+'\n'+e.message); }
+        try { var o = JSON.parse(t);
+          if (o.teams && !o.criteria) { teamJs.push(o); continue; }   // チーム設定だけのJSON
+          setCfg(o, arr[i].name); lsSet('dpc_cfg', t); } catch(e){ alert('JSONの読込に失敗：'+arr[i].name+'\n'+e.message); }
       }
     }
+    teamJs.forEach(function(o){ if (!CFG) return; CFG.teams = o.teams; if (o.team && o.team.doneWords) teamCfg().doneWords = o.team.doneWords; saveCfgSilent(); LOADED.push({name:'チーム設定', size:0, type:'TEAM', note:'チーム '+o.teams.length+'件を設定に反映'}); });
     for (var i=0;i<arr.length;i++){
       var f = arr[i]; if (/\.json$/i.test(f.name)) continue;
       if (/\.xlsx$/i.test(f.name)) { xlsxList.push(f); continue; }
@@ -876,6 +881,11 @@ async function handleFiles(list){
         continue;
       }
       var text = HCore.decode(buf);
+      if (isOpeCsv(f.name, text)) {
+        var oc = parseOpeCsv(f.name, text);
+        LOADED.push({name:f.name, size:f.size, type:oc.err ? 'スキップ' : 'OPE', rows:oc.rows, note:oc.err ? '手術予定CSV：'+oc.err : '手術予定CSV（実施済 '+fmt(oc.done)+'件・患者番号／手術日／執刀医だけ使用）'});
+        continue;
+      }
       if (isFF3Text(text)) { var m3 = parseFF3(f.name, text); LOADED.push({name:f.name, size:f.size, type:m3 ? 'FF3' : 'スキップ', note:m3 ? '様式3' : '使わない様式3のファイル'}); continue; }
       var type = HCore.detect(f.name, text);
       var info = {name:f.name, size:f.size, type:type||'スキップ'};
@@ -899,7 +909,7 @@ function renderFiles(){
   if (!LOADED.length) { $('files').innerHTML=''; return; }
   var hm = {}; Object.keys(ST.hdays).forEach(function(k){ var m=ST.hdays[k].date.slice(0,6); hm[m]=(hm[m]||0)+1; });
   var html = '<table>'+LOADED.map(function(x){
-    var cls = /^(H|EF|FF1|FF3|EFg|D|FF4)$/.test(x.type) ? 'g' : 'y';
+    var cls = /^(H|EF|FF1|FF3|EFg|D|FF4|OPE|TEAM)$/.test(x.type) ? 'g' : 'y';
     return '<tr><td><span class="tag '+cls+'">'+h(x.type)+'</span></td><td>'+h(x.name)+'</td><td class="muted">'+fmt(x.size/1024)+' KB</td><td class="muted">'+(x.rows!==undefined?fmt(x.rows)+' 行':'')+(x.kept!==undefined?'（必要度関連 '+fmt(x.kept)+'）':'')+(x.note?h(x.note):'')+'</td></tr>';
   }).join('')+'</table>';
   html += '<div class="muted" style="margin-top:4px">Hファイルの月：'+(Object.keys(hm).sort().map(function(m){return mFmt(m)+'（'+fmt(hm[m])+'患者日）';}).join('、')||'なし')+
@@ -1704,6 +1714,7 @@ var TABS = [
   {id:'ope', g:'ope', label:'🔪 術式別', build:buildOpe},
   {id:'abx', g:'ope', label:'💊 術後抗菌薬', build:buildAbx},
   {id:'dvt', g:'ope', label:'🦵 DVT予防', build:buildDvt},
+  {id:'team', g:'ope', label:'👥 チーム別', build:buildTeam},
   {id:'trans', g:'reh', label:'🔄 回復期 転入・転出', build:buildTransfer},
   {id:'rehab', g:'reh', label:'🦿 リハ単位', build:buildRehab},
   {id:'fim', g:'reh', label:'🏃 FIM', build:buildFim},
@@ -3438,6 +3449,155 @@ function renderPub(){
     bg.querySelectorAll('[data-pl]').forEach(function(el){ el.onclick = function(e){ e.stopPropagation(); pubList(C, el.dataset.pl, el.dataset.pk); }; });
   });
   bg.querySelector('.modal').style.maxWidth = '1280px';
+}
+
+// ---------------------------------------------------------------- 👥 チーム別（手術予定CSV × DPC）
+// 手術予定CSVからは「患者ID・手術日・執刀医」だけを使う（実施済の判定に手術進捗、重複除きに手術番号を読むが保存しない）。氏名などは読まずに捨てる
+function teamCfg(){ var T = CFG.team || (CFG.team = {}); if (!T.doneWords) T.doneWords = ['実施済']; if (!CFG.teams) CFG.teams = []; return T; }
+function normPid(v){ var d = String(v||'').replace(/[^\d]/g, '').replace(/^0+/, ''); return d; }
+function normDoc(v){ return String(v||'').replace(/[\s　・]/g, '').replace(/[（(].*?[)）]/g, '').trim(); }
+function normDate(v){ var s = String(v||'').trim(), m = s.match(/(\d{4})[\/\-.年]?(\d{1,2})[\/\-.月]?(\d{1,2})/); return m ? m[1] + ('0'+m[2]).slice(-2) + ('0'+m[3]).slice(-2) : ''; }
+function csvRows(text){   // 引用符つきCSVも読める簡易パーサ
+  var rows = [], row = [], f = '', q = false;
+  for (var i = 0; i < text.length; i++) {
+    var c = text[i];
+    if (q) { if (c === '"') { if (text[i+1] === '"') { f += '"'; i++; } else q = false; } else f += c; continue; }
+    if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n') { row.push(f); rows.push(row); row = []; f = ''; }
+    else if (c !== '\r') f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+function isOpeCsv(name, text){ if (!/\.(csv|txt)$/i.test(name)) return false; var head = text.slice(0, 4000); return /執刀医/.test(head) && /患者(番号|ID|ＩＤ)/.test(head) && /手術日/.test(head); }
+function parseOpeCsv(name, text){
+  var T = teamCfg(), rows = csvRows(text), hi = -1;
+  for (var i = 0; i < Math.min(8, rows.length); i++) if (rows[i].some(function(c){ return /^\s*執刀医\s*$/.test(c); }) && rows[i].some(function(c){ return /患者(番号|ID|ＩＤ)/.test(c); })) { hi = i; break; }
+  if (hi < 0) return {err:'見出し行（患者番号・手術日・執刀医）が見つからない'};
+  var H = rows[hi].map(function(c){ return String(c).trim(); }), col = function(re){ for (var j = 0; j < H.length; j++) if (re.test(H[j])) return j; return -1; };
+  var cP = col(/^患者(番号|ID|ＩＤ)$/), cD = col(/^手術日$/), cDoc = col(/^執刀医$/), cS = col(/手術進捗|進捗|ステータス/), cN = col(/^手術番号$/);
+  if (cP < 0) cP = col(/患者(番号|ID|ＩＤ)/); if (cD < 0) cD = col(/^手術日/);
+  if (cP < 0 || cD < 0 || cDoc < 0) return {err:'患者番号・手術日・執刀医の列が見つからない'};
+  var O = ST.opeCsv || (ST.opeCsv = {cases:{}, files:0, noStatus:false});
+  O.files++; if (cS < 0) O.noStatus = true;
+  var n = 0;
+  rows.slice(hi + 1).forEach(function(r){
+    if (!r || r.length < 3) return;
+    var pid = normPid(r[cP]), d = normDate(r[cD]), doc = String(r[cDoc]||'').trim(); if (!pid || !d) return;
+    n++;
+    var key = cN >= 0 && String(r[cN]||'').trim() ? 'N' + String(r[cN]).trim() : pid + '|' + d + '|' + normDoc(doc);
+    // 残すのは 患者番号・手術日・執刀医・手術進捗 だけ（氏名などは読み捨て）
+    O.cases[key] = {pid:pid, date:d, doc:doc, st:cS >= 0 ? String(r[cS]||'').trim() : null};
+  });
+  return {rows:n, done:Object.keys(O.cases).filter(function(k){ return isDone(O.cases[k]); }).length};
+}
+var OTHER_TEAM = 'その他G';   // チームに割り当てていない執刀医の手術
+function isDone(c){ return c.st === null || teamCfg().doneWords.some(function(w){ return c.st.indexOf(w) >= 0; }); }
+function opeStatusText(){ var O = ST.opeCsv, m = {}; Object.keys(O.cases).forEach(function(k){ var s = O.cases[k].st; if (s === null) return; s = s || '（空欄）'; m[s] = (m[s]||0) + 1; }); return Object.keys(m).map(function(k){ return k + ' ' + fmt(m[k]); }).join('・'); }
+function teamOf(doc){ var nd = normDoc(doc), t = null; (CFG.teams || []).some(function(tm){ if ((tm.doctors || []).some(function(x){ return normDoc(x) === nd; })) { t = tm.name; return true; } return false; }); return t; }
+function teamCases(){
+  var O = ST.opeCsv; if (!O) return [];
+  var inf = sinfo(), byPid = {};
+  Object.keys(inf).forEach(function(k){ var s = inf[k]; var p = normPid(s.id); (byPid[p] || (byPid[p] = [])).push(s); });
+  return Object.keys(O.cases).filter(function(k){ return isDone(O.cases[k]); }).map(function(k){
+    var c = O.cases[k], ss = (byPid[c.pid] || []).filter(function(s){ return s.adm <= c.date && (!s.dis || s.dis >= c.date); });
+    var s = ss[0] || null, op = null;
+    if (s) { (s.ops || []).some(function(o){ if (o.date === c.date) { op = o; return true; } return false; }); if (!op && s.op && s.op.date === c.date) op = s.op; }
+    var grp = op ? HCore.surgeryGroup(CFG, op.k, s.dx1 ? s.dx1.icd : '') : (s ? '（術式不明）' : '（DPC未照合）');
+    return {pid:c.pid, date:c.date, doc:c.doc, team:teamOf(c.doc) || OTHER_TEAM, s:s, op:op, group:grp};
+  }).sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+}
+var TEAM_HEAD = ['手術日','データ識別番号','執刀医','チーム','Kコード','手術名','術式グループ','麻酔','入院日','退院日','在院日数','術後在院日数','回復期転棟','退院先','DPC照合'];
+function teamRows(list){
+  var rows = [TEAM_HEAD.slice()];
+  list.forEach(function(c){ var s = c.s, o = c.op;
+    rows.push([ymdFmt(c.date), s ? s.id : c.pid, c.doc, c.team, o ? o.k : '', o ? (o.name || '') : '', c.group, o ? (ANES_L[o.anes] || o.anes || '') : '', s ? ymdFmt(s.adm) : '', s && s.dis ? ymdFmt(s.dis) : (s ? '入院中' : ''),
+      s && s.los !== null && s.los !== undefined ? s.los : '', s && s.dis ? HCore.diffDays(c.date, s.dis) : '', s && s.transDate ? 'あり' : '', s ? (DISTO_L[s.disTo] || s.disTo || '') : '', s ? (o ? '照合済み' : '入院のみ照合') : '未照合']); });
+  return rows;
+}
+function teamList(title, list){ var rows = teamRows(list); openModal(title + '（' + fmt(list.length) + '件）', tableHtml(rows, {search:true, onDbl:function(r){ if (r[8]) showPatient(String(r[1]), unfmtYmd(r[8])); }}), [{name:'手術一覧', rows:rows}]); }
+function buildTeam(){
+  var T = teamCfg(), O = ST.opeCsv;
+  var setBtn = '<button class="pri" onclick="openTeamSettings()">👥 チーム設定（執刀医の割り当て）</button>';
+  if (!O || !Object.keys(O.cases).length) return {html:'<div class="note">👥 チーム別の手術集計は、<b>手術予定CSV</b>（手術部システムから出すCSV）を一緒にドロップすると表示されます。CSVからは<b>患者番号・手術日・執刀医</b>だけを使い、氏名などほかの列は読み捨てます。「' + h(T.doneWords.join('・')) + '」の手術だけを数えます。</div><div style="margin-top:10px">' + setBtn + '</div>', sheets:[]};
+  var all = teamCases(), cs = all.filter(function(c){ return RES.months.indexOf(c.date.slice(0,6)) >= 0; });
+  var matched = cs.filter(function(c){ return c.s; }), unreg = {}; cs.forEach(function(c){ if (!teamOf(c.doc)) unreg[c.doc] = (unreg[c.doc] || 0) + 1; });
+  var teams = (CFG.teams || []).map(function(t){ return t.name; }).filter(function(t){ return t !== OTHER_TEAM; }); teams.push(OTHER_TEAM);   // その他Gは0件でも出す
+  var gt = groupBy(cs, function(c){ return c.team; });
+  var isGA = function(c){ return c.op && (c.op.anes === '1' || c.op.anes === '6'); };
+  var avg = function(a){ return a.length ? Math.round(a.reduce(function(x,y){ return x+y; }, 0) / a.length * 10) / 10 : ''; };
+  var stat = function(l, rr){
+    var m = rr.filter(function(c){ return c.s; }), d = m.filter(function(c){ return c.s.dis; });
+    var gg = groupBy(rr.filter(function(c){ return c.op; }), function(c){ return c.group; }), top = Object.keys(gg).sort(function(a,b){ return gg[b].length - gg[a].length; }).slice(0,3).map(function(k){ return k + ' ' + gg[k].length; }).join('・');
+    var full = d.filter(function(c){ return c.s.efFull && c.s.pts; });
+    var docs = {}; rr.forEach(function(c){ docs[normDoc(c.doc)] = 1; });
+    return [l, rr.length, pr(rr.length, cs.length), Object.keys(docs).length, rr.filter(isGA).length, top,
+      avg(m.filter(function(c){ return c.s.adm <= c.date; }).map(function(c){ return HCore.diffDays(c.s.adm, c.date); })),
+      avg(d.map(function(c){ return HCore.diffDays(c.date, c.s.dis); })), pr(m.filter(function(c){ return c.s.transDate; }).length, m.length),
+      pr(d.filter(function(c){ return /^[123]$/.test(c.s.disTo); }).length, d.filter(function(c){ return c.s.disTo; }).length),
+      full.length ? Math.round(avg(full.map(function(c){ return c.s.pts; }))) : ''];
+  };
+  var TH = ['チーム','手術件数','割合(%)','執刀医の数','全身麻酔','多い術式グループ','平均術前日数','平均術後在院日数','回復期転棟(%)','自宅退院(%)','入院1件あたり出来高点数'];
+  var trow = [TH]; teams.forEach(function(t){ trow.push(stat(t, gt[t] || [])); }); trow.push(stat('合計', cs));
+  // チーム×月
+  var mrow = [['チーム'].concat(RES.months.map(mFmt)).concat(['合計'])];
+  teams.concat(['合計']).forEach(function(t){ var rr = t === '合計' ? cs : (gt[t] || []), gm = groupBy(rr, function(c){ return c.date.slice(0,6); }); mrow.push([t].concat(RES.months.map(function(m){ return (gm[m] || []).length; })).concat([rr.length])); });
+  // チーム×術式グループ
+  var gAll = groupBy(cs, function(c){ return c.group; }), gKeys = Object.keys(gAll).sort(function(a,b){ return gAll[b].length - gAll[a].length; });
+  var xrow = [['チーム'].concat(gKeys).concat(['合計'])];
+  teams.concat(['合計']).forEach(function(t){ var rr = t === '合計' ? cs : (gt[t] || []), gg = groupBy(rr, function(c){ return c.group; }); xrow.push([t].concat(gKeys.map(function(k){ return (gg[k] || []).length; })).concat([rr.length])); });
+  // 執刀医別
+  var gd = groupBy(cs, function(c){ return c.doc; }), drow = [['執刀医'].concat(TH.slice(1))];
+  drow[0].splice(1, 0, 'チーム'); 
+  Object.keys(gd).sort(function(a,b){ var ta = teamOf(a) || OTHER_TEAM, tb = teamOf(b) || OTHER_TEAM; return ta === tb ? gd[b].length - gd[a].length : (teams.indexOf(ta) - teams.indexOf(tb)); }).forEach(function(k){ var r = stat(k, gd[k]); r.splice(1, 0, teamOf(k) || OTHER_TEAM); r.splice(4, 1); drow.push(r); });
+  drow[0].splice(4, 1);
+  var O2 = ST.opeCsv, stTxt = opeStatusText();
+  var kp = '<div class="kpis">' +
+    kpiD(function(){ teamList('👥 実施済の手術', cs); }, '実施済の手術', fmt(cs.length) + '件', RES.months.map(mFmt).join('・') + '（手術予定CSV）') +
+    kpiD(function(){ teamList('👥 DPCと照合できた手術', matched); }, 'DPCと照合できた', pr(matched.length, cs.length) + '%', fmt(matched.length) + '件（患者番号＋手術日）', matched.length / Math.max(1, cs.length) >= .9 ? 'ok' : 'warn') +
+    kpiD(function(){ teamList('👥 チーム未登録の執刀医の手術（その他G）', cs.filter(function(c){ return !teamOf(c.doc); })); }, 'チーム未登録の執刀医', fmt(Object.keys(unreg).length) + '人', fmt(cs.filter(function(c){ return !teamOf(c.doc); }).length) + '件（その他Gに集計）', Object.keys(unreg).length ? 'warn' : 'ok') +
+    kpiD(function(){ teamList('😴 全身麻酔の手術', cs.filter(isGA)); }, '全身麻酔', fmt(cs.filter(isGA).length) + '件', pr(cs.filter(isGA).length, matched.length) + '%（照合できた手術のうち）') + '</div>' +
+    // チームごとの件数カード
+    '<div class="kpis tmkpis">' + teams.map(function(t){ var rr = gt[t] || [];
+      return kpiD(function(){ teamList('👥 ' + h(t), rr); }, '👥 ' + t, fmt(rr.length) + '件', pr(rr.length, cs.length) + '%・全身麻酔 ' + fmt(rr.filter(isGA).length) + '件', t === OTHER_TEAM ? (rr.length ? 'warn' : '') : ''); }).join('') + '</div>';
+  var note = (O2.noStatus ? '<div class="note">⚠ CSVに「手術進捗」の列が無いので、全部の行を実施済として数えています。</div>' : '') +
+    (Object.keys(unreg).length ? '<div class="note">⚠ チームが決まっていない執刀医がいます（その他Gに集計）：' + Object.keys(unreg).map(function(k){ return h(k) + '（' + unreg[k] + '件）'; }).join('、') + '　→ ' + setBtn + '</div>' : '') +
+    (cs.length - matched.length ? '<div class="info" style="font-size:12.5px">DPCと照合できなかった手術 ' + fmt(cs.length - matched.length) + '件は、件数には入りますが術式・在院日数は空欄です（その月のEF・様式1が未読込、または患者番号の違いなど）。</div>' : '');
+  var html = '<div class="row" style="justify-content:flex-end;margin-bottom:8px">' + setBtn + '</div>' + kp + note +
+    card('👥 チーム別の手術', tableHtml(trow, {totalRow:true, search:false, onDbl:function(r){ teamList('👥 ' + h(r[0]), r[0] === '合計' ? cs : (gt[r[0]] || [])); }}), true) +
+    '<div class="grid2">' + card('📅 チーム×月', tableHtml(mrow, {totalRow:true, search:false, onDbl:function(r){ teamList('👥 ' + h(r[0]), r[0] === '合計' ? cs : (gt[r[0]] || [])); }})) +
+    card('🔪 チーム×術式グループ', tableHtml(xrow, {totalRow:true, search:false, onDbl:function(r){ teamList('👥 ' + h(r[0]), r[0] === '合計' ? cs : (gt[r[0]] || [])); }})) + '</div>' +
+    card('🧑‍⚕️ 執刀医別', tableHtml(drow, {onDbl:function(r){ teamList('🧑‍⚕️ ' + h(r[0]), gd[r[0]] || []); }}), true) +
+    card('📃 手術一覧（' + fmt(cs.length) + '件）', tableHtml(teamRows(cs), {onDbl:function(r){ if (r[8]) showPatient(String(r[1]), unfmtYmd(r[8])); }}), true) +
+    '<div class="muted" style="margin-top:6px">手術予定CSV：' + fmt(O2.files) + 'ファイル・' + fmt(Object.keys(O2.cases).length) + '件（' + h(stTxt || '手術進捗の列なし') + '）。数えるのは手術進捗に「' + h(T.doneWords.join('・')) + '」を含む行。CSVからは患者番号・手術日・執刀医だけを使い、ほかの列は読み捨てています。術式・在院日数などはDPCデータ（様式1・EF）と患者番号＋手術日で照合して出しています。</div>';
+  return {html:html, sheets:[{name:'チーム別', rows:trow}, {name:'チーム×月', rows:mrow}, {name:'チーム×術式', rows:xrow}, {name:'執刀医別', rows:drow}, {name:'手術一覧', rows:teamRows(cs)}]};
+}
+function openTeamSettings(){
+  if (!CFG) return; teamCfg();
+  var cases = teamCases(), docs = {}; cases.forEach(function(c){ docs[c.doc] = (docs[c.doc] || 0) + 1; });
+  var unreg = Object.keys(docs).filter(function(d){ return !teamOf(d); }).sort(function(a,b){ return docs[b] - docs[a]; });
+  var teamBox = function(t, i){ return '<div class="tmrow" style="display:flex;gap:10px;align-items:flex-start;margin-bottom:8px"><input type="text" class="tmname" value="' + h(t.name) + '" placeholder="チーム名" style="width:180px"><textarea class="tmdocs" rows="3" style="flex:1;font-family:inherit;font-size:13px;border:1.5px solid #e9e0f8;border-radius:10px;padding:6px 10px" placeholder="執刀医の名前（1行に1人）">' + h((t.doctors || []).join('\n')) + '</textarea><button class="tmdel" title="このチームを消す">🗑</button></div>'; };
+  var html = '<div class="info" style="font-size:12.5px;line-height:1.7">手術予定CSVの「執刀医」の名前で、チームに割り当てます（空白や全角・半角の違いは無視）。辞めた先生も、過去の手術を数えるため名前は残しておいてOK。新しく来た先生は、下の「未登録の執刀医」から選べます。数える手術：手術進捗に <input type="text" id="tmDone" value="' + h(CFG.team.doneWords.join(',')) + '" style="width:160px"> を含む行（カンマ区切り）</div>' +
+    '<div id="tmList" style="margin-top:10px">' + (CFG.teams.length ? CFG.teams : [{name:'', doctors:[]}]).map(teamBox).join('') + '</div>' +
+    '<div class="row"><button id="tmAdd">＋ チームを追加</button></div>' +
+    (unreg.length ? '<h4 style="margin:14px 0 6px;color:#6d3fd8">🙋 未登録の執刀医（CSVに出てくる名前）</h4><table class="t"><thead><tr><th>執刀医</th><th class="n">件数</th><th>割り当てるチーム</th></tr></thead><tbody>' + unreg.map(function(d){ return '<tr><td>' + h(d) + '</td><td class="n">' + docs[d] + '</td><td><select class="tmpick" data-doc="' + h(d) + '"><option value="">（あとで）</option>' + CFG.teams.map(function(t, i){ return '<option value="' + i + '">' + h(t.name) + '</option>'; }).join('') + '</select></td></tr>'; }).join('') + '</tbody></table>' : (cases.length ? '<div class="muted" style="margin-top:10px">CSVの執刀医は全員チームに割り当て済みです 🎉</div>' : '')) +
+    '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button id="tmExp">💾 チーム設定を書き出し</button><label style="cursor:pointer;display:inline-flex;align-items:center;padding:7px 14px;border:1.5px solid #e2d6fb;border-radius:999px;background:#fff;font-size:13px;color:#4b3a78">📥 チーム設定を読込<input type="file" id="tmImp" accept=".json" style="display:none"></label><button class="pri" id="tmSave">✔ 保存して再集計</button></div>';
+  openModal('👥 チーム設定（執刀医 → チーム）', html, null, function(bg){
+    var collect = function(){
+      var out = []; bg.querySelectorAll('.tmrow').forEach(function(r){ var n = r.querySelector('.tmname').value.trim(), d = r.querySelector('.tmdocs').value.split(/\n/).map(function(x){ return x.trim(); }).filter(Boolean); if (n || d.length) out.push({name:n || '（名前なし）', doctors:d}); });
+      bg.querySelectorAll('.tmpick').forEach(function(sel){ if (sel.value !== '' && out[+sel.value]) out[+sel.value].doctors.push(sel.dataset.doc); });
+      return out;
+    };
+    var wire = function(){ bg.querySelectorAll('.tmdel').forEach(function(b){ b.onclick = function(){ b.closest('.tmrow').remove(); }; }); };
+    wire();
+    bg.querySelector('#tmAdd').onclick = function(){ var d = document.createElement('div'); d.innerHTML = teamBox({name:'', doctors:[]}); bg.querySelector('#tmList').appendChild(d.firstChild); wire(); };
+    bg.querySelector('#tmExp').onclick = function(){ download(new Blob([JSON.stringify({teams:collect(), team:{doneWords:bg.querySelector('#tmDone').value.split(/[,、]/).map(function(x){ return x.trim(); }).filter(Boolean)}}, null, 1)], {type:'application/json'}), 'dpc_team_config.json'); };
+    bg.querySelector('#tmImp').onchange = function(e){ var f = e.target.files[0]; if (!f) return; readBuf(f).then(function(b){ try { var o = JSON.parse(HCore.decode(b)); if (!o.teams) throw new Error('teams がありません'); CFG.teams = o.teams; if (o.team && o.team.doneWords) CFG.team.doneWords = o.team.doneWords; saveCfgSilent(); closeModal(); openTeamSettings(); } catch(err){ alert('読込に失敗：' + err.message); } }); };
+    bg.querySelector('#tmSave').onclick = function(){
+      CFG.teams = collect(); CFG.team.doneWords = bg.querySelector('#tmDone').value.split(/[,、]/).map(function(x){ return x.trim(); }).filter(Boolean); if (!CFG.team.doneWords.length) CFG.team.doneWords = ['実施済'];
+      saveCfgSilent(); closeModal(); if (RES) run();
+    };
+  });
 }
 
 // ---- 対象外・データチェック ----
