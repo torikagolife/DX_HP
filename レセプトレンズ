@@ -19,6 +19,9 @@ header .note{font-size:11px;background:rgba(255,255,255,.7);color:#3d7a60;paddin
 nav{display:flex;gap:4px;background:linear-gradient(120deg,#c9f0db 0%,#dbf6e8 55%,#ebfaf2 100%);padding:0 14px;flex-wrap:wrap}
 nav button{background:rgba(255,255,255,.45);border:0;color:#3d7a60;padding:8px 16px;font-size:13px;cursor:pointer;border-radius:12px 12px 0 0;font-family:inherit;font-weight:600;transition:.15s}
 nav button:hover{background:rgba(255,255,255,.8)}
+nav .tbr{flex-basis:100%;height:0}
+nav .tsep{width:2px;align-self:stretch;margin:7px 5px 0;background:rgba(61,122,96,.22);border-radius:2px}
+td[data-gx]{color:#1a6fc4;cursor:pointer}td[data-gx]:hover{background:#eef5ff;text-decoration:underline dotted}.card[data-gx]{cursor:pointer}.card[data-gx] .v{color:#1a6fc4}
 nav button.on,nav button.on:hover{background:var(--bg);color:var(--accent-d)}
 main{padding:16px 18px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:16px;box-shadow:0 2px 8px rgba(32,178,107,.06)}
@@ -106,7 +109,7 @@ th.sel{background:#d3f1e0}td.sel{background:#f1fbf5;font-weight:600}
 .rp-title{font-size:21pt;font-weight:800;color:#1f9a5c;letter-spacing:.03em;white-space:nowrap}
 .rp-sub{font-size:10.5pt;color:#3f5a50;margin-top:4px}
 .rp-meta{font-size:8.8pt;color:#5d6f68;text-align:right;line-height:1.75;flex:1 1 auto;min-width:0}
-.rp-sec{margin:0 0 16px}
+.rp-sec{margin:0 0 30px}
 .rp-sec h2,.rp-sec h3{break-after:avoid;page-break-after:avoid}
 .rp-kpis,.rp-grid2,.rp-card,.rp-insight,table.rt,table.rt tr{break-inside:avoid;page-break-inside:avoid}
 .rp-sec h2{display:flex;align-items:baseline;gap:10px;font-size:13pt;color:#17653f;margin:0 0 10px;padding:6px 12px;border-left:5px solid #20b26b;background:#eefaf3;border-radius:0 10px 10px 0}
@@ -150,11 +153,24 @@ table.rt tr.tot td{font-weight:800;background:#fff7dc}
 .mt-title{font-size:19pt;font-weight:800;color:#22302b;letter-spacing:.04em}
 .mt-sub{position:absolute;right:0;top:4px}.mt-stamp{font-size:8.5pt;color:#6b7f77}
 .mt-call{align-self:center;border:1.5px solid #3f5a50;padding:4px 16px;font-size:11pt;margin:2px 0 6px;border-radius:4px}
-.mt-call b{color:#15834c;font-size:13pt}
+.mt-call b{color:#15834c;font-size:13pt}.mt-call{text-align:center}.mt-call2{font-size:9.5pt;color:#3f5a50}
 .mt-sub2{font-size:11.5pt;font-weight:800;color:#17653f;margin:4px 0 0;display:flex;gap:12px;align-items:baseline}.mt-sub2 span{font-size:9pt;color:#6b7f77;font-weight:400}
 table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3px 6px}table.mt-t.sm{font-size:7.8pt}table.mt-t.sm td,table.mt-t.sm th{padding:2px 5px}
+.mt-frame{border:1px solid #cfcfcf;border-radius:2px;padding:6px 10px 4px;background:#fff}.mt-ftitle{text-align:center;font-size:12pt;font-weight:700;color:#222;margin-bottom:2px}
 .mt-note{margin-top:auto;font-size:8pt;color:#5d6f68;line-height:1.6;padding-top:4px}
 @media print{#reportOverlay.mt .mt-page{margin:0;box-shadow:none;height:193mm}}
+.q-only{display:none}#topFilters.qmode .q-only{display:inline}#topFilters.qmode>select,#topFilters.qmode>span.muted:not(.q-only){display:none}
+.q-ask{color:#7a5a00;font-size:12px}.q-desc{margin-top:10px;padding:8px 12px;border-radius:10px;background:#fffbea;border:1px solid #f1e3a6;font-size:12.5px;line-height:1.7}
+.q-cols{margin:0 0 8px;font-size:12.5px}.q-cols summary{cursor:pointer;color:#1a6fc4;font-weight:700}.q-colgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 10px;margin-top:6px}
+.q-group{border:1.5px solid #cfe0f5;background:#f7fbff;border-radius:12px;padding:10px 12px}
+.q-ghead{display:flex;align-items:center;gap:8px;font-weight:800;color:#1a5fa8;margin-bottom:6px}
+.q-cond{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff;border:1px solid #dbe7f3;border-radius:10px;padding:6px 8px}
+.q-cond.not{background:#fff5f5;border-color:#f3c6c6}.q-not{color:#b0303b;font-size:12px}
+.q-or{font-size:11px;color:#6b7f77;margin:3px 0 3px 14px}
+.q-and{text-align:center;font-weight:800;color:#17653f;margin:6px 0;font-size:12.5px}
+.note-q{margin:0 0 10px;padding:8px 12px;border-radius:10px;background:#f3f8ff;border:1px solid #cfe0f5;font-size:12.5px}
+#qResult tr[data-qmonth],#qResult tr[data-qcross]{cursor:pointer}#qResult tr[data-qmonth] td.n,#qResult tr[data-qcross] td.n,#qResult tr[data-idx] td.n{color:#1a6fc4}
+#qResult tr[data-qmonth]:hover td,#qResult tr[data-qcross]:hover td,#qResult tr[data-idx]:hover td{background:#eef5ff}
 #teamFy{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
 @media print{
   @page{size:A4 portrait;margin:11mm}
@@ -177,21 +193,27 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
 </header>
 <nav id="tabs">
   <button data-t="sum" class="on">📊 集計</button>
-  <button data-t="ins">🏢 保険者別</button>
-  <button data-t="kohi">🏛️ 公費別</button>
-  <button data-t="dept">🏥 診療科別</button>
+  <button data-t="fac">🏪 施設・クリニック別</button>
+  <button data-t="month">📈 月比較</button>
+  <span class="tsep" title="患者・実績"></span>
+  <button data-t="gai">🚶 外来実績</button>
   <button data-t="stay">🛏️ 入院実績</button>
-  <button data-t="disease">🩺 病名別</button>
   <button data-t="shinkan">🆕 新患・紹介</button>
+  <button data-t="attr">👥 患者属性・地域</button>
+  <span class="tsep" title="診療内容"></span>
+  <button data-t="dept">🏥 診療科別</button>
+  <button data-t="disease">🩺 病名別</button>
   <button data-t="proc">🦴 手術・材料・リハ</button>
   <button data-t="team" id="tabTeam" class="hidden">🏅 チーム別</button>
   <button data-t="kubun">🧮 診療区分別</button>
   <button data-t="santei">📋 算定状況</button>
-  <button data-t="month">📈 月比較</button>
-  <button data-t="attr">👥 患者属性</button>
+  <span class="tbr"></span>
+  <button data-t="ins">🏢 保険者・公費</button>
   <button data-t="satei">🔁 返戻・査定</button>
-  <button data-t="list">📋 レセプト一覧</button>
   <button data-t="jihi">💴 自費</button>
+  <span class="tsep" title="ツール"></span>
+  <button data-t="list">📋 レセプト一覧</button>
+  <button data-t="query">🔎 条件検索</button>
   <button data-t="cfg">⚙️ 設定</button>
 </nav>
 <div class="drill-hint">🔍 <span class="lk">青い数字・名前</span>や、右上に🔍が付いたカードは、クリックすると内訳（もとのレセプトなどの一覧）が見られます</div>
@@ -200,7 +222,8 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
 <!-- ===== 読込（全タブ共通） ===== -->
 <div class="panel" id="loadPanel">
   <!-- 1段目：絞り込みと出力（いつも表示） -->
-  <div class="row tb">
+  <div class="row tb" id="topFilters">
+    <span class="muted q-only">🔎 条件検索では、期間・入外などを下の画面で指定します</span>
     <span class="muted">🏥 入外</span>
     <select id="fNyugai"><option value="">すべて</option><option value="入院">入院のみ</option><option value="外来">外来のみ</option></select>
     <span class="muted">📅 診療年月</span>
@@ -209,6 +232,8 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
     <select id="fKikan"><option value="">すべて</option><option value="社保">社保</option><option value="国保">国保</option></select>
     <span class="muted">🏥 診療科</span>
     <select id="fDept"><option value="">すべて</option></select>
+    <span class="muted fac-only hidden">🏢 施設</span>
+    <select id="fHosp" class="fac-only hidden"><option value="">すべて</option></select>
     <span style="flex:1"></span>
     <button class="btn out" id="btnReport">🖨️ 会議用レポート</button>
     <button class="btn out" id="btnMeeting">🏛️ 全体会議資料</button>
@@ -263,14 +288,66 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
     <div class="muted" style="margin-bottom:6px">「設定へ」で保険者ごとの負担割合ルールを登録できます（登録後は自動で再計算）。</div>
     <div class="scroll" id="tblIns"></div>
   </div>
-</section>
-
-<!-- ===== 公費別 ===== -->
-<section id="t-kohi" class="hidden">
   <div class="panel">
     <h2>🏛️ 公費（法別番号）別<span class="sp"></span><button class="btn s" data-csv="kohi">⬇️ CSV</button></h2>
+    <div class="muted" style="margin-bottom:6px">公費の負担者番号の頭2桁（法別番号）でまとめています。12＝生活保護、15＝更生医療、54＝難病など。行クリックで患者一覧。</div>
     <div class="scroll" id="tblKohi"></div>
   </div>
+</section>
+
+<!-- ===== 🏪 施設・クリニック別 ===== -->
+<section id="t-fac" class="hidden">
+  <div class="panel">
+    <h2>🏪 施設・クリニック別<span class="sp"></span><span class="muted" id="facNote" style="font-weight:400"></span></h2>
+    <div class="cards" id="facCards"></div>
+    <div class="muted" style="margin-top:10px">💡 UKEの医療機関コード（IRレコード）で施設を分けています。このタブは「🏢 施設」の絞り込みを使わず、全部の施設を並べます（診療年月・審査支払・診療科の絞り込みは効きます）。施設の名前は ⚙️設定 の「施設の名前」で変えられます。</div>
+  </div>
+  <div class="panel"><h2>🚶 施設ごとの外来<span class="sp"></span><button class="btn s" data-csv="facGai">⬇️ CSV</button></h2>
+    <div class="muted" style="margin-bottom:6px">1日平均＝受診日（JDレコード）の延べ人数÷稼働日数。稼働日＝その月の1日あたり人数の中央値の2割以上いた日（休日の急患だけの日は数えない）。青い数字クリックで患者のレセプト一覧。</div>
+    <div class="scroll" id="tblFacGai"></div></div>
+  <div class="panel"><h2>🏥 施設ごとの全体（入院＋外来）<span class="sp"></span><button class="btn s" data-csv="fac">⬇️ CSV</button></h2>
+    <div class="scroll" id="tblFac"></div></div>
+  <div class="panel"><h2>📅 月別 × 施設<span class="sp"></span>
+      <span class="muted">指標：</span><select id="facMetric">
+        <option value="perDay">外来 1日平均患者数</option><option value="visits">外来 延べ患者数</option><option value="pats">外来 実患者数</option>
+        <option value="newp">新患数</option><option value="gaiPts">外来 点数</option><option value="claim">請求額（推計・入院＋外来）</option></select>
+      <button class="btn s" data-csv="facMonth">⬇️ CSV</button></h2>
+    <div class="muted" style="margin-bottom:6px">読み込んだ全部の月を並べます（診療年月の絞り込みは無視）。黄色い行＝選んでいる診療年月。「－」＝その施設のUKEがまだない月（返戻の再請求などが数件だけの月も含む）。</div>
+    <div id="facChart"></div>
+    <div class="scroll" id="tblFacMonth"></div></div>
+  <div class="panel"><h2>🧮 施設 × 診療区分（外来の点数の構成比）<span class="sp"></span><button class="btn s" data-csv="facKubun">⬇️ CSV</button></h2>
+    <div class="muted" style="margin-bottom:6px">各施設の外来点数を100%とした割合。小さい数字は患者1人あたりの点数。緑＝その施設で一番多い区分。</div>
+    <div class="scroll" id="tblFacKubun"></div></div>
+  <div class="panel"><h2>🩺 施設ごとの外来の主病名（上位5・患者数）<span class="sp"></span><button class="btn s" data-csv="facDis">⬇️ CSV</button></h2>
+    <div class="scroll" id="tblFacDis"></div></div>
+</section>
+
+<!-- ===== 🚶 外来実績 ===== -->
+<section id="t-gai" class="hidden">
+  <div class="panel">
+    <h2>🚶 外来実績<span class="sp"></span><span class="muted" id="gaiNote" style="font-weight:400"></span></h2>
+    <div class="cards" id="gaiCards"></div>
+    <div class="muted" style="margin-top:10px">💡 外来のレセプトだけを集計します（「入外」の絞り込みは使いません）。延べ患者数＝実日数の合計、1日平均＝受診日（JD）から数えた稼働日あたりの人数。新患＝初診料のある患者、再診＝再診料の算定回数。</div>
+  </div>
+  <div class="panel"><h2>📅 月別の外来実績<span class="sp"></span><button class="btn s" data-csv="gaiMonth">⬇️ CSV</button></h2>
+    <div class="muted" style="margin-bottom:6px">読み込んだ全部の月（診療年月の絞り込みは無視）。前年同月比は延べ患者数。青い数字クリックでそのレセプト一覧。</div>
+    <div class="scroll" id="tblGaiMonth"></div></div>
+  <div class="grid2">
+    <div class="panel"><h2>📆 曜日別の1日平均<span class="sp"></span><button class="btn s" data-csv="gaiDow">⬇️ CSV</button></h2>
+      <div class="muted" style="margin-bottom:6px">受診日（JD）から。稼働日だけで平均します。</div><div id="tblGaiDow"></div></div>
+    <div class="panel"><h2>🔁 月の中の受診日数<span class="sp"></span><button class="btn s" data-csv="gaiFreq">⬇️ CSV</button></h2>
+      <div class="muted" style="margin-bottom:6px">1枚のレセプト（1人・1か月）の実日数。リハ通院が多いと「4日以上」が増えます。</div><div id="tblGaiFreq"></div></div>
+  </div>
+  <div class="panel"><h2>🔄 新患の継続受診（再来率）<span class="sp"></span><button class="btn s" data-csv="gaiRet">⬇️ CSV</button></h2>
+    <div class="muted" style="margin-bottom:6px">その月の新患が、翌月・3か月以内にまた外来に来たか（同じ施設・同じカルテ番号）。データがまだない月は「－」。</div>
+    <div class="scroll" id="tblGaiRet"></div></div>
+  <div class="grid2">
+    <div class="panel"><h2>🧮 外来の診療区分<span class="sp"></span><button class="btn s" data-csv="gaiKubun">⬇️ CSV</button></h2><div id="tblGaiKubun"></div></div>
+    <div class="panel"><h2>🎂 年代別の外来患者<span class="sp"></span><button class="btn s" data-csv="gaiAge">⬇️ CSV</button></h2><div id="tblGaiAge"></div></div>
+  </div>
+  <div class="panel"><h2>🏆 外来でよく算定している項目（上位30）<span class="sp"></span><button class="btn s" data-csv="gaiItem">⬇️ CSV</button></h2>
+    <div class="muted" style="margin-bottom:6px">診療行為（SI）の算定回数の多い順。初診・再診料は除きます。名前が出ないときは ⚙️設定 の名称辞書かマスターCSVで。</div>
+    <div class="scroll" id="tblGaiItem"></div></div>
 </section>
 
 <!-- ===== 一覧 ===== -->
@@ -338,6 +415,7 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
   <div class="panel">
     <h2>📋 加算・指導料の算定状況<span class="sp"></span><span id="santeiNote"></span><button class="btn s" data-csv="santei">⬇️ CSV</button></h2>
     <div class="muted" style="margin-bottom:6px">💡 ⚙️設定に登録した項目ごとに「対象（分母）のレセプトのうち、何件で算定しているか」を出します。<b>未算定の件数をクリックすると、算定漏れの候補の一覧</b>が出ます（要件を満たさず算定できないものも含みます）。項目は名前のキーワード（名称マスターが必要）か、診療行為コードで指定します。</div>
+    <div id="santeiDrugNote"></div>
     <div class="scroll" id="tblSantei"></div>
   </div>
   <div class="panel"><h2>📅 月別の算定率<span class="sp"></span><button class="btn s" data-csv="santeiMonth">⬇️ CSV</button></h2>
@@ -489,6 +567,24 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
 </section>
 
 <!-- ===== 設定 ===== -->
+<section id="t-query" class="hidden">
+  <div class="panel">
+    <h2>🔎 条件検索<span class="sp"></span><span class="muted" id="qTime" style="font-weight:400"></span></h2>
+    <div class="row" style="gap:8px;margin-bottom:6px">
+      <label>📁 テンプレート <select id="qTpl" style="min-width:300px"></select></label>
+      <button class="btn s" id="qNew">🆕 新しい検索</button><button class="btn s" id="qSave">💾 保存</button><button class="btn s" id="qSaveAs">📑 別名で保存</button>
+      <button class="btn s hidden" id="qUnlock">🔓 ロック解除</button><button class="btn s del" id="qDel">🗑️ 削除</button>
+      <span class="sp"></span><button class="btn s" id="qExport">⬇️ 書き出し</button><button class="btn s" id="qCode">📋 コードをコピー</button><button class="btn s" id="qImport">📥 取り込み</button><button class="btn s" id="qStd" title="最初から入っている標準テンプレートのうち、まだ入っていないものを足します">📦 標準テンプレートを足す</button>
+    </div>
+    <div id="qTplInfo" style="font-size:12.5px"></div>
+  </div>
+  <div class="panel">
+    <h2>🧩 条件<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">グループの中は「どれか（OR）」、グループ同士は「全部（AND）」。🚫除く＝当てはまらないもの</span></h2>
+    <div id="qEditor"></div>
+    <div class="muted" style="margin-top:8px">💡 上の絞り込み（診療年月・入外など）はここでは使いません。期間・入外などはこの画面で指定します。テンプレートは設定ファイル（JSON）にも入るので、標準設定として配れます。</div>
+  </div>
+  <div id="qResult"></div>
+</section>
 <section id="t-cfg" class="hidden">
   <div class="panel">
     <h2>💾 設定ファイル（JSON）</h2>
@@ -527,11 +623,11 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
       <button class="btn s" id="btnNamesCsv">⬇️ CSV</button>
       <button class="btn s" id="btnNamesImp">📥 CSV取込</button><input type="file" id="namesIn" accept=".csv,.txt" class="hidden">
       <button class="btn s del" id="btnNamesClear">🗑️ クリア</button></h2>
-    <div class="muted" style="margin-bottom:6px">集計表・一覧に出る名前の辞書です。名称マスターを読み込むと、レセプトに出てくるコードの名前が自動で入ります。名前は表の中で直接書き換えられます（✏️手入力になり、マスターを読み直しても上書きされません）。名前を空にすると、マスターの名前（なければコード）に戻ります。CSV取込は「コード,名前（,ICD-10）」の形。</div>
+    <div class="muted" style="margin-bottom:6px">集計表・一覧に出る名前の辞書です。名称マスターを読み込むと、レセプトに出てくるコードの名前が自動で入ります。名前は表の中で直接書き換えられます（✏️手入力になり、マスターを読み直しても上書きされません）。名前を空にすると、マスターの名前（なければコード）に戻ります。CSV取込は「コード,名前（,ICD-10 または 薬のYJコード）」の形。薬はYJコードを入れると、算定状況で薬効分類（YJ:611 など）で拾えます。</div>
     <div class="row" style="margin-bottom:6px">
       <input type="text" id="nmQ" placeholder="🔎 コード・名前で検索" style="width:220px">
       <select id="nmKind"><option value="">種類：すべて</option><option>診療行為</option><option>医薬品</option><option>材料</option><option>傷病名</option><option>その他</option></select>
-      <select id="nmShow"><option value="used">読み込んだレセプトに出てくるコード</option><option value="dict">辞書に入っているコード</option><option value="empty">⚠️ 名前がないコードだけ</option><option value="user">✏️ 手入力したものだけ</option></select>
+      <select id="nmShow"><option value="used">読み込んだレセプトに出てくるコード</option><option value="dict">辞書に入っているコード</option><option value="empty">⚠️ 名前がないコードだけ</option><option value="user">✏️ 手入力したものだけ</option><option value="noyj">💊 YJコードがない医薬品（レセプトに出てくるもの）</option></select>
       <span class="muted" id="nmInfo"></span>
     </div>
     <div class="row hidden" id="nmAddRow" style="margin-bottom:6px;background:#f3fbf6;padding:8px;border-radius:10px">
@@ -555,6 +651,11 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
     <div class="muted" style="margin-bottom:6px">一致方法「前方一致」なら、例：<b>39</b>（後期高齢者全体）、<b>06</b>（組合健保全体）、<b>13</b>（東京都の国保 6桁）なども指定可。完全一致が前方一致より優先、前方一致は長いほうが優先。</div>
     <div id="tblInsurers"></div>
   </div>
+  <div class="panel" id="panelMeetCfg">
+    <h2>🏛️ 全体会議資料の設定（施設名）</h2>
+    <div class="muted" style="margin-bottom:6px">施設はUKEの医療機関コードで分けます（複数施設のUKEを読み込むと、法人全体＋施設ごとの診療報酬ページになります）。</div>
+    <div><b>🏥 施設の表示名</b><div id="facCfg" style="margin-top:6px"></div></div>
+  </div>
   <div class="panel" id="panelBeds">
     <h2>🛏️ 病床数（病床稼働率の計算用）<span class="sp"></span><button class="btn s" data-add="beds">➕ 行追加</button></h2>
     <div class="muted" style="margin-bottom:6px">増床・病棟再編があったら行を足して「適用開始」を入れてね（その月以降の床数として使います）。回復期病棟がなければ0か空欄。🛏️入院実績タブと🏛️全体会議資料の病床稼働率に使います。</div>
@@ -573,7 +674,8 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
   </div>
   <div class="panel">
     <h2>📋 算定状況のチェック項目<span class="sp"></span><button class="btn s" data-add="watch">➕ 行追加</button><button class="btn s" id="btnWatchReset">↩️ 初期の項目に戻す</button></h2>
-    <div class="muted" style="margin-bottom:6px">「キーワード」は診療行為の名前に含まれる文字（カンマ区切りで複数可・名称マスターが必要）。「コード」は診療行為コード9桁（カンマ区切り）。どちらかに当たれば算定ありです。区分を「連携」にすると 🆕新患・紹介 タブにも回数が出ます。</div>
+    <div class="muted" style="margin-bottom:6px">「キーワード」は診療行為の名前に含まれる文字（カンマ区切りで複数可・名称マスターが必要）。「コード」は診療行為コード9桁（カンマ区切り）。どちらかに当たれば算定ありです。区分を「連携」にすると 🆕新患・紹介 タブにも回数が出ます。<br>💊 <b>薬はYJコード（薬効分類）でも拾えます</b>：キーワードに <code>YJ:611,612,613</code> のように書くと、医薬品マスターのYJコードの頭で判定します（例：抗菌薬＝<code>YJ:611,612,613,614,615,616,619,621,622,624</code>）。<code>区分:麻薬</code>（毒薬・覚醒剤原料・向精神薬も可）で医薬品マスターの区分でも拾えます。名前で拾わないので、新しい薬が出ても入れ直し不要です。<br>⚠️ <b>YJで拾えるのは飲み薬・注射だけ</b>です。目薬（YJ 131）・塗り薬（263 化膿性疾患用剤など）・うがい薬などは別の分類なので拾いません（拾いたいときはその分類も足すか、コード欄に直接入れてください）。
+    <div class="row" style="margin-top:6px">よく使う項目を足す：<button class="btn s" data-watchadd="abx">💊 抗菌薬（YJ）</button><button class="btn s" data-watchadd="mayaku">💊 麻薬</button><button class="btn s" data-watchadd="kousei">💊 向精神薬</button></div></div>
     <div id="tblWatch"></div>
     <div style="margin-top:10px">⏳ 長期入院として一覧に出す日数：<input type="number" id="oLongStay" min="1" style="width:80px"> 日以上</div>
   </div>
@@ -741,7 +843,17 @@ function dataRange() {
   const keys = []; if (mains.length) for (let k = mains[0]; k <= mains.at(-1); k = ymNext(k)) keys.push(k);
   return { lo: mains[0] || '', hi: mains.at(-1) || '', keys };
 }
-const patKey = r => r.karte || `${r.name}|${r.birth ? r.birth.y + '-' + r.birth.m + '-' + r.birth.d : ''}`;
+// 施設が違うとカルテ番号がかぶるので、医療機関コードも付けて見分ける
+let _ridxArr = null, _ridxLen = -1, _ridxMap = null;   // レセプト → 番号（indexOf だと大量データで遅いので）
+function ridx(r) { if (_ridxArr !== receipts || _ridxLen !== receipts.length) { _ridxMap = new Map(receipts.map((x, i) => [x, i])); _ridxArr = receipts; _ridxLen = receipts.length; } return _ridxMap.get(r) ?? -1; }
+/* 中身の指紋（FNV-1a・64ビット相当を2本）：同じファイルかどうかの判定用 */
+function contentHash(t) {
+  t = String(t).replace(/\r\n?/g, '\n').replace(/[\s\x1a]+$/, '');   // 改行コード・末尾の違いは同じとみなす
+  let h1 = 0x811c9dc5, h2 = 0x01000193 ^ t.length;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619); h2 = Math.imul(h2 ^ c, 2246822519) ^ (h2 >>> 13); }
+  return (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16) + ':' + t.length;
+}
+const patKey = r => (r.hosp && r.hosp !== '-' ? r.hosp + ':' : '') + (r.karte || `${r.name}|${r.birth ? r.birth.y + '-' + r.birth.m + '-' + r.birth.d : ''}`);
 const isShoshin = r => r.groups.some(g => g.diag === '11');
 const hasReha = r => r.details.some(l => l.t === 'SI' && isReha(l.code));
 /* 審査支払・診療科の絞り込みだけ反映した全月のレセプト（入外・診療年月は無視） */
@@ -753,7 +865,7 @@ function showRecList(title, recs, note = '') {
   recs = [...recs].sort((a, b) => ymKey(b.ym).localeCompare(ymKey(a.ym)) || b.points - a.points);
   let h = `<h2 style="font-size:15px;margin:0 0 10px;display:flex;color:#1d5e43">${title}（${fmt(recs.length)}件）<span style="flex:1"></span><button class="btn s" id="mClose">✖️ 閉じる</button></h2>`;
   h += '<div class="scroll"><table><thead><tr><th>診療年月</th><th>カルテ</th><th>氏名</th><th>年齢</th><th>入外</th><th>区分</th><th>主病名</th><th class="n">点数</th><th class="n">請求額(推計)</th></tr></thead><tbody>' +
-    recs.slice(0, 5000).map(r => `<tr data-idx="${receipts.indexOf(r)}" style="cursor:pointer"><td class="nw">${ymLabel(r.ym)}</td><td>${esc(r.karte)}</td><td>${esc(r.name)}</td><td>${r.age ?? ''}</td><td>${r.nyugai}</td><td>${esc(r.cat)}</td><td>${esc(mainDisName(r))}</td><td class="n">${fmt(r.points)}</td><td class="n">${fmt(r.claim)}</td></tr>`).join('') + '</tbody></table></div>';
+    recs.slice(0, 5000).map(r => `<tr data-idx="${ridx(r)}" style="cursor:pointer"><td class="nw">${ymLabel(r.ym)}</td><td>${esc(r.karte)}</td><td>${esc(r.name)}</td><td>${r.age ?? ''}</td><td>${r.nyugai}</td><td>${esc(r.cat)}</td><td>${esc(mainDisName(r))}</td><td class="n">${fmt(r.points)}</td><td class="n">${fmt(r.claim)}</td></tr>`).join('') + '</tbody></table></div>';
   h += `<div class="muted" style="margin-top:6px">行をクリックするとレセプト詳細を開きます。${recs.length > 5000 ? '新しい順に5,000件まで表示。' : ''}${note}</div>`;
   $('#modalBox').innerHTML = h;
   $('#modal').classList.remove('hidden');
@@ -766,6 +878,12 @@ let renderSeq = 0;   // renderAll ごとに増やして、入院のまとめ（s
    ========================================================= */
 let masterIcd = new Map();      // 傷病名マスターのICD-10（セッション中）
 const icdOf = code => (config.icd || {})[code] || masterIcd.get(code) || '';
+/* 💊 医薬品マスターの YJコード（薬価基準収載医薬品コード・項番32）と麻薬等の区分（項番14） */
+let masterYJ = new Map(), masterDrugKb = new Map();
+const yjOf = code => (config.yj || {})[code] || masterYJ.get(code) || '';
+const drugKbOf = code => (config.drugKb || {})[code] || masterDrugKb.get(code) || '';
+const DRUG_KB = { '1': '麻薬', '2': '毒薬', '3': '覚醒剤原料', '5': '向精神薬' };
+const DRUG_KB_REV = { '麻薬': '1', '毒薬': '2', '覚醒剤原料': '3', '覚せい剤原料': '3', '向精神薬': '5' };
 const UNCODED = '0000999';
 function disKey(s) { return s.code === UNCODED || !s.code ? 'U:' + (s.name || '（名称なし）') : s.code; }
 function disName(s) { return s.code === UNCODED || !s.code ? (s.name || '（未コード化・名称なし）') : (codeName(s.code) || `（傷病名コード ${s.code}）`); }
@@ -983,7 +1101,7 @@ function renderStay() {
   $('#longTitle').textContent = `${ymLabelK(R)}末時点で ${lim}日以上`;
   $('#tblStayLong').innerHTML = longs.length ? '<table><thead><tr><th>カルテ</th><th>氏名</th><th>年齢</th><th>入院日</th><th class="n">在院日数</th><th>入院料（この月）</th><th>主病名</th><th>主な手術</th></tr></thead><tbody>' +
     longs.map(s => { const r = s.recs.find(x => ymKey(x.ym) === R); const ward = r.groups.filter(g => (g.diag === '90' || g.diag === '92') && g.lines[0].t === 'SI').sort((a, b) => b.pts * b.times - a.pts * a.times)[0];
-      return `<tr data-idx="${receipts.indexOf(r)}" style="cursor:pointer"><td>${esc(s.karte)}</td><td>${esc(s.name)}</td><td>${s.age ?? ''}</td><td class="nw">${ymdLabel(s.admit)}</td><td class="n"><b>${fmt(s.losAt(R))}</b></td><td>${esc(ward ? codeName(ward.lines[0].code) || ward.lines[0].code : '')}</td><td>${esc(s.disease)}</td><td>${esc(s.surg ? codeName(s.surg.code) || s.surg.code : '')}</td></tr>`; }).join('') + '</tbody></table>'
+      return `<tr data-idx="${ridx(r)}" style="cursor:pointer"><td>${esc(s.karte)}</td><td>${esc(s.name)}</td><td>${s.age ?? ''}</td><td class="nw">${ymdLabel(s.admit)}</td><td class="n"><b>${fmt(s.losAt(R))}</b></td><td>${esc(ward ? codeName(ward.lines[0].code) || ward.lines[0].code : '')}</td><td>${esc(s.disease)}</td><td>${esc(s.surg ? codeName(s.surg.code) || s.surg.code : '')}</td></tr>`; }).join('') + '</tbody></table>'
     : '<div class="empty">🎉 該当なし</div>';
   lastTables.stayLong = [['カルテ番号', '年齢', '入院日', `在院日数(${R}末)`, '主病名', '主な手術'], ...longs.map(s => [s.karte, s.age ?? '', ymdLabel(s.admit), s.losAt(R), s.disease, s.surg ? codeName(s.surg.code) || s.surg.code : ''])];
   // 術式別の1入院あたり
@@ -1000,7 +1118,7 @@ function showStayList(title, ss) {
   ss = [...ss].sort((a, b) => (b.los || 0) - (a.los || 0));
   let h = `<h2 style="font-size:15px;margin:0 0 10px;display:flex;color:#1d5e43">${title}（${fmt(ss.length)}件）<span style="flex:1"></span><button class="btn s" id="mClose">✖️ 閉じる</button></h2>`;
   h += '<div class="scroll"><table><thead><tr><th>カルテ</th><th>氏名</th><th>年齢</th><th>入院日</th><th>退院日（推定）</th><th class="n">在院日数</th><th>主病名</th><th class="n">点数</th><th class="n">請求額(推計)</th><th>回復期</th></tr></thead><tbody>' +
-    ss.map(s => `<tr data-idx="${receipts.indexOf(s.recs.at(-1))}" style="cursor:pointer"><td>${esc(s.karte)}</td><td>${esc(s.name)}</td><td>${s.age ?? ''}</td><td class="nw">${ymdLabel(s.admit)}</td><td class="nw">${s.dis ? ymdLabel(s.dis) : '継続中'}</td><td class="n">${s.los ?? '－'}</td><td>${esc(s.disease)}</td><td class="n">${fmt(s.points)}</td><td class="n">${fmt(s.claim)}</td><td>${s.kaifuku ? '✅' : ''}</td></tr>`).join('') + '</tbody></table></div>';
+    ss.map(s => `<tr data-idx="${ridx(s.recs.at(-1))}" style="cursor:pointer"><td>${esc(s.karte)}</td><td>${esc(s.name)}</td><td>${s.age ?? ''}</td><td class="nw">${ymdLabel(s.admit)}</td><td class="nw">${s.dis ? ymdLabel(s.dis) : '継続中'}</td><td class="n">${s.los ?? '－'}</td><td>${esc(s.disease)}</td><td class="n">${fmt(s.points)}</td><td class="n">${fmt(s.claim)}</td><td>${s.kaifuku ? '✅' : ''}</td></tr>`).join('') + '</tbody></table></div>';
   h += '<div class="muted" style="margin-top:6px">退院日は退院月のレセプトの受診日（JD）か実日数からの推定です。行をクリックすると最後の月のレセプトを開きます。</div>';
   $('#modalBox').innerHTML = h;
   $('#modal').classList.remove('hidden');
@@ -1010,13 +1128,17 @@ function showStayList(title, ss) {
 /* =========================================================
    🆕 新患・紹介
    ========================================================= */
-function newMonthRow(k, base, stays) {
-  const rs = base.filter(r => ymKey(r.ym) === k);
+function stayIndex(stays) {   // 患者 → 入院した月の一覧（新患→入院の判定を速くする）
+  const m = new Map(); for (const s of stays) { const p = patKey(s.recs[0]); if (!m.has(p)) m.set(p, []); m.get(p).push(s.admitYm); } return m;
+}
+function newMonthRow(k, base, stays, byMonth, sIdx) {
+  const rs = byMonth ? (byMonth.get(k) || []) : base.filter(r => ymKey(r.ym) === k);
+  sIdx = sIdx || stayIndex(stays);
   const gai = rs.filter(r => r.nyugai !== '入院');
   const newRecs = rs.filter(isShoshin);
   const newPats = new Set(newRecs.map(patKey));
   const { hi } = dataRange();
-  const toAdmit = [...newPats].filter(p => stays.some(s => patKey(s.recs[0]) === p && s.admitYm >= k && s.admitYm <= ymNext(k, 2)));
+  const k2 = ymNext(k, 2), toAdmit = [...newPats].filter(p => (sIdx.get(p) || []).some(a => a >= k && a <= k2));
   const renkei = (config.watch || []).filter(w => w.group === '連携').map(w => { const mt = watchMatcher(w); let n = 0; const recs = new Set(); for (const r of rs) for (const l of r.details) if (mt(l)) { n += l.times ?? 1; recs.add(r); } return { name: w.name, n, recs: recs.size }; });
   return { k, newN: newPats.size, newRecs, gaiPats: new Set(gai.map(patKey)).size, gaiDays: gai.reduce((a, r) => a + r.days, 0), toAdmit: toAdmit.length, partial: ymNext(k, 2) > hi, renkei };
 }
@@ -1027,7 +1149,9 @@ function renderShinkan() {
   const { keys } = dataRange();
   if (!base.length) { $('#newCards').innerHTML = ''; ids.forEach(id => $(id).innerHTML = '<div class="empty">🌱 まだデータがないよ</div>'); ['newMonth', 'newBreak', 'newDis'].forEach(k => lastTables[k] = null); return; }
   const stays = getStays();
-  const rows = keys.map(k => newMonthRow(k, base, stays));
+  const byMonth = new Map(); for (const r of base) { const kk = ymKey(r.ym); if (!byMonth.has(kk)) byMonth.set(kk, []); byMonth.get(kk).push(r); }
+  const sIdx = stayIndex(stays);
+  const rows = keys.map(k => newMonthRow(k, base, stays, byMonth, sIdx));
   const ym = $('#fYm').value;
   const sel = ym ? rows.find(r => r.k === ym) : null;
   const S = k => rows.reduce((a, r) => a + r[k], 0);
@@ -1062,7 +1186,7 @@ function renderShinkan() {
   const ds = diseaseStats(np).main.slice(0, 15);
   renderShinkan.np = np; renderShinkan.ds = ds;
   $('#tblNewDis').innerHTML = ds.length ? '<table><thead><tr><th>#</th><th>主病名</th><th>ICD-10</th><th class="n">新患数</th><th class="n">うち入院あり（期間中）</th></tr></thead><tbody>' +
-    ds.map((e, i) => `<tr><td class="muted">${i + 1}</td><td><b>${esc(e.name)}</b></td><td class="muted">${esc(e.icd || '')}</td><td class="n">${fmt(e.pats.size)}</td><td class="n">${fmt([...e.pats].filter(p => stays.some(s => patKey(s.recs[0]) === p)).length)}</td></tr>`).join('') + '</tbody></table>' : '<div class="empty">🌱 新患なし</div>';
+    ds.map((e, i) => `<tr><td class="muted">${i + 1}</td><td><b>${esc(e.name)}</b></td><td class="muted">${esc(e.icd || '')}</td><td class="n">${fmt(e.pats.size)}</td><td class="n">${fmt([...e.pats].filter(p => sIdx.has(p)).length)}</td></tr>`).join('') + '</tbody></table>' : '<div class="empty">🌱 新患なし</div>';
   lastTables.newDis = [['主病名', 'ICD-10', '新患数'], ...ds.map(e => [e.name, e.icd, e.pats.size])];
 }
 
@@ -1071,6 +1195,8 @@ function renderShinkan() {
    ========================================================= */
 const WATCH_BASES = [['nyuin', '入院レセプト'], ['admit', '新規入院（入院月）'], ['discharge', '退院のあった入院（退院月）'], ['age75', '75歳以上の入院'],
   ['reha', 'リハのあるレセプト'], ['gairai', '外来レセプト'], ['shoshin', '初診のあるレセプト'], ['all', 'すべてのレセプト']];
+/* 抗菌薬＝YJ（薬価基準収載医薬品コード）の頭が 611〜616・619（抗生物質）、621（サルファ剤）、622（抗結核剤）、624（合成抗菌剤） */
+const WATCH_ABX = 'YJ:611,612,613,614,615,616,619,621,622,624';
 const DEFAULT_WATCH = [
   { name: '薬剤管理指導料', keys: '薬剤管理指導料', codes: '', base: 'nyuin', group: '医事', memo: '' },
   { name: '入退院支援加算', keys: '入退院支援加算', codes: '', base: 'discharge', group: '医事', memo: '' },
@@ -1082,13 +1208,43 @@ const DEFAULT_WATCH = [
   { name: '診療録管理体制加算', keys: '診療録管理体制加算', codes: '', base: 'admit', group: '医事', memo: '入院初日' },
   { name: '診療情報提供料', keys: '診療情報提供料', codes: '', base: 'all', group: '連携', memo: '紹介状・逆紹介' },
   { name: '介護支援等連携指導料', keys: '介護支援等連携指導料', codes: '', base: 'discharge', group: '連携', memo: '' },
-  { name: '退院時共同指導料', keys: '退院時共同指導料', codes: '', base: 'discharge', group: '連携', memo: '' }
+  { name: '退院時共同指導料', keys: '退院時共同指導料', codes: '', base: 'discharge', group: '連携', memo: '' },
+  { name: '抗菌薬（飲み薬・注射）', keys: WATCH_ABX, codes: '', base: 'all', group: '医事', memo: 'YJの薬効分類で判定。目薬・塗り薬は含まない' },
+  { name: '麻薬', keys: '区分:麻薬', codes: '', base: 'all', group: '医事', memo: '医薬品マスターの麻薬区分で判定' }
 ];
+/* キーワード欄の読み方：
+   ・ふつうの言葉 … 診療行為の名前に含まれる文字（名称マスターが必要）
+   ・YJ:611,612 … 薬のYJコード（薬価基準収載医薬品コード）の頭（薬効分類）。YJ: のあとに続く数字はすべてYJとして読む
+   ・区分:麻薬 … 医薬品マスターの区分（麻薬・毒薬・覚醒剤原料・向精神薬） */
+function parseWatchKeys(str) {
+  const words = [], yj = [], kb = new Set(); let mode = '';
+  for (let t of String(str || '').split(/[,、]+/).map(x => x.trim()).filter(Boolean)) {
+    let m;
+    if ((m = t.match(/^YJ\s*[:：]?\s*([0-9A-Z]+)$/i))) { mode = 'yj'; yj.push(m[1].toUpperCase()); continue; }
+    if ((m = t.match(/^区分\s*[:：]\s*(.+)$/))) { mode = 'kb'; t = m[1].trim(); }
+    if (mode === 'yj' && /^[0-9][0-9A-Z]*$/i.test(t)) { yj.push(t.toUpperCase()); continue; }
+    if (mode === 'kb' && DRUG_KB_REV[t]) { kb.add(DRUG_KB_REV[t]); continue; }
+    mode = ''; words.push(t);
+  }
+  return { words, yj, kb };
+}
 function watchMatcher(w) {
   const codes = new Set(String(w.codes || '').split(/[,、\s]+/).map(x => x.trim()).filter(Boolean));
-  const keys = String(w.keys || '').split(/[,、]+/).map(x => x.trim()).filter(Boolean);
-  return l => l.t === 'SI' && (codes.has(l.code) || (keys.length > 0 && keys.some(k => (codeName(l.code) || '').includes(k))));
+  const { words: keys, yj, kb } = parseWatchKeys(w.keys);
+  const memo = new Map();   // コードごとの判定を覚えておく（大量データ用）
+  return l => {
+    if (l.t !== 'SI' && l.t !== 'IY' && l.t !== 'TO') return false;
+    let v = memo.get(l.code);
+    if (v === undefined) {
+      v = codes.has(l.code);
+      if (!v && l.t === 'SI' && keys.length) v = keys.some(k => (codeName(l.code) || '').includes(k));
+      if (!v && l.t === 'IY' && (yj.length || kb.size)) { const y = yjOf(l.code); v = (!!y && yj.some(p => y.startsWith(p))) || kb.has(drugKbOf(l.code)); }
+      memo.set(l.code, v);
+    }
+    return v;
+  };
 }
+const watchUsesDrug = w => { const k = parseWatchKeys(w.keys); return k.yj.length > 0 || k.kb.size > 0; };
 function watchDenom(base, list) {
   const stays = getStays();
   const disRecs = new Set(stays.filter(s => s.ended).map(s => s.recs.at(-1)));
@@ -1099,10 +1255,14 @@ function watchDenom(base, list) {
   }[base] || (() => true);
   return list.filter(f);
 }
-function watchRow(w, list) {
-  const mt = watchMatcher(w), den = watchDenom(w.base, list);
+function watchRow(w, list, mt) {
+  mt = mt || watchMatcher(w); const den = watchDenom(w.base, list);
   const hit = new Set(); let times = 0, pts = 0;
-  for (const r of list) for (const g of r.groups) g.lines.forEach((l, i) => { if (mt(l)) { hit.add(r); times += l.times ?? g.times; if (i === 0) pts += g.pts * g.times; } });
+  for (const r of list) for (const g of r.groups) {
+    let iyHit = false;
+    g.lines.forEach((l, i) => { if (mt(l)) { hit.add(r); times += l.times ?? g.times; if (l.t === 'IY') iyHit = true; else if (i === 0) pts += g.pts * g.times; } });
+    if (iyHit && g.lines[0].t === 'IY') pts += g.pts * g.times;   // 薬はまとめて点数がつくので、当たった剤ごとに1回だけ数える
+  }
   const num = den.filter(r => hit.has(r));
   return { w, den, num, miss: den.filter(r => !hit.has(r)), hitN: hit.size, times, pts, rate: den.length ? num.length / den.length : null };
 }
@@ -1110,6 +1270,7 @@ let santeiCache = null;
 function renderSantei() {
   const list = filtered(), items = config.watch || [];
   const noName = !masterNames.size && !Object.keys(config.names).length;
+  $('#santeiDrugNote').innerHTML = drugWatchNote(items, list);
   $('#santeiNote').innerHTML = noName ? '<span class="tag" style="background:#fff3d6;color:#8a5a00">⚠️ 名称マスター未読込：キーワードでは探せません（コード指定の項目だけ数えます）</span>' : '';
   if (!list.length || !items.length) { $('#tblSantei').innerHTML = `<div class="empty">${items.length ? '🌱 まだデータがないよ' : '📝 ⚙️設定の「📋 算定状況のチェック項目」で項目を登録してね'}</div>`; $('#tblSanteiMonth').innerHTML = ''; lastTables.santei = lastTables.santeiMonth = null; santeiCache = null; return; }
   const rows = santeiCache = items.map(w => watchRow(w, list));
@@ -1123,7 +1284,9 @@ function renderSantei() {
   // 月別の算定率
   const { keys } = dataRange(), ny = $('#fNyugai').value;
   const base = baseAllMonths().filter(r => !ny || r.nyugai === ny);
-  const mrows = keys.map(k => { const l = base.filter(r => ymKey(r.ym) === k); return { k, xs: items.map(w => watchRow(w, l)) }; });
+  const byM = new Map(); for (const r of base) { const kk = ymKey(r.ym); if (!byM.has(kk)) byM.set(kk, []); byM.get(kk).push(r); }
+  const mts = items.map(w => watchMatcher(w));
+  const mrows = keys.map(k => { const l = byM.get(k) || []; return { k, xs: items.map((w, i) => watchRow(w, l, mts[i])) }; });
   const sel = $('#fYm').value;
   $('#tblSanteiMonth').innerHTML = `<table><thead><tr><th>診療年月</th>${items.map(w => `<th class="n">${esc(w.name)}</th>`).join('')}</tr></thead><tbody>` +
     mrows.map(m => `<tr${m.k === sel ? ' style="background:#fff8e1"' : ''}><td class="nw">${ymLabelK(m.k)}</td>${m.xs.map(x => `<td class="n"${x.rate != null && x.rate < 0.5 ? ' style="color:#c0392b;font-weight:700"' : ''}>${x.rate == null ? '－' : (x.rate * 100).toFixed(1) + '%'}<span class="muted" style="font-size:10px"> ${x.num.length}/${x.den.length}</span></td>`).join('')}</tr>`).join('') + '</tbody></table>';
@@ -1156,7 +1319,7 @@ const OPE_COLS = {
 };
 const DEFAULT_TEAMS = [
   { name: '脊椎G', doctors: '', memo: '' }, { name: '上肢G', doctors: '', memo: '' }, { name: '下肢G', doctors: '', memo: '' },
-  { name: '人工関節G', doctors: '', memo: '' }, { name: '外傷G', doctors: '', memo: '' }
+  { name: '人工G', doctors: '', memo: '' }, { name: '外傷G', doctors: '', memo: '' }
 ];
 function findCol(hdr, names) {
   for (const n of names) { const i = hdr.indexOf(n); if (i >= 0) return i; }
@@ -1371,6 +1534,42 @@ const DEFAULT_DEPTS = [
   { name: '皮膚科', codes: '19', memo: '' }
 ];
 const DEPT_COLORS = ['#20b26b', '#6cc5f0', '#ffb347', '#b48ef5', '#ff8fb1', '#7fb3e8', '#ffd166', '#5fd6a0', '#f47c7c', '#8e9cf5', '#8fd0c8'];
+/* 🔎 条件検索の初期テンプレート（サンプル） */
+const DEFAULT_QUERIES = [
+  { id: 'q_sample_reha', ver: 1, name: 'リハ総合評価の月次件数', folder: 'リハビリ', memo: 'リハビリテーション総合計画評価料のレセプト件数を月ごとに（外来だけなら入外を「外来」に）', unit: 'receipt', period: { type: 'last12' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'act', v: 'リハビリテーション総合計画評価料' }] }], output: { cross: '' }, shared: true },
+  { id: 'q_sample_joint75', ver: 1, name: '人工関節の手術×75歳以上（入院ごと）', folder: '手術', memo: '人工関節置換術の入院のうち75歳以上', unit: 'stay', period: { type: 'fy' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'surg', v: '人工関節' }] }, { conds: [{ kind: 'age', v: '75', v2: '' }] }], output: { cross: 'doc' }, shared: true },
+  { id: 'q_sample_abx_surg', ver: 1, name: '手術ありで抗菌薬を使っていない入院', folder: '手術', memo: '周術期の抗菌薬が算定されていない入院（確認用）', unit: 'stay', period: { type: 'last6' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'kubun', v: '50' }] }, { conds: [{ kind: 'act', v: 'YJ:611,612,613,614,615,616,619,621,622,624', not: true }] }], output: { cross: 'team' }, shared: true },
+  /* ↓ DWH依頼台帳（2017〜）でよく頼まれていた抽出のうち、UKEで出せるもの */
+  { id: 'q_std_reha13', ver: 1, name: 'リハ13単位超えの患者（症状詳記の確認）', folder: '医事', memo: 'その月のリハ単位数が14単位以上の外来レセプト。DWHの「医事部：14単位以上患者」と同じ目的（入院も見るなら入外を「すべて」に）', unit: 'receipt', period: { type: 'latest' },
+    filters: { nyugai: '外来', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'reha', v: '14', v2: '' }] }], output: { cross: '', cols: ['first', 'karte', 'name', 'age', 'nyugai', 'dept', 'dis', 'reha'], sortKey: 'reha', sortDir: 'desc' }, shared: true },
+  { id: 'q_std_masui', ver: 1, name: '麻酔管理料を算定した患者一覧', folder: '医事', memo: '麻酔管理料のあるレセプト（月ごと）', unit: 'receipt', period: { type: 'latest' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'act', v: '麻酔管理料' }] }], output: { cross: '', cols: ['first', 'karte', 'name', 'age', 'nyugai', 'surg', 'hit', 'pts'] }, shared: true },
+  { id: 'q_std_seiho_sougu', ver: 1, name: '生活保護の患者で装具の算定がある（未収確認）', folder: '医事', memo: '公費12（生活保護）かつ「装具」のつく算定（装具採型など）。装具代そのもの（療養費）はUKEに出ないので、その確認用', unit: 'receipt', period: { type: 'latest' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'kohi', v: '12' }] }, { conds: [{ kind: 'act', v: '装具' }] }], output: { cross: '', cols: ['first', 'karte', 'name', 'age', 'nyugai', 'dept', 'kohi', 'hit'] }, shared: true },
+  { id: 'q_std_drug', ver: 1, name: '薬剤の使用量（実行時に薬剤名を聞く）', folder: '薬剤部', memo: '指定した薬の使用回数・使用量（数量×回数）。薬剤名は実行するたびに聞きます', unit: 'receipt', period: { type: 'latest' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'act', v: 'ロキソプロフェン,ジクロフェナク,レバミピド', ask: true }] }], output: { cross: 'nyugai', cols: ['first', 'karte', 'name', 'nyugai', 'dept', 'hit', 'hitqty'] }, shared: true },
+  { id: 'q_std_abx', ver: 1, name: '抗菌薬を使った患者（YJ・月別）', folder: '薬剤部', memo: 'YJコードの薬効分類で判定（飲み薬・注射のみ。目薬・塗り薬は含まない）', unit: 'patient', period: { type: 'last12' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'act', v: WATCH_ABX }] }], output: { cross: 'month', cols: ['first', 'last', 'karte', 'name', 'age', 'nyugai', 'hit'] }, shared: true },
+  { id: 'q_std_mri', ver: 1, name: 'MRIの件数（施設×月）', folder: '経営会議', memo: '経営会議・運営会議用。表の数字は「MRIのあったレセプト数」、一覧の「当たった明細の回数」が撮影回数', unit: 'receipt', period: { type: 'last12' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'act', v: 'ＭＲＩ,MRI' }] }], output: { cross: 'hosp', cross2: 'month', cols: ['first', 'hosp', 'karte', 'nyugai', 'hit'] }, shared: true },
+  { id: 'q_std_ct', ver: 1, name: 'CTの件数（施設×月）', folder: '経営会議', memo: '経営会議用。ＣＴ撮影のあったレセプト数', unit: 'receipt', period: { type: 'last12' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'act', v: 'ＣＴ撮影,CT撮影,コンピューター断層' }] }], output: { cross: 'hosp', cross2: 'month', cols: ['first', 'hosp', 'karte', 'nyugai', 'hit'] }, shared: true },
+  { id: 'q_std_dexa', ver: 1, name: '骨密度（骨塩定量）の件数（施設×月）', folder: '経営会議', memo: '経営会議用。骨塩定量検査のあったレセプト数', unit: 'receipt', period: { type: 'last12' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'act', v: '骨塩定量' }] }], output: { cross: 'hosp', cross2: 'month', cols: ['first', 'hosp', 'karte', 'nyugai', 'hit'] }, shared: true },
+  { id: 'q_std_echo', ver: 1, name: '超音波検査の件数（施設×月）', folder: '経営会議', memo: '経営会議用。超音波検査のあったレセプト数', unit: 'receipt', period: { type: 'last12' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'act', v: '超音波検査' }] }], output: { cross: 'hosp', cross2: 'month', cols: ['first', 'hosp', 'karte', 'nyugai', 'hit'] }, shared: true },
+  { id: 'q_std_reha_pts', ver: 1, name: 'リハビリを受けた患者数（施設別・年度）', folder: 'リハビリ', memo: 'QI資料用。年度の中でリハビリテーション料のあった患者の実人数', unit: 'patient', period: { type: 'fy' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'act', v: 'リハビリテーション料' }] }], output: { cross: 'hosp', cols: ['first', 'last', 'hosp', 'karte', 'name', 'age', 'reha'] }, shared: true },
+  { id: 'q_std_gairai_pref', ver: 1, name: '外来患者数（都道府県×施設）', folder: '地域連携', memo: '外来の実患者数を住所（都道府県）と施設で。都道府県は国保・公費などの番号から推定（社保は不明になりやすい）', unit: 'patient', period: { type: 'latest' },
+    filters: { nyugai: '外来', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'act', v: '' }] }], output: { cross: 'pref', cross2: 'hosp' }, shared: true },
+  { id: 'q_std_fx_dexa', ver: 1, name: '骨折の患者のうち骨密度検査をした割合', folder: '地域連携', memo: '骨粗鬆症の検査実施率（グループ1＝骨折の患者を分母に）', unit: 'patient', period: { type: 'last12' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'dis', v: '骨折' }] }, { conds: [{ kind: 'act', v: '骨塩定量' }] }], output: { cross: 'band', rateBase: 'g1' }, shared: true },
+  { id: 'q_std_surg_team', ver: 1, name: '手術のあった入院（チーム×月）', folder: '手術', memo: '手術室の利用状況・月次資料用。チームは手術予定CSVから', unit: 'stay', period: { type: 'last12' },
+    filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'kubun', v: '50' }] }], output: { cross: 'team', cross2: 'month', cols: ['admit', 'last', 'karte', 'name', 'age', 'surg', 'team', 'doc', 'pts'] }, shared: true }
+];
 const DEFAULT_CONFIG = {
   version: 1,
   useRecordedFutan: true,
@@ -1406,6 +1605,10 @@ const DEFAULT_CONFIG = {
   icd: {},
   rehaByName: true,
   beds: [],        // 病床数（適用開始の年月ごと）
+  queries: null,   // 🔎条件検索のテンプレート（null＝初期のサンプルを入れる）
+  yj: {},          // 医薬品コード → YJコード（薬効分類で拾うため）
+  drugKb: {},      // 医薬品コード → 麻薬等の区分（1麻薬 2毒薬 3覚醒剤原料 5向精神薬）
+  facilityNames: {},  // 医療機関コード → 表示名（全体会議資料）
   names: {},
   namesUser: {},   // 手入力した名称（マスターで上書きしない）
   kogakuEnabled: true,
@@ -1432,6 +1635,7 @@ const KOHI_NAME = {
    状態
    ========================================================= */
 let config = loadConfig();
+let cfgVer = 1;   // 設定が変わるたびに増やす（覚えておいた計算結果の作り直しに使う）
 let receipts = [];      // 解析済みレセプト
 let fileInfos = [];     // ファイル単位情報
 let jihi = loadJihi();
@@ -1457,7 +1661,7 @@ function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
 function loadConfig() {
   const raw = lsGet(LS_CFG);
   if (raw) { try { return normalizeConfig(JSON.parse(raw)); } catch (e) { } }
-  return deepCopy(DEFAULT_CONFIG);
+  return normalizeConfig({});
 }
 function normalizeConfig(c) {
   const d = deepCopy(DEFAULT_CONFIG);
@@ -1467,8 +1671,10 @@ function normalizeConfig(c) {
   if (!out.names || typeof out.names !== 'object') out.names = {};
   if (!out.icd || typeof out.icd !== 'object') out.icd = {};
   if (!out.namesUser || typeof out.namesUser !== 'object') out.namesUser = {};
+  for (const kk of ['facilityNames', 'yj', 'drugKb']) if (!out[kk] || typeof out[kk] !== 'object' || Array.isArray(out[kk])) out[kk] = {};
   if (!out.rateTables || typeof out.rateTables !== 'object') out.rateTables = deepCopy(DEFAULT_RATE_TABLES);
   ['kogaku', 'meal'].forEach(k => { if (!Array.isArray(out.rateTables[k])) out.rateTables[k] = deepCopy(DEFAULT_RATE_TABLES[k]); });
+  if (!Array.isArray(out.queries)) out.queries = deepCopy(DEFAULT_QUERIES);
   delete out.mealUnit;
   return out;
 }
@@ -1495,7 +1701,7 @@ function parseYmd(s) {
   return null;
 }
 const ymLabel = ym => ym ? `${ym.y}年${String(ym.m).padStart(2, '0')}月` : '';
-const ymKey = ym => ym ? `${ym.y}${String(ym.m).padStart(2, '0')}` : '';
+const ymKey = ym => ym ? (ym._k || (ym._k = `${ym.y}${String(ym.m).padStart(2, '0')}`)) : '';   // 何度も呼ばれるので結果を覚えておく
 function ageAt(b, ym) { // 診療月末時点の年齢
   if (!b || !ym) return null;
   const last = new Date(ym.y, ym.m, 0).getDate();
@@ -1587,7 +1793,7 @@ function parseUke(text, fileName) {
     }
   }
   flush();
-  list.forEach(r => { enrich(r); buildGroups(r); delete r._diag; });
+  list.forEach(r => { r.hosp = info.hospitalCode || '-'; r.hospName = info.hospital; enrich(r); buildGroups(r); delete r._diag; });
   info.count = list.length;
   info.points = list.reduce((a, r) => a + r.points, 0);
   return { info, list };
@@ -1705,18 +1911,27 @@ function recalcAll() { receipts.forEach(calc); renderAll(); }
    フィルタ・集計
    ========================================================= */
 /* 診療科：コード → 設定の科名（設定にないコード＝その他、記録なし＝未記録） */
+let _deptMap = null, _deptKey = '';
 function deptOfCode(code) {
   if (!code) return '未記録';
-  for (const d of config.depts || []) if (String(d.codes || '').split(/[,、\s]+/).map(x => x.trim().padStart(2, '0')).includes(code)) return d.name || '（名前なし）';
-  return 'その他';
+  const key = cfgVer + '|' + (config.depts || []).length;   // 設定が変わったら作り直す
+  if (key !== _deptKey || !_deptMap) { _deptKey = key; _deptMap = new Map(); for (const d of config.depts || []) for (const c of String(d.codes || '').split(/[,、\s]+/)) { const cc = c.trim().padStart(2, '0'); if (c.trim() && !_deptMap.has(cc)) _deptMap.set(cc, d.name || '（名前なし）'); } }
+  return _deptMap.get(code) || 'その他';
 }
 const deptOf = r => deptOfCode((r.depts || [])[0]);
 function deptOrder() { return [...new Set([...(config.depts || []).map(d => d.name || '（名前なし）'), 'その他', '未記録'])]; }
-const passDept = r => { const dp = $('#fDept').value; return !dp || deptOf(r) === dp; };
+// 診療科と施設（複数施設のUKEを読み込んだとき）の絞り込み。どの集計もここを通る
+const passDept = r => { const dp = $('#fDept').value, hp = $('#fHosp').value; return (!dp || deptOf(r) === dp) && (!hp || (r.hosp || '-') === hp); };
+const facName = code => { const f = facilities().find(x => x.code === code); return f ? f.name : code; };
 function refreshDeptFilter() {
   const sel = $('#fDept'), cur = sel.value, names = deptOrder();
   sel.innerHTML = '<option value="">すべて</option>' + names.map(n => `<option${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
   if (cur && !names.includes(cur)) sel.value = '';
+  // 🏢 施設：2施設以上のときだけ出す
+  const hs = $('#fHosp'), hcur = hs.value, fac = facilities();
+  hs.innerHTML = `<option value="">すべて（${fac.length}施設）</option>` + fac.map(f => `<option value="${esc(f.code)}"${f.code === hcur ? ' selected' : ''}>${esc(f.name)}</option>`).join('');
+  if (hcur && !fac.some(f => f.code === hcur)) hs.value = '';
+  document.querySelectorAll('.fac-only').forEach(e => e.classList.toggle('hidden', fac.length < 2));
 }
 function filtered() {
   const ny = $('#fNyugai').value, ym = $('#fYm').value, kk = $('#fKikan').value;
@@ -1795,10 +2010,14 @@ function isReha(code) {
 }
 /* マスターにある名称のうち、読み込み中のUKEで使われているコードだけを設定に保存 */
 function syncNamesFromMaster() {
-  if (!masterNames.size) return 0;
+  if (!masterNames.size && !masterYJ.size) return 0;
   let n = 0;
   for (const r of receipts) {
-    for (const d of r.details) if (!config.names[d.code] && masterNames.has(d.code)) { config.names[d.code] = masterNames.get(d.code); n++; }
+    for (const d of r.details) {
+      if (!config.names[d.code] && masterNames.has(d.code)) { config.names[d.code] = masterNames.get(d.code); n++; }
+      if (d.t === 'IY' && !config.yj[d.code] && masterYJ.has(d.code)) { config.yj[d.code] = masterYJ.get(d.code); n++; }
+      if (d.t === 'IY' && !config.drugKb[d.code] && masterDrugKb.has(d.code)) { config.drugKb[d.code] = masterDrugKb.get(d.code); n++; }
+    }
     for (const y of r.sy || []) {
       if (y.code && !config.names[y.code] && masterNames.has(y.code)) { config.names[y.code] = masterNames.get(y.code); n++; }
       if (y.code && !config.icd[y.code] && masterIcd.has(y.code)) { config.icd[y.code] = masterIcd.get(y.code); n++; }
@@ -1816,7 +2035,7 @@ function procStats(list) {
     return m.get(code);
   };
   for (const r of list) {
-    const idx = receipts.indexOf(r);
+    const idx = ridx(r);
     for (const g of r.groups) {
       const head = g.lines[0], gp = g.pts * g.times;
       if (g.diag === '50') {
@@ -1910,7 +2129,7 @@ function showProcRecs(kind, i) {
       if (l.code !== e.code || (kind === 'surg' && g.diag !== '50')) return;
       times += l.times ?? g.times; if (j === 0) pts += g.pts * g.times;
     });
-    h += `<tr data-idx="${receipts.indexOf(r)}" style="cursor:pointer"><td>${esc(r.karte)}</td><td>${esc(r.name)}</td><td>${r.age ?? ''}</td><td>${r.nyugai}</td><td>${esc(r.cat)}</td><td class="n">${fmt(times)}</td><td class="n">${fmt(pts)}</td></tr>`;
+    h += `<tr data-idx="${ridx(r)}" style="cursor:pointer"><td>${esc(r.karte)}</td><td>${esc(r.name)}</td><td>${r.age ?? ''}</td><td>${r.nyugai}</td><td>${esc(r.cat)}</td><td class="n">${fmt(times)}</td><td class="n">${fmt(pts)}</td></tr>`;
   }
   $('#modalBox').innerHTML = h + '</tbody></table></div><div class="muted" style="margin-top:6px">行をクリックするとレセプト詳細を開きます。</div>';
   $('#modal').classList.remove('hidden');
@@ -1980,7 +2199,7 @@ function showDeptRecs(name) {
   const recs = [...x.items].sort((a, b) => b.points - a.points);
   let h = `<h2 style="font-size:15px;margin:0 0 10px;display:flex;color:#1d5e43">🏥 ${esc(name)}（${fmt(recs.length)}件・点数の多い順）<span style="flex:1"></span><button class="btn s" id="mClose">✖️ 閉じる</button></h2>`;
   h += '<div class="scroll"><table><thead><tr><th>カルテ</th><th>氏名</th><th>年齢</th><th>入外</th><th>区分</th><th>診療科（①〜③）</th><th class="n">点数</th><th class="n">請求額(推計)</th></tr></thead><tbody>' +
-    recs.slice(0, 5000).map(r => `<tr data-idx="${receipts.indexOf(r)}" style="cursor:pointer"><td>${esc(r.karte)}</td><td>${esc(r.name)}</td><td>${r.age ?? ''}</td><td>${r.nyugai}</td><td>${esc(r.cat)}</td><td>${esc((r.depts || []).map(c => `${c} ${DEPT_CODES[c] || ''}`).join('／') || '記録なし')}</td><td class="n">${fmt(r.points)}</td><td class="n">${fmt(r.claim)}</td></tr>`).join('') + '</tbody></table></div>';
+    recs.slice(0, 5000).map(r => `<tr data-idx="${ridx(r)}" style="cursor:pointer"><td>${esc(r.karte)}</td><td>${esc(r.name)}</td><td>${r.age ?? ''}</td><td>${r.nyugai}</td><td>${esc(r.cat)}</td><td>${esc((r.depts || []).map(c => `${c} ${DEPT_CODES[c] || ''}`).join('／') || '記録なし')}</td><td class="n">${fmt(r.points)}</td><td class="n">${fmt(r.claim)}</td></tr>`).join('') + '</tbody></table></div>';
   h += `<div class="muted" style="margin-top:6px">行をクリックするとレセプト詳細を開きます。${recs.length > 5000 ? '上位5,000件まで表示。' : ''}</div>`;
   $('#modalBox').innerHTML = h;
   $('#modal').classList.remove('hidden');
@@ -2014,12 +2233,12 @@ function kubunStats(list) {
   const mk = (m, key) => { if (!m.has(key)) m.set(key, { key, pts: 0, recs: new Set(), nyu: 0, gai: 0, reha: 0 }); return m.get(key); };
   let total = 0, meal = 0; const mealRecs = new Set();
   for (const r of list) {
-    const idx = receipts.indexOf(r);
+    const idx = ridx(r);
     for (const g of r.groups) {
       const gp = g.pts * g.times, d = String(g.diag || '');
       if (d === '97') { meal += gp; mealRecs.add(idx); continue; }
       const k = kubunOf(d);
-      const reha = k === '80' && g.lines.some(l => l.t === 'SI' && isReha(l.code));
+      const reha = k === '80' && (g._rv === cfgVer ? g._reha : (g._rv = cfgVer, g._reha = g.lines.some(l => l.t === 'SI' && isReha(l.code))));
       for (const e of [mk(K, k), mk(sub, k + ':' + (d || '--'))]) {
         e.pts += gp; e.recs.add(idx); r.nyugai === '入院' ? e.nyu += gp : e.gai += gp; if (reha) e.reha += gp;
       }
@@ -2117,7 +2336,12 @@ function tryLoadMaster(text) {
     if (!line) continue;
     const f = parseCsvLine(line);
     if (f.length > 4 && ['S', 'Y', 'T'].includes((f[1] || '').trim()) && /^\d{9}$/.test((f[2] || '').trim())) {
-      masterNames.set(f[2].trim(), (f[4] || '').trim()); n++;
+      const code = f[2].trim(); masterNames.set(code, (f[4] || '').trim()); n++;
+      if (f[1].trim() === 'Y') {   // 医薬品マスター：項番32＝YJコード、項番14＝麻薬・毒薬・覚醒剤原料・向精神薬
+        const yj = String(f[31] || '').trim(), kb = String(f[13] || '').trim();
+        if (/^[0-9A-Z]{7,12}$/.test(yj)) masterYJ.set(code, yj);
+        if (DRUG_KB[kb]) masterDrugKb.set(code, kb);
+      }
     } else if (f.length > 6 && (f[1] || '').trim() === 'B' && /^\d{7}$/.test((f[2] || '').trim())) {
       // 傷病名マスター：基本名称は6列目。13列目は病名交換用コード（英数4桁）なので飛ばし、14列目以降で最初にICD-10の形の値を使う（版で位置が違うため）
       const code = f[2].trim(); masterNames.set(code, (f[5] || '').trim()); n++;
@@ -2410,10 +2634,11 @@ function parseHen(text, name) {
 async function loadSateiFile(file, text) {
   const kind = detectSateiKind(file.name, text);
   if (!kind) return false;
-  if (satei.files.some(x => x.name === file.name && x.size === file.size)) { msg(`${esc(file.name)}：読込済みのためスキップしました`); return true; }
+  const hash = contentHash(text), dup = satei.files.find(x => x.hash === hash);   // 名前ではなく中身で判定
+  if (dup) { msg(`${esc(file.name)}：中身が同じファイル（${esc(dup.name)}）を読込済みのためスキップしました`); return true; }
   const list = kind === 'zogn' ? parseZogn(text, file.name) : kind === 'henr' ? parseHenr(text, file.name) : parseHen(text, file.name);
   satei[kind].push(...list);
-  satei.files.push({ name: file.name, size: file.size, kind, n: list.length });
+  satei.files.push({ name: file.name, size: file.size, kind, n: list.length, hash });
   loadTally[{ zogn: '増減点連絡書', henr: '返戻内訳書', hen: '返戻ファイル' }[kind]] = (loadTally[{ zogn: '増減点連絡書', henr: '返戻内訳書', hen: '返戻ファイル' }[kind]] || 0) + 1;
   return true;
 }
@@ -2692,8 +2917,8 @@ function showAttrList(title, ps) {
    出力まわり：会議用レポート（印刷・PDF）／Excel一括出力／表のコピー
    ========================================================= */
 const REPORT_SECTIONS = [
-  ['summary', '🌟 サマリー（主要指標）', true], ['cat', '🗂️ 保険区分別・入院外来', true], ['trend', '📈 月ごとの推移', true],
-  ['dept', '🏥 診療科別', true], ['stay', '🛏️ 入院実績', true], ['disease', '🩺 病名別', true], ['shinkan', '🆕 新患・紹介', true], ['santei', '📋 算定状況', false], ['team', '🏅 チーム別の手術件数', true], ['kubun', '🧮 診療区分別', true], ['proc', '🦴 手術・材料・リハ', true], ['satei', '🔁 返戻・査定', true], ['attr', '👥 患者属性', true], ['ins', '🏢 保険者別（上位15）', false]
+  ['summary', '🌟 サマリー（主要指標）', true], ['cat', '🗂️ 保険区分別・入院外来', false], ['trend', '📈 月ごとの推移', true],
+  ['dept', '🏥 診療科別', false], ['stay', '🛏️ 入院実績', true], ['disease', '🩺 病名別', false], ['shinkan', '🆕 新患・紹介', true], ['santei', '📋 算定状況', false], ['team', '🏅 チーム別の手術件数', true], ['kubun', '🧮 診療区分別', false], ['proc', '🦴 手術・材料・リハ', false], ['satei', '🔁 返戻・査定', false], ['attr', '👥 患者属性', false], ['ins', '🏢 保険者別（上位15）', false]
 ];
 
 function filterLabel() {
@@ -2701,7 +2926,7 @@ function filterLabel() {
   const yms = [...new Set(receipts.map(r => ymKey(r.ym)))].filter(Boolean).sort();
   const span = ym ? ymLabelK(ym) : (yms.length ? (yms.length > 1 ? `${ymLabelK(yms[0])}〜${ymLabelK(yms.at(-1))}（${yms.length}か月）` : ymLabelK(yms[0])) : '－');
   const dp = $('#fDept').value;
-  return { span, parts: [`診療年月：${span}`, `入外：${ny || 'すべて'}`, `審査支払：${kk || 'すべて'}`, ...(dp ? [`診療科：${dp}`] : [])].join('　／　') };
+  return { span, parts: [`診療年月：${span}`, `入外：${ny || 'すべて'}`, `審査支払：${kk || 'すべて'}`, ...(dp ? [`診療科：${dp}`] : []), ...($('#fHosp').value ? [`施設：${facName($('#fHosp').value)}`] : [])].join('　／　') };
 }
 const pctTxt = (cur, prev) => { const v = pctChange(cur, prev); return v == null ? '' : `${v > 0 ? '▲' : v < 0 ? '▼' : '±'}${Math.abs(v).toFixed(1)}%`; };
 const pctBadge = (cur, prev) => { const v = pctChange(cur, prev); if (v == null) return ''; return `<span class="bd ${v > 0.05 ? 'up' : v < -0.05 ? 'dn' : 'eq'}">${v > 0 ? '▲' : v < 0 ? '▼' : '±'}${Math.abs(v).toFixed(1)}%</span>`; };
@@ -2720,7 +2945,7 @@ function reportPeriod(list) {
 }
 function reportFileName() {
   const ny = $('#fNyugai').value, kk = $('#fKikan').value;
-  const f = [$('#fDept').value, kk, ny].filter(Boolean).join('・');
+  const f = [$('#fHosp').value ? facName($('#fHosp').value) : '', $('#fDept').value, kk, ny].filter(Boolean).join('・');
   return `レセプト集計総合レポート${reportPeriod(filtered())}${f ? `（${f}）` : ''}`.replace(/[\\/:*?"<>|]/g, '');
 }
 const maskKarte = k => { const s = String(k || ''); return s.length <= 2 ? '＊＊' : s.slice(0, Math.max(1, s.length - 3)) + '＊＊＊'; };
@@ -2756,7 +2981,9 @@ const shareBar = (v, total, color = 'linear-gradient(90deg,#8fdcb3,#1f9a5c)') =>
 function buildReport(opts) {
   const list = filtered();
   const fl = filterLabel();
-  const hosp = (fileInfos.find(f => f.hospital) || {}).hospital || '';
+  // 見出しの医療機関名：施設を絞り込んだらその施設、複数施設ならまとめた名前
+  const facs = facilities(), hpSel = $('#fHosp').value;
+  const hosp = hpSel ? facName(hpSel) : facs.length > 1 ? `${(config.facilityNames || {})['全体'] || '法人全体'}（${facs.length}施設）` : ((fileInfos.find(f => f.hospital) || {}).hospital || '');
   const now = new Date();
   const created = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const t = sumRow(groupBy(list, () => 'x'));
@@ -2795,7 +3022,7 @@ function buildReport(opts) {
     if (ps0.surg.length) ins.push(`手術のあったレセプトは ${fmt(ps0.tot.surgRecs.size)}件。最も多い手術は「${esc(codeName(ps0.surg[0].code) || ps0.surg[0].code)}」（${fmt(ps0.surg[0].times)}回）。`);
     if (config.kogakuEnabled && kg.length) ins.push(`高額療養費の限度額を ${fmt(kg.length)}件に適用し、患者負担の推計を ${yen(kg.reduce((a, r) => a + r.kogakuCut, 0))} 減額しています。`);
     if (!ym) ins.push('前月比・前年同月比は、上の「診療年月」で1か月を選ぶと表示されます。');
-    h += `<ul class="rp-insight">${ins.map(x => `<li>${x}</li>`).join('')}</ul></section>`;
+    h += `</section>`;   // サマリーの文章（箇条書き）は載せない（数字のカードだけ）
   }
 
   if (opts.cat) {
@@ -2815,10 +3042,10 @@ function buildReport(opts) {
     if (rows.filter(r => r.has).length >= 2) {
       const last6 = rows.filter(r => r.has).slice(-6).reverse();
       const byKey = new Map(rows.map(r => [r.key, r]));
-      const tr = last6.map(r => { const p = byKey.get(ymPrev(r.key, 1)), y = byKey.get(ymPrev(r.key, 12)); return [ymLabelK(r.key), r.n, r.total, pctBadge(r.total, p && p.has ? p.total : null), pctBadge(r.total, y && y.has ? y.total : null), r.surg, r.reha, r.patient]; });
+      const tr = last6.map(r => { const p = byKey.get(ymPrev(r.key, 1)), y = byKey.get(ymPrev(r.key, 12)), yy = y && y.has ? y : null;
+        return [ymLabelK(r.key), r.total, pctBadge(r.total, p && p.has ? p.total : null), pctBadge(r.total, yy ? yy.total : null), r.surg, pctBadge(r.surg, yy ? yy.surg : null), r.reha, pctBadge(r.reha, yy ? yy.reha : null)]; });
       h += `<section class="rp-sec"><h2>📈 月ごとの推移<small>${$('#mAxis').value === 'seikyu' ? '請求年月' : '診療年月'}基準・入外／審査支払の絞り込みを反映</small></h2>
-        <div class="rp-grid2">${miniLine(rows, 'n', 'レセプト件数', '件')}${miniLine(rows, 'total', '保険医療費', '円')}${miniLine(rows, 'surg', '手術のあったレセプト', '件')}${miniLine(rows, 'reha', 'リハ単位数', '単位')}</div>
-        <h3>🗓️ 直近6か月</h3>${rptTable(['月', '件数', '医療費(円)', '医療費 前月比', '前年同月比', '手術', 'リハ単位', '患者負担(円)'], tr, [1, 2, 3, 4, 5, 6, 7])}</section>`;
+        <h3>🗓️ 直近6か月</h3>${rptTable(['月', '医療費(円)', '医療費 前月比', '医療費 前年同月比', '手術', '手術 前年同月比', 'リハ単位', 'リハ 前年同月比'], tr, [1, 2, 3, 4, 5, 6, 7])}</section>`;
     } else h += `<section class="rp-sec"><h2>📈 月ごとの推移</h2><p class="rp-note">2か月分以上のUKEを読み込むと推移が載ります。</p></section>`;
   }
 
@@ -2836,8 +3063,7 @@ function buildReport(opts) {
       const sr = staySurgRows(stays).slice(0, 6).map(e => [`<span class="nw">${esc(codeName(e.code) || e.code)}</span>`, e.n, f1(e.los), Math.round(e.pts), Math.round(e.matPts), f1(e.reha), Math.round(e.claim)]);
       h += `<section class="rp-sec"><h2>🛏️ 入院実績<small>1入院＝カルテ番号＋入院年月日。平均在院日数は病院報告の式</small></h2><div class="rp-kpis">
         ${kp('新規入院', fmt(P.adm), '件', false)}${kp('退院', fmt(P.dis), '件', false)}${kp('平均在院日数', f1(alos), '日', true, `退院患者の実績 ${f1(avg(done))}日（中央値 ${f1(median(done))}日）`)}${kp('1日平均在院', f1(P.perDay), '人', false, `延べ ${fmt(P.nobe)}日`)}</div>
-        <h3>🗓️ 直近6か月</h3>${rptTable(['月', '在院患者', '新規入院', '退院', '延べ日数', '1日平均', '平均在院日数', '入院請求額'], mr, [1, 2, 3, 4, 5, 6, 7])}
-        ${sr.length ? `<h3>🔪 術式別の1入院あたり（全期間・退院まで見えている入院）</h3>${rptTable(['主な手術', '件数', '平均在院日数', '1入院あたり点数', 'うち材料', 'リハ単位', '1入院あたり請求額'], sr, [1, 2, 3, 4, 5, 6])}` : ''}</section>`;
+        <h3>🗓️ 直近6か月</h3>${rptTable(['月', '在院患者', '新規入院', '退院', '延べ日数', '1日平均', '平均在院日数', '入院請求額'], mr, [1, 2, 3, 4, 5, 6, 7])}</section>`;
     }
   }
   if (opts.disease && list.some(r => (r.sy || []).length)) {
@@ -2851,7 +3077,7 @@ function buildReport(opts) {
   if (opts.shinkan) {
     const ny = $('#fNyugai').value, base = baseAllMonths().filter(r => !ny || r.nyugai === ny), { keys } = dataRange();
     if (base.length) {
-      const stays = getStays(), rows = keys.map(k => newMonthRow(k, base, stays)), ym = $('#fYm').value, sel = ym ? rows.find(r => r.k === ym) : null;
+      const stays = getStays(), sIdx0 = stayIndex(stays), rows = keys.map(k => newMonthRow(k, base, stays, null, sIdx0)), ym = $('#fYm').value, sel = ym ? rows.find(r => r.k === ym) : null;
       const S = k => rows.reduce((a, r) => a + r[k], 0);
       const P = sel || { newN: S('newN'), gaiPats: S('gaiPats'), toAdmit: S('toAdmit') };
       const rk = (config.watch || []).filter(w => w.group === '連携');
@@ -2861,15 +3087,20 @@ function buildReport(opts) {
         <h3>🗓️ 直近6か月</h3>${rptTable(['月', '新患数', '外来実患者', '新患の割合', '新患→入院', ...rk.map(w => w.name)], mr, [1, 2, 3, 4, ...rk.map((_, i) => 5 + i)])}</section>`;
     }
   }
-  if (opts.team && opes.length) {
-    const ol = opesInScope(), rows = teamRows(ol), T = ol.length || 1, months = opeMonths().filter(k => !$('#fYm').value || k === $('#fYm').value), nm = Math.max(1, months.length);
-    const rr = rows.map(r => [`<span class="nw"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${r.color};margin-right:5px"></span>${esc(r.name)}</span>`, r.n, `<span class="nw">${shareBar(r.n, T)}<span class="muted">${(r.n / T * 100).toFixed(1)}%</span></span>`, f1(r.n / nm), r.pats]);
-    rr.push(Object.assign(['合計', ol.length, '', f1(ol.length / nm), new Set(ol.map(o => o.pid)).size], { _tot: true }));
-    const top = [...rows].filter(r => r.name !== TEAM_OTHER).sort((a, b) => b.n - a.n)[0];
+  if (opts.team && opes.length && (!$('#fHosp').value || $('#fHosp').value === mainFacility())) {   // 手術予定CSVは病院（入院の多い施設）の分
+    // 直近6か月 × チーム（行＝月、列＝チーム）。対象月（画面の診療年月、なければ最新月）までの6か月
+    const all = opes.filter(o => !isExcludedOpe(o)), rows = teamRows(all), oms = opeMonths();
+    const endK = $('#fYm').value || oms.at(-1) || '';
+    const months = []; for (let k = endK, n = 0; k && n < 6; k = ymPrev(k, 1), n++) months.unshift(k);
+    const cnt = new Map(); for (const r of rows) for (const o of r.ops) { const key = r.name + '|' + o.ym; cnt.set(key, (cnt.get(key) || 0) + 1); }
+    const has = new Set(oms);
+    const mr = months.map(k => { const vs = rows.map(r => has.has(k) ? (cnt.get(r.name + '|' + k) || 0) : '－'); const sum = vs.reduce((a, v) => a + (typeof v === 'number' ? v : 0), 0); return [ymLabelK(k), ...vs, has.has(k) ? sum : '－']; });
+    const tot = rows.map(r => months.reduce((a, k) => a + (cnt.get(r.name + '|' + k) || 0), 0));
+    mr.push(Object.assign(['合計', ...tot, tot.reduce((a, b) => a + b, 0)], { _tot: true }));
+    const head = ['月', ...rows.map(r => r.name), '合計'];   // 見出しは rptTable 側でエスケープされる
     h += `<section class="rp-sec"><h2>🏅 チーム別の手術件数<small>手術予定CSV・${config.teamBasis === 'shitou' ? '執刀医' : '主治医'}で振り分け${opeHasStatusCol() ? `・手術進捗が「${opeStatusList().filter(([v]) => countsStatus(v)).map(([v]) => esc(statusLabel(v))).join('・')}」のみ` : ''}</small></h2>
-      ${months.length > 1 ? `<div class="rp-card" style="margin-bottom:8px">${teamStackSvg(months.slice(-12), rows, 700, 210)}</div>` : ''}
-      ${rptTable(['チーム', '件数', '構成比', '月平均', '実患者数'], rr, [1, 3, 4])}
-      ${top ? `<p class="rp-note">件数が最も多いのは ${esc(top.name)}（${fmt(top.n)}件・${(top.n / T * 100).toFixed(1)}%）。${rows.find(r => r.name === TEAM_OTHER && r.n) ? `チームに所属していない医師（その他）の手術は ${fmt(rows.find(r => r.name === TEAM_OTHER).n)}件。` : ''}</p>` : ''}</section>`;
+      <h3>🗓️ 直近6か月</h3>${rptTable(head, mr, rows.map((_, i) => i + 1).concat([rows.length + 1]))}
+      </section>`;
   }
   if (opts.santei && list.length && (config.watch || []).length) {
     const bl = Object.fromEntries(WATCH_BASES);
@@ -2949,13 +3180,12 @@ function buildReport(opts) {
     const g = groupBy(list.filter(r => r.insNo), r => r.insNo).sort((a, b) => b.total - a.total).slice(0, 15);
     h += `<section class="rp-sec"><h2>🏢 保険者別（医療費の上位15）</h2>${rptTable(['保険者番号', '区分', '件数', '点数', '医療費(円)', '患者負担(円)'], g.map(x => [x.key, x.items[0].cat, x.n, x.points, x.total, x.patient + x.mealPatient]), [2, 3, 4, 5])}</section>`;
   }
-  h += `<div class="rp-foot">※患者負担・請求額は、負担割合と高額療養費の限度額から計算した推計です（世帯合算・年間上限・多数回該当は含みません）。自費は手入力・取込分のみ。　出力：レセプトレンズ</div>`;
   return h;
 }
 
 function openReport() {
   if (!receipts.length) { alert('UKEファイルを読み込んでから出力してね'); return; }
-  renderAll();   // sateiCache などを最新に
+  renderAll(true);   // 全タブを集計し直す（sateiCache なども最新に）
   reportMode = 'normal'; $('#reportOverlay').classList.remove('mt'); $('#rpTitle').textContent = '🖨️ 会議用レポート（プレビュー）'; setPrintPage(false);
   const box = $('#reportOpts');
   if (box.dataset.init === 'meeting') box.dataset.init = '';
@@ -2975,10 +3205,11 @@ function refreshReport() {
   const opts = {}; document.querySelectorAll('#reportOpts input[data-rs]').forEach(i => opts[i.dataset.rs] = i.checked);
   if (reportMode === 'meeting') { $('#report').innerHTML = buildMeeting(opts); if (!$('#reportOverlay').classList.contains('hidden')) document.title = meetingFileName(); return; }
   $('#report').innerHTML = buildReport(opts);
+  setReportFooter(reportPeriod(filtered()));
   if (!$('#reportOverlay').classList.contains('hidden')) document.title = reportFileName();
 }
 let origTitle = '';
-function closeReport() { $('#reportOverlay').classList.add('hidden'); document.body.style.overflow = ''; if (origTitle) document.title = origTitle; }
+function closeReport() { $('#reportOverlay').classList.add('hidden'); setPrintPage(false); document.body.style.overflow = ''; if (origTitle) document.title = origTitle; }
 
 /* ---------- Excel（.xlsx）をライブラリなしで作る ---------- */
 const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -3051,7 +3282,7 @@ function buildXlsx(sheets) {   // sheets: [{name, rows}]
 }
 function exportExcel() {
   if (!receipts.length && !jihi.length) { alert('UKEファイルを読み込んでから出力してね'); return; }
-  renderAll();
+  renderAll(true);
   const fl = filterLabel(), list = filtered(), t = sumRow(groupBy(list, () => 'x'));
   const jihiSum = filteredJihi().reduce((a, j) => a + (+j.amount || 0), 0);
   const summary = [['項目', '値'], ['条件', fl.parts], ['作成日時', new Date().toLocaleString('ja-JP')], ['医療機関', (fileInfos.find(f => f.hospital) || {}).hospital || ''],
@@ -3062,7 +3293,7 @@ function exportExcel() {
   const jihiRows = [['日付', 'カルテ番号', '氏名', '金額', '摘要'], ...filteredJihi().map(j => [j.date, j.karte, j.name, +j.amount || 0, j.memo])];
   const sheets = [{ name: 'サマリー', rows: summary }];
   const add = (name, key) => { const r = lastTables[key]; if (r && r.length > 1) sheets.push({ name, rows: r.map(row => row.map(v => typeof v === 'string' ? stripTags(v) : v)) }); };
-  add('社保国保×入院外来', 'kikanNyugai'); add('保険区分別', 'cat'); add('負担割合別', 'ratio'); add('入院外来', 'nyugai'); add('保険者別', 'ins'); add('公費別', 'kohi'); add('診療科別', 'dept'); add('診療科×診療区分', 'deptKubun'); add('月別×診療科', 'deptMonth');
+  add('社保国保×入院外来', 'kikanNyugai'); add('保険区分別', 'cat'); add('負担割合別', 'ratio'); add('入院外来', 'nyugai'); add('保険者別', 'ins'); add('公費別', 'kohi'); add('施設別_外来', 'facGai'); add('施設別_全体', 'fac'); add('月別×施設', 'facMonth'); add('施設×診療区分', 'facKubun'); add('施設別_主病名', 'facDis'); add('外来_月別', 'gaiMonth'); add('外来_曜日別', 'gaiDow'); add('外来_受診日数', 'gaiFreq'); add('外来_再来率', 'gaiRet'); add('外来_診療区分', 'gaiKubun'); add('外来_年代別', 'gaiAge'); add('外来_算定項目', 'gaiItem'); add('診療科別', 'dept'); add('診療科×診療区分', 'deptKubun'); add('月別×診療科', 'deptMonth');
   if (opes.length) { add('チーム別', 'teamSum'); add('月別×チーム', 'teamMonth'); add('チーム_医師別', 'teamDoc'); add('チーム_年度比較', 'teamFy'); }
   if ((config.beds || []).some(b => b.from && (+b.acute || +b.kaifuku))) add('病床稼働率', 'beds');
   add('入院_月別', 'stayMonth'); add('入院_術式別1入院', 'staySurg'); add('入院_在院日数', 'stayLos'); add('入院_入院料', 'stayWard'); add('入院_長期', 'stayLong');
@@ -3097,9 +3328,18 @@ async function copyTable(key, btn) {
 /* =========================================================
    描画
    ========================================================= */
-function renderAll() {
+/* 重いタブは「開いているタブだけ」集計し、ほかは開いたときに集計する（大量データでも固まらないように） */
+const LAZY_TABS = { ins: () => { renderIns(); renderKohi(); }, fac: () => renderFac(), gai: () => renderGai(), dept: () => renderDept(), stay: () => { renderStay(); renderBeds(); }, disease: () => renderDisease(),
+  shinkan: () => renderShinkan(), santei: () => renderSantei(), proc: () => renderProc(), kubun: () => renderKubun(), month: () => renderMonth(), list: () => renderList(), jihi: () => renderJihi(), query: () => renderQueryTab() };
+let dirtyTabs = new Set();
+const activeTab = () => (document.querySelector('#tabs button.on') || {}).dataset?.t || 'sum';
+function renderAll(full = false) {
   refreshDeptFilter(); renderSeq++;
-  renderFiles(); renderSummary(); renderIns(); renderKohi(); renderDept(); renderStay(); renderDisease(); renderShinkan(); renderSantei(); renderProc(); renderTeam(); renderKubun(); renderMonth(); renderAttr(); renderSatei(); renderList(); renderJihi(); renderBeds();
+  renderFiles(); renderSummary(); renderTeam(); renderAttr(); renderSatei();
+  dirtyTabs = new Set(Object.keys(LAZY_TABS));
+  const run = t => { LAZY_TABS[t](); dirtyTabs.delete(t); };
+  if (full) Object.keys(LAZY_TABS).forEach(run);
+  else if (LAZY_TABS[activeTab()]) run(activeTab());
 }
 
 let dropOpen = null;      // null＝自動（未読込なら開く・読込後は閉じる）
@@ -3233,6 +3473,245 @@ function renderKohi() {
   if (groups.length) $('#tblKohi').insertAdjacentHTML('beforeend', '<div class="muted" style="padding:6px">※ 公費併用のレセプトは各公費に重複計上されます。</div>');
 }
 
+/* =========================================================
+   🏪 施設・クリニック別 ／ 🚶 外来実績
+   ========================================================= */
+const FAC_COLORS = ['#20b26b', '#4f8fd6', '#f0a020', '#e8524a', '#8e6cf0', '#16a3b8', '#c06c84', '#7f8c8d'];
+const DOW = ['日', '月', '火', '水', '木', '金', '土'];
+/* クリックで内訳（data-gx="番号"）：描画のたびに作り直す */
+let gxStore = { fac: [], gai: [] };
+const gx = (tab, title, recs) => { gxStore[tab].push({ title, recs }); return `${tab}:${gxStore[tab].length - 1}`; };
+const gxTd = (tab, title, recs, v, cls = 'n') => recs && recs.length ? `<td class="${cls}" data-gx="${gx(tab, title, recs)}">${v}</td>` : `<td class="${cls}">${v}</td>`;
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-gx]'); if (!el || e.target.closest('button,select,input')) return;
+  const [tab, i] = el.dataset.gx.split(':'), x = (gxStore[tab] || [])[+i]; if (x) showRecList(x.title, x.recs);
+});
+const pct1 = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '－';
+const f1n = v => v == null || !isFinite(v) ? '－' : v.toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const uniqPats = rs => new Set(rs.map(patKey));
+/* 受診日（JD）から日別の人数：月ごとに、1日あたり人数の中央値の2割未満の日は稼働日に数えない */
+function jdDaily(recs) {
+  const byYm = new Map();
+  for (const r of recs) {
+    if (!r.jd || !r.jd.length) continue;
+    const k = ymKey(r.ym); if (!k) continue;
+    let m = byYm.get(k); if (!m) byYm.set(k, m = new Map());
+    for (const d of r.jd) m.set(d, (m.get(d) || 0) + 1);
+  }
+  let days = 0, total = 0; const dow = DOW.map(() => ({ days: 0, n: 0 }));
+  for (const [k, m] of byYm) {
+    const vs = [...m.values()].sort((a, b) => a - b), med = vs[Math.floor(vs.length / 2)] || 0;
+    for (const [d, n] of m) {
+      if (n < med * 0.2) continue;
+      days++; total += n;
+      const w = new Date(+k.slice(0, 4), +k.slice(4) - 1, d).getDay(); dow[w].days++; dow[w].n += n;
+    }
+  }
+  return { days, total, perDay: days ? total / days : null, dow };
+}
+/* 外来のまとめ（施設・月ごとの1行分） */
+function gaiStats(recs) {
+  const pats = uniqPats(recs), newRecs = recs.filter(isShoshin), rehaRecs = recs.filter(hasReha);
+  let visits = 0, pts = 0, claim = 0, saishin = 0, units = 0;
+  for (const r of recs) {
+    visits += r.days || 0; pts += r.points; claim += r.claim;
+    for (const g of r.groups) if (g.diag === '12' && g.lines[0] && g.lines[0].t === 'SI' && /再診/.test(codeName(g.lines[0].code) || '再診')) saishin += g.times;
+  }
+  for (const r of rehaRecs) units += qRehaUnits(r);
+  const jd = jdDaily(recs);
+  return { recs, n: recs.length, pats: pats.size, visits, pts, claim, saishin, newRecs, newp: uniqPats(newRecs).size, rehaRecs, rehaPats: uniqPats(rehaRecs).size, units,
+    jdDays: jd.days, perDay: jd.perDay, dow: jd.dow,
+    ptsPerVisit: visits ? pts / visits : null, ptsPerPat: pats.size ? pts / pats.size : null, visitsPerPat: pats.size ? visits / pats.size : null };
+}
+/* 診療年月を除いた絞り込み（審査支払・診療科）＋施設 */
+const baseNoHosp = () => { const kk = $('#fKikan').value, dp = $('#fDept').value; return receipts.filter(r => (!kk || r.kikan === kk) && (!dp || deptOf(r) === dp)); };
+const ymSel = () => $('#fYm').value;
+const facOf = r => r.hosp || '-';
+/* その月にデータが揃っている施設か（読み込み開始前の月に返戻再請求などが少しだけある施設は除く）：施設ごとの月件数の中央値の2割以上 */
+function facActiveMap(recs) {
+  const cnt = new Map();
+  for (const r of recs) { const k = ymKey(r.ym), c = facOf(r); if (!k) continue; let m = cnt.get(c); if (!m) cnt.set(c, m = new Map()); m.set(k, (m.get(k) || 0) + 1); }
+  const ok = new Set();
+  for (const [c, m] of cnt) { const vs = [...m.values()].sort((a, b) => a - b), med = vs[Math.floor(vs.length / 2)]; for (const [k, n] of m) if (n >= med * 0.2) ok.add(c + '|' + k); }
+  return (c, k) => ok.has(c + '|' + k);
+}
+/* 複数の線（月別）。横＝月、線＝施設など */
+function multiLineSvg(keys, series, fmtV = v => fmt(Math.round(v))) {
+  const w = 1000, h = 260, L = 60, R = 16, T = 14, B = 28;
+  const vals = series.flatMap(s => s.vals.filter(v => v != null && isFinite(v)));
+  if (keys.length < 2 || !vals.length) return '';
+  const mx = Math.max(...vals) * 1.1 || 1, raw = mx / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), st = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= raw), hi = Math.ceil(mx / st) * st;
+  const X = i => L + (keys.length === 1 ? 0 : i * (w - L - R) / (keys.length - 1)), Y = v => T + (h - T - B) * (1 - v / hi);
+  let g = '';
+  for (let v = 0; v <= hi + 1e-9; v += st) g += `<line x1="${L}" x2="${w - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e6eee9"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#7a8f86">${fmtV(v)}</text>`;
+  const every = Math.ceil(keys.length / 14);
+  keys.forEach((k, i) => { if (i % every === 0 || i === keys.length - 1) g += `<text x="${X(i)}" y="${h - 8}" text-anchor="middle" font-size="11" fill="#7a8f86">${+k.slice(4) === 1 || i === 0 ? k.slice(2, 4) + '/' : ''}${+k.slice(4)}月</text>`; });
+  for (const s of series) {
+    let d = '', pen = false;
+    s.vals.forEach((v, i) => { if (v == null || !isFinite(v)) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; });
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
+    s.vals.forEach((v, i) => { if (v != null && isFinite(v)) g += `<circle cx="${X(i)}" cy="${Y(v)}" r="3.5" fill="${s.color}" stroke="#fff" stroke-width="1.5"><title>${esc(s.name)} ${ymLabelK(keys[i])}：${fmtV(v)}</title></circle>`; });
+  }
+  const leg = series.map(s => `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:14px"><span style="width:14px;height:3px;background:${s.color};border-radius:2px"></span>${esc(s.name)}</span>`).join('');
+  return `<div style="font-size:12px;margin:0 0 4px">${leg}</div><svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;max-height:300px">${g}</svg>`;
+}
+const FAC_METRIC = { perDay: ['外来 1日平均患者数', s => s.perDay, f1n], visits: ['外来 延べ患者数', s => s.visits, fmt], pats: ['外来 実患者数', s => s.pats, fmt],
+  newp: ['新患数', s => s.newp, fmt], gaiPts: ['外来 点数', s => s.pts, fmt], claim: ['請求額（推計）', s => s.claimAll, fmt] };
+
+function renderFac() {
+  gxStore.fac = [];
+  const fac = facilities(), ym = ymSel(), all = baseNoHosp();
+  const ids = ['#tblFacGai', '#tblFac', '#tblFacMonth', '#tblFacKubun', '#tblFacDis'];
+  if (!all.length) { $('#facCards').innerHTML = ''; $('#facChart').innerHTML = ''; ids.forEach(id => $(id).innerHTML = '<div class="empty">🌱 まだデータがないよ</div>'); ['facGai', 'fac', 'facMonth', 'facKubun', 'facDis'].forEach(k => lastTables[k] = null); $('#facNote').textContent = ''; return; }
+  const list = all.filter(r => !ym || ymKey(r.ym) === ym);
+  $('#facNote').textContent = `${fac.length}施設・${ym ? ymLabelK(ym) : '全期間'}${fac.length < 2 ? '（クリニックのUKEも読み込むと並べて比べられます）' : ''}`;
+  const color = new Map(fac.map((f, i) => [f.code, FAC_COLORS[i % FAC_COLORS.length]]));
+  const rows = fac.map(f => {
+    const rs = list.filter(r => facOf(r) === f.code), out = rs.filter(r => r.nyugai !== '入院'), inn = rs.filter(r => r.nyugai === '入院');
+    return { f, color: color.get(f.code), rs, out, inn, g: gaiStats(out), inPats: uniqPats(inn).size, inPts: inn.reduce((a, r) => a + r.points, 0), pts: rs.reduce((a, r) => a + r.points, 0), claim: rs.reduce((a, r) => a + r.claim, 0) };
+  });
+  const allOut = list.filter(r => r.nyugai !== '入院'), G = gaiStats(allOut), T = rows.reduce((a, x) => a + x.claim, 0) || 1;
+  // カード
+  $('#facCards').innerHTML = rows.map(x => `<div class="card" style="--c:${x.color}" data-gx="${gx('fac', `🏪 ${esc(x.f.name)} の外来`, x.out)}"><div class="k">🏪 ${esc(x.f.name)}</div><div class="v">${f1n(x.g.perDay)}<span class="u">人/日</span></div><div class="muted">外来 実${fmt(x.g.pats)}人・延べ${fmt(x.g.visits)}人<br>新患 ${fmt(x.g.newp)}人・請求 ${yen(x.claim)}</div></div>`).join('');
+  // 外来
+  const gcols = ['施設', '外来 実患者', '延べ患者', '稼働日', '1日平均', '新患', '新患率', '再診回数', '1人あたり来院日数', '外来点数', '1日あたり点数', '1人あたり点数', 'リハ患者', 'リハ単位', '外来請求(推計)'];
+  const gline = (name, g, tTitle) => [gxTd('fac', `${tTitle} 外来`, g.recs, fmt(g.pats)), `<td class="n">${fmt(g.visits)}</td>`, `<td class="n">${fmt(g.jdDays)}</td>`, `<td class="n sel">${f1n(g.perDay)}</td>`,
+    gxTd('fac', `🆕 ${tTitle} 新患`, g.newRecs, fmt(g.newp)), `<td class="n">${pct1(g.newp, g.pats)}</td>`, `<td class="n">${fmt(g.saishin)}</td>`, `<td class="n">${f1n(g.visitsPerPat)}</td>`, `<td class="n">${fmt(g.pts)}</td>`,
+    `<td class="n">${fmt(Math.round(g.ptsPerVisit || 0))}</td>`, `<td class="n">${fmt(Math.round(g.ptsPerPat || 0))}</td>`, gxTd('fac', `🏃 ${tTitle} リハ`, g.rehaRecs, fmt(g.rehaPats)), `<td class="n">${fmt(g.units)}</td>`, `<td class="n">${fmt(g.claim)}</td>`].join('');
+  const gcsv = (name, g) => [name, g.pats, g.visits, g.jdDays, g.perDay == null ? '' : +g.perDay.toFixed(1), g.newp, g.pats ? +(g.newp / g.pats * 100).toFixed(1) : '', g.saishin, g.visitsPerPat == null ? '' : +g.visitsPerPat.toFixed(2), g.pts, Math.round(g.ptsPerVisit || 0), Math.round(g.ptsPerPat || 0), g.rehaPats, g.units, g.claim];
+  $('#tblFacGai').innerHTML = `<table><thead><tr>${gcols.map((c, i) => `<th${i ? ` class="n${c === '1日平均' ? ' sel' : ''}"` : ''}>${c}</th>`).join('')}</tr></thead><tbody>` +
+    rows.map(x => `<tr><td class="nw"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${x.color};margin-right:6px"></span><b>${esc(x.f.name)}</b></td>${gline(x.f.name, x.g, esc(x.f.name))}</tr>`).join('') +
+    (rows.length > 1 ? `<tr class="tot"><td>合計</td>${gline('合計', G, '全施設').replace(/ data-gx="[^"]*"/g, '')}</tr>` : '') + '</tbody></table>';
+  lastTables.facGai = [gcols, ...rows.map(x => gcsv(x.f.name, x.g)), ...(rows.length > 1 ? [gcsv('合計', G)] : [])];
+  // 全体
+  const bar = (v, c) => `<span class="nw"><span class="sb"><div style="width:${Math.max(0.5, v / T * 100)}%;background:${c}"></div></span>${(v / T * 100).toFixed(1)}%</span>`;
+  $('#tblFac').innerHTML = '<table><thead><tr><th>施設</th><th>医療機関コード</th><th class="n">レセプト</th><th class="n">入院</th><th class="n">外来</th><th class="n">入院 実患者</th><th class="n">外来 実患者</th><th class="n">入院点数</th><th class="n">外来点数</th><th class="n">総点数</th><th class="n sel">請求額(推計)</th><th>構成比（請求額）</th></tr></thead><tbody>' +
+    rows.map(x => `<tr><td class="nw"><b>${esc(x.f.name)}</b></td><td class="muted">${esc(x.f.code)}</td>${gxTd('fac', `🏪 ${esc(x.f.name)}`, x.rs, fmt(x.rs.length))}${gxTd('fac', `🛏️ ${esc(x.f.name)} 入院`, x.inn, fmt(x.inn.length))}${gxTd('fac', `🚶 ${esc(x.f.name)} 外来`, x.out, fmt(x.out.length))}<td class="n">${fmt(x.inPats)}</td><td class="n">${fmt(x.g.pats)}</td><td class="n">${fmt(x.inPts)}</td><td class="n">${fmt(x.g.pts)}</td><td class="n">${fmt(x.pts)}</td><td class="n sel">${fmt(x.claim)}</td><td>${bar(x.claim, x.color)}</td></tr>`).join('') +
+    `<tr class="tot"><td>合計</td><td></td><td class="n">${fmt(list.length)}</td><td class="n">${fmt(list.length - allOut.length)}</td><td class="n">${fmt(allOut.length)}</td><td class="n">${fmt(rows.reduce((a, x) => a + x.inPats, 0))}</td><td class="n">${fmt(G.pats)}</td><td class="n">${fmt(rows.reduce((a, x) => a + x.inPts, 0))}</td><td class="n">${fmt(G.pts)}</td><td class="n">${fmt(rows.reduce((a, x) => a + x.pts, 0))}</td><td class="n sel">${fmt(T)}</td><td></td></tr></tbody></table>`;
+  lastTables.fac = [['施設', '医療機関コード', 'レセプト', '入院', '外来', '入院実患者', '外来実患者', '入院点数', '外来点数', '総点数', '請求額(推計)', '構成比(%)'],
+    ...rows.map(x => [x.f.name, x.f.code, x.rs.length, x.inn.length, x.out.length, x.inPats, x.g.pats, x.inPts, x.g.pts, x.pts, x.claim, +(x.claim / T * 100).toFixed(1)])];
+  // 月別 × 施設
+  const { keys } = dataRange(), met = FAC_METRIC[$('#facMetric').value] || FAC_METRIC.perDay;
+  const byM = new Map(keys.map(k => [k, new Map()]));
+  for (const r of all) { const m = byM.get(ymKey(r.ym)); if (!m) continue; const c = facOf(r); if (!m.has(c)) m.set(c, []); m.get(c).push(r); }
+  const cell = new Map();   // k|code → stats
+  for (const k of keys) for (const f of [...fac, { code: '*' }]) {
+    const rs = f.code === '*' ? [...byM.get(k).values()].flat() : (byM.get(k).get(f.code) || []);
+    const out = rs.filter(r => r.nyugai !== '入院'); const st = gaiStats(out); st.claimAll = rs.reduce((a, r) => a + r.claim, 0); st.allRecs = rs;
+    cell.set(k + '|' + f.code, st);
+  }
+  const act = facActiveMap(all), vOf = (k, c) => { if (c !== '*' && !act(c, k)) return null; const st = cell.get(k + '|' + c); return st && (st.allRecs.length ? met[1](st) : null); };
+  $('#facChart').innerHTML = multiLineSvg(keys, fac.map(f => ({ name: f.name, color: color.get(f.code), vals: keys.map(k => vOf(k, f.code)) })), v => met[2](v));
+  const recsFor = (st) => $('#facMetric').value === 'newp' ? st.newRecs : $('#facMetric').value === 'claim' ? st.allRecs : st.recs;
+  $('#tblFacMonth').innerHTML = keys.length ? `<table><thead><tr><th>診療年月</th>${fac.map(f => `<th class="n">${esc(f.name)}</th>`).join('')}${fac.length > 1 ? `<th class="n sel">${met[1] === FAC_METRIC.perDay[1] ? '全施設' : '合計'}</th>` : ''}</tr></thead><tbody>` +
+    keys.map(k => `<tr${k === ym ? ' style="background:#fff8e1"' : ''}><td class="nw">${ymLabelK(k)}</td>${fac.map(f => { const st = cell.get(k + '|' + f.code), v = vOf(k, f.code); return gxTd('fac', `🏪 ${esc(f.name)} ${ymLabelK(k)}`, v == null ? null : recsFor(st), v == null ? '－' : met[2](v)); }).join('')}${fac.length > 1 ? `<td class="n sel">${(v => v == null ? '－' : met[2](v))(vOf(k, '*'))}</td>` : ''}</tr>`).join('') + '</tbody></table>'
+    : '<div class="empty">🌱 まだデータがないよ</div>';
+  lastTables.facMonth = [['診療年月', ...fac.map(f => f.name), ...(fac.length > 1 ? ['全施設'] : [])], ...keys.map(k => [k, ...[...fac.map(f => f.code), ...(fac.length > 1 ? ['*'] : [])].map(c => { const v = vOf(k, c); return v == null ? '' : +(+v).toFixed(1); })])];
+  // 施設 × 診療区分（外来）
+  const ks = KUBUN.filter(k => !['--', '90'].includes(k[0]));
+  const kst = rows.map(x => ({ x, by: new Map(kubunStats(x.out).rows.map(k => [k.key, k])) }));
+  const used = ks.filter(k => kst.some(d => d.by.get(k[0])?.pts));
+  $('#tblFacKubun').innerHTML = `<table><thead><tr><th>施設</th>${used.map(k => `<th class="n">${k[1]} ${esc(k[2].replace('（リハビリなど）', '・リハ'))}</th>`).join('')}<th class="n sel">外来点数</th></tr></thead><tbody>` +
+    kst.map(d => { const sum = used.reduce((a, k) => a + (d.by.get(k[0])?.pts || 0), 0), top = Math.max(...used.map(k => d.by.get(k[0])?.pts || 0));
+      return `<tr><td class="nw"><b>${esc(d.x.f.name)}</b></td>${used.map(k => { const e = d.by.get(k[0]), v = e?.pts || 0;
+        return v ? `<td class="n" data-gx="${gx('fac', `${k[1]} ${esc(d.x.f.name)} の${esc(k[2])}（外来）`, [...e.recs].map(i => receipts[i]))}"${v === top ? ' style="background:#e6f6ed;font-weight:700"' : ''}>${pct1(v, sum)}<div class="muted" style="font-size:10.5px">${fmt(Math.round(v / (d.x.g.pats || 1)))}点/人</div></td>` : '<td class="n">－</td>'; }).join('')}<td class="n sel">${fmt(sum)}</td></tr>`; }).join('') + '</tbody></table>';
+  lastTables.facKubun = [['施設', ...used.map(k => k[2] + '(%)'), '外来点数'], ...kst.map(d => { const sum = used.reduce((a, k) => a + (d.by.get(k[0])?.pts || 0), 0); return [d.x.f.name, ...used.map(k => sum ? +((d.by.get(k[0])?.pts || 0) / sum * 100).toFixed(1) : 0), sum]; })];
+  // 主病名 上位5
+  const dis = rows.map(x => { const m = new Map(); for (const r of x.out) { const n = mainDisName(r) || '（病名なし）'; if (!m.has(n)) m.set(n, { n, pats: new Set(), recs: [] }); const e = m.get(n); e.pats.add(patKey(r)); e.recs.push(r); }
+    return { x, top: [...m.values()].sort((a, b) => b.pats.size - a.pats.size).slice(0, 5) }; });
+  $('#tblFacDis').innerHTML = `<table><thead><tr><th>施設</th>${[1, 2, 3, 4, 5].map(i => `<th>${i}位</th>`).join('')}</tr></thead><tbody>` +
+    dis.map(d => `<tr><td class="nw"><b>${esc(d.x.f.name)}</b></td>${[0, 1, 2, 3, 4].map(i => { const e = d.top[i]; return e ? `<td data-gx="${gx('fac', `🩺 ${esc(d.x.f.name)}：${esc(e.n)}`, e.recs)}">${esc(e.n)} <span class="muted">${fmt(e.pats.size)}人（${pct1(e.pats.size, d.x.g.pats)}）</span></td>` : '<td></td>'; }).join('')}</tr>`).join('') + '</tbody></table>';
+  lastTables.facDis = [['施設', '順位', '主病名', '患者数', '割合(%)'], ...dis.flatMap(d => d.top.map((e, i) => [d.x.f.name, i + 1, e.n, e.pats.size, d.x.g.pats ? +(e.pats.size / d.x.g.pats * 100).toFixed(1) : '']))];
+}
+$('#facMetric').addEventListener('change', () => renderFac());
+
+function renderGai() {
+  gxStore.gai = [];
+  const ym = ymSel(), hp = $('#fHosp').value;
+  const allOut = baseNoHosp().filter(r => r.nyugai !== '入院' && (!hp || facOf(r) === hp));
+  const list = allOut.filter(r => !ym || ymKey(r.ym) === ym);
+  const ids = ['#tblGaiMonth', '#tblGaiDow', '#tblGaiFreq', '#tblGaiRet', '#tblGaiKubun', '#tblGaiAge', '#tblGaiItem'];
+  if (!allOut.length) { $('#gaiCards').innerHTML = ''; $('#gaiNote').textContent = ''; ids.forEach(id => $(id).innerHTML = '<div class="empty">🌱 外来のレセプトがまだないよ</div>'); ['gaiMonth', 'gaiDow', 'gaiFreq', 'gaiRet', 'gaiKubun', 'gaiAge', 'gaiItem'].forEach(k => lastTables[k] = null); return; }
+  const G = gaiStats(list);
+  $('#gaiNote').textContent = `${hp ? facName(hp) : facilities().length > 1 ? `全${facilities().length}施設` : ''} ${ym ? ymLabelK(ym) : '全期間'}`;
+  const C = (k, v, u, sub, recs, title) => `<div class="card"${recs && recs.length ? ` data-gx="${gx('gai', title, recs)}"` : ''}><div class="k">${k}</div><div class="v">${v}<span class="u">${u}</span></div><div class="muted">${sub}</div></div>`;
+  $('#gaiCards').innerHTML = [
+    C('👥 外来 実患者数', fmt(G.pats), '人', `レセプト ${fmt(G.n)}件`, list, '👥 外来のレセプト'),
+    C('🚶 延べ患者数', fmt(G.visits), '人', `1人あたり ${f1n(G.visitsPerPat)}日`),
+    C('📆 1日平均', f1n(G.perDay), '人', `稼働日 ${fmt(G.jdDays)}日`),
+    C('🆕 新患', fmt(G.newp), '人', `新患率 ${pct1(G.newp, G.pats)}`, G.newRecs, '🆕 新患'),
+    C('🔁 再診', fmt(G.saishin), '回', '再診料の算定回数'),
+    C('💯 1日あたり点数', fmt(Math.round(G.ptsPerVisit || 0)), '点', `1人あたり ${fmt(Math.round(G.ptsPerPat || 0))}点`),
+    C('🏃 外来リハ', fmt(G.rehaPats), '人', `${fmt(G.units)}単位`, G.rehaRecs, '🏃 外来リハの患者'),
+    C('💴 外来 請求額', yen(G.claim), '', `点数 ${fmt(G.pts)}点`)].join('');
+  // 月別
+  const { keys } = dataRange(), byM = new Map(keys.map(k => [k, []]));
+  for (const r of allOut) { const a = byM.get(ymKey(r.ym)); if (a) a.push(r); }
+  const M = new Map(keys.map(k => [k, gaiStats(byM.get(k))]));
+  const act = facActiveMap(allOut);
+  const yoy = k => { const p = ymPrev(k, 12); if (!M.get(p)) return null; let a = 0, b = 0, any = false;
+    for (const f of new Set(byM.get(k).map(facOf))) if (act(f, k) && act(f, p)) { any = true; a += byM.get(k).filter(r => facOf(r) === f).reduce((x, r) => x + (r.days || 0), 0); b += byM.get(p).filter(r => facOf(r) === f).reduce((x, r) => x + (r.days || 0), 0); }
+    return any && b ? [a, b] : null; };
+  const partial = k => { const fs = new Set(byM.get(k).map(facOf)); return [...fs].some(f => !act(f, k)); };
+  const mcols = ['診療年月', '実患者', '延べ患者', '稼働日', '1日平均', '新患', '新患率', '再診回数', '外来点数', '1日あたり点数', '1人あたり点数', 'リハ患者', 'リハ単位', '延べ 前年同月比'];
+  $('#tblGaiMonth').innerHTML = `<table><thead><tr>${mcols.map((c, i) => `<th${i ? ` class="n${c === '1日平均' ? ' sel' : ''}"` : ''}>${c}</th>`).join('')}</tr></thead><tbody>` +
+    keys.map(k => { const g = M.get(k); return `<tr${k === ym ? ' style="background:#fff8e1"' : ''}><td class="nw">${ymLabelK(k)}</td>${gxTd('gai', `🚶 ${ymLabelK(k)} の外来`, g.recs, fmt(g.pats))}<td class="n">${fmt(g.visits)}</td><td class="n">${fmt(g.jdDays)}</td><td class="n sel">${f1n(g.perDay)}</td>${gxTd('gai', `🆕 ${ymLabelK(k)} の新患`, g.newRecs, fmt(g.newp))}<td class="n">${pct1(g.newp, g.pats)}</td><td class="n">${fmt(g.saishin)}</td><td class="n">${fmt(g.pts)}</td><td class="n">${fmt(Math.round(g.ptsPerVisit || 0))}</td><td class="n">${fmt(Math.round(g.ptsPerPat || 0))}</td>${gxTd('gai', `🏃 ${ymLabelK(k)} の外来リハ`, g.rehaRecs, fmt(g.rehaPats))}<td class="n">${fmt(g.units)}</td><td class="n">${(y => y ? pctChg(y[0], y[1]) : '－')(yoy(k))}</td></tr>`; }).join('') + '</tbody></table>' + (keys.some(partial) ? '<div class="muted" style="margin-top:6px">※ 施設のUKEがまだ揃っていない月があります（その施設の返戻再請求などが数件だけ入っている月）。前年同月比は両方の月にデータがある施設だけで比べています。</div>' : '');
+  lastTables.gaiMonth = [mcols, ...keys.map(k => { const g = M.get(k); return [k, g.pats, g.visits, g.jdDays, g.perDay == null ? '' : +g.perDay.toFixed(1), g.newp, g.pats ? +(g.newp / g.pats * 100).toFixed(1) : '', g.saishin, g.pts, Math.round(g.ptsPerVisit || 0), Math.round(g.ptsPerPat || 0), g.rehaPats, g.units, (y => y ? +((y[0] - y[1]) / y[1] * 100).toFixed(1) : '')(yoy(k))]; })];
+  // 曜日別
+  const dmx = Math.max(...G.dow.map(d => d.days ? d.n / d.days : 0), 1);
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  $('#tblGaiDow').innerHTML = G.jdDays ? '<table><thead><tr><th>曜日</th><th class="n">稼働日</th><th class="n">延べ</th><th>1日平均</th></tr></thead><tbody>' +
+    order.map(w => { const d = G.dow[w], a = d.days ? d.n / d.days : 0; return `<tr><td>${DOW[w]}曜</td><td class="n">${fmt(d.days)}</td><td class="n">${fmt(d.n)}</td><td>${d.days ? barCell(a, dmx, w === 6 ? '#4f8fd6' : w === 0 ? '#e8524a' : '#20b26b', f1n(a) + '人') : '<span class="muted">－</span>'}</td></tr>`; }).join('') + '</tbody></table>'
+    : '<div class="empty">受診日（JDレコード）がありません</div>';
+  lastTables.gaiDow = [['曜日', '稼働日', '延べ', '1日平均'], ...order.map(w => { const d = G.dow[w]; return [DOW[w], d.days, d.n, d.days ? +(d.n / d.days).toFixed(1) : '']; })];
+  // 受診日数
+  const BINS = [['1日', 1, 1], ['2日', 2, 2], ['3日', 3, 3], ['4〜7日', 4, 7], ['8〜11日', 8, 11], ['12日以上', 12, 99]];
+  const bins = BINS.map(([lab, a, b]) => ({ lab, recs: list.filter(r => (r.days || 0) >= a && (r.days || 0) <= b) })), bmx = Math.max(...bins.map(b => b.recs.length), 1);
+  $('#tblGaiFreq').innerHTML = '<table><thead><tr><th>受診日数</th><th class="n">レセプト</th><th>割合</th></tr></thead><tbody>' +
+    bins.map(b => `<tr><td>${b.lab}</td>${gxTd('gai', `🔁 受診日数 ${b.lab}`, b.recs, fmt(b.recs.length))}<td>${barCell(b.recs.length, bmx, '#20b26b', pct1(b.recs.length, list.length))}</td></tr>`).join('') + '</tbody></table>';
+  lastTables.gaiFreq = [['受診日数', 'レセプト', '割合(%)'], ...bins.map(b => [b.lab, b.recs.length, list.length ? +(b.recs.length / list.length * 100).toFixed(1) : ''])];
+  // 再来率
+  const visitedIn = new Map(keys.map(k => [k, new Set(byM.get(k).map(patKey))]));
+  const hasMonth = k => (byM.get(k) || []).length > 0;
+  const ret = keys.map(k => {
+    const np = [...uniqPats(M.get(k).newRecs)];
+    const n1 = hasMonth(ymNext(k)) ? np.filter(p => visitedIn.get(ymNext(k)).has(p)) : null;
+    const n3 = hasMonth(ymNext(k, 3)) ? np.filter(p => [1, 2, 3].some(i => visitedIn.get(ymNext(k, i))?.has(p))) : null;
+    return { k, np, n1, n3 };
+  }).filter(x => x.np.length);
+  const recsOf = (k, ps) => { const s = new Set(ps); return M.get(k).newRecs.filter(r => s.has(patKey(r))); };
+  $('#tblGaiRet').innerHTML = ret.length ? '<table><thead><tr><th>新患の月</th><th class="n">新患</th><th class="n">翌月も来た</th><th class="n sel">翌月の再来率</th><th class="n">3か月以内に来た</th><th class="n">3か月以内の再来率</th><th class="n">来なかった</th></tr></thead><tbody>' +
+    ret.map(x => `<tr${x.k === ym ? ' style="background:#fff8e1"' : ''}><td class="nw">${ymLabelK(x.k)}</td>${gxTd('gai', `🆕 ${ymLabelK(x.k)} の新患`, M.get(x.k).newRecs, fmt(x.np.length))}${x.n1 ? gxTd('gai', `🔄 ${ymLabelK(x.k)} の新患で翌月も来た人`, recsOf(x.k, x.n1), fmt(x.n1.length)) : '<td class="n">－</td>'}<td class="n sel">${x.n1 ? pct1(x.n1.length, x.np.length) : '－'}</td>${x.n3 ? gxTd('gai', `🔄 ${ymLabelK(x.k)} の新患で3か月以内に来た人`, recsOf(x.k, x.n3), fmt(x.n3.length)) : '<td class="n">－</td>'}<td class="n">${x.n3 ? pct1(x.n3.length, x.np.length) : '－'}</td>${x.n3 ? gxTd('gai', `🚪 ${ymLabelK(x.k)} の新患で3か月以内に来なかった人`, recsOf(x.k, x.np.filter(p => !x.n3.includes(p))), fmt(x.np.length - x.n3.length)) : '<td class="n">－</td>'}</tr>`).join('') + '</tbody></table>'
+    : '<div class="empty">新患のデータがありません</div>';
+  lastTables.gaiRet = [['新患の月', '新患', '翌月も来た', '翌月の再来率(%)', '3か月以内に来た', '3か月以内の再来率(%)'], ...ret.map(x => [x.k, x.np.length, x.n1 ? x.n1.length : '', x.n1 ? +(x.n1.length / x.np.length * 100).toFixed(1) : '', x.n3 ? x.n3.length : '', x.n3 ? +(x.n3.length / x.np.length * 100).toFixed(1) : ''])];
+  // 診療区分
+  const ks = kubunStats(list), kt = ks.rows.filter(k => k.key !== '90').reduce((a, k) => a + k.pts, 0) || 1, kmx = Math.max(...ks.rows.map(k => k.pts), 1);
+  $('#tblGaiKubun').innerHTML = '<table><thead><tr><th>区分</th><th class="n">点数</th><th>構成比</th><th class="n">1人あたり</th></tr></thead><tbody>' +
+    ks.rows.filter(k => k.key !== '90').map(k => `<tr><td>${k.ic} ${esc(k.label)}</td>${gxTd('gai', `${k.ic} 外来の${esc(k.label)}`, [...k.recs].map(i => receipts[i]), fmt(k.pts))}<td>${barCell(k.pts, kmx, k.color, pct1(k.pts, kt))}</td><td class="n">${fmt(Math.round(k.pts / (G.pats || 1)))}点</td></tr>`).join('') + '</tbody></table>';
+  lastTables.gaiKubun = [['区分', '点数', '構成比(%)', '1人あたり点数'], ...ks.rows.filter(k => k.key !== '90').map(k => [k.label, k.pts, +(k.pts / kt * 100).toFixed(1), Math.round(k.pts / (G.pats || 1))])];
+  // 年代別
+  const bands = [...AGE_BANDS.map(b => b[2]), '不明'].map(b => { const rs = list.filter(r => ageBand(r.age) === b); return { b, rs, g: rs.length ? gaiStats(rs) : null }; }).filter(x => x.rs.length);
+  const amx = Math.max(...bands.map(x => x.g.pats), 1);
+  $('#tblGaiAge').innerHTML = '<table><thead><tr><th>年代</th><th>実患者</th><th class="n">新患</th><th class="n">延べ</th><th class="n">1人あたり来院日数</th><th class="n">1人あたり点数</th></tr></thead><tbody>' +
+    bands.map(x => `<tr><td>${x.b}</td><td data-gx="${gx('gai', `🎂 ${x.b} の外来`, x.rs)}">${barCell(x.g.pats, amx, '#20b26b', fmt(x.g.pats) + '人')}</td>${gxTd('gai', `🆕 ${x.b} の新患`, x.g.newRecs, fmt(x.g.newp))}<td class="n">${fmt(x.g.visits)}</td><td class="n">${f1n(x.g.visitsPerPat)}</td><td class="n">${fmt(Math.round(x.g.ptsPerPat || 0))}</td></tr>`).join('') + '</tbody></table>';
+  lastTables.gaiAge = [['年代', '実患者', '新患', '延べ', '1人あたり来院日数', '1人あたり点数'], ...bands.map(x => [x.b, x.g.pats, x.g.newp, x.g.visits, x.g.visitsPerPat == null ? '' : +x.g.visitsPerPat.toFixed(2), Math.round(x.g.ptsPerPat || 0)])];
+  // よく算定している項目
+  const items = new Map();
+  for (const r of list) for (const g of r.groups) {
+    if (g.diag === '11' || g.diag === '12' || g.diag === '97') continue;
+    for (const l of g.lines) {
+      if (l.t !== 'SI' || !l.code) continue;
+      let e = items.get(l.code); if (!e) items.set(l.code, e = { code: l.code, diag: g.diag, times: 0, pts: 0, recs: new Set() });
+      e.times += l.times ?? g.times; if (l === g.lines[0]) e.pts += g.pts * g.times; e.recs.add(r);
+    }
+  }
+  const top = [...items.values()].sort((a, b) => b.times - a.times).slice(0, 30);
+  $('#tblGaiItem').innerHTML = top.length ? '<table><thead><tr><th>#</th><th>コード</th><th>名称</th><th>区分</th><th class="n">算定回数</th><th class="n">レセプト</th><th class="n">点数（剤の先頭行）</th></tr></thead><tbody>' +
+    top.map((e, i) => `<tr><td class="n">${i + 1}</td><td class="muted">${esc(e.code)}</td><td>${esc(codeName(e.code) || '（名称未登録）')}</td><td>${esc(SHINRYO_SHIKIBETSU[e.diag] || e.diag || '')}</td><td class="n">${fmt(e.times)}</td>${gxTd('gai', `🏆 ${esc(codeName(e.code) || e.code)}`, [...e.recs], fmt(e.recs.size))}<td class="n">${fmt(e.pts)}</td></tr>`).join('') + '</tbody></table>'
+    : '<div class="empty">データがありません</div>';
+  lastTables.gaiItem = [['順位', 'コード', '名称', '区分', '算定回数', 'レセプト', '点数'], ...top.map((e, i) => [i + 1, e.code, codeName(e.code), SHINRYO_SHIKIBETSU[e.diag] || e.diag, e.times, e.recs.size, e.pts])];
+}
+
 const LIST_COLS = [
   ['reNo', 'レセ番号', 'n'], ['kikan', '審査', ''], ['ymk', '診療月', ''], ['karte', 'カルテ', ''], ['name', '氏名', ''],
   ['age', '年齢', 'n'], ['nyugai', '入外', ''], ['shubetsu', '種別', ''], ['cat', '区分', ''], ['insNo', '保険者番号', ''],
@@ -3246,8 +3725,9 @@ function renderList() {
   const { key, dir } = listSort;
   list.sort((a, b) => { const x = a[key], y = b[key]; return (x > y ? 1 : x < y ? -1 : 0) * dir; });
   let h = `<table><thead><tr>${LIST_COLS.map(c => `<th class="sort ${c[2]}" data-sort="${c[0]}">${c[1]}${key === c[0] ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>`;
-  for (const r of list) {
-    const idx = receipts.indexOf(r);
+  const LIST_MAX = 2000;
+  for (const r of list.slice(0, LIST_MAX)) {
+    const idx = ridx(r);
     h += `<tr data-idx="${idx}" style="cursor:pointer">${LIST_COLS.map(c => {
       let v = r[c[0]];
       if (c[0] === 'ratio') v = `${v}% <span class="tag ${r.ratioSrc}">${r.ratioSrc === 'cfg' ? '設定' : r.ratioSrc === 'uke' ? 'UKE' : '既定'}</span>`;
@@ -3257,7 +3737,7 @@ function renderList() {
       return `<td class="${c[2]}">${v}</td>`;
     }).join('')}</tr>`;
   }
-  $('#tblList').innerHTML = list.length ? h + '</tbody></table>' : '<div class="empty">🌱 該当するレセプトがないよ</div>';
+  $('#tblList').innerHTML = list.length ? (list.length > LIST_MAX ? `<div class="muted" style="margin-bottom:6px">⚡ ${fmt(list.length)}件のうち先頭${fmt(LIST_MAX)}件を表示（検索・並べ替え・CSVは全件が対象）</div>` : '') + h + '</tbody></table>' : '<div class="empty">🌱 該当するレセプトがないよ</div>';
   lastTables.list = [LIST_COLS.map(c => c[1]).concat(['割合根拠']), ...list.map(r => LIST_COLS.map(c => r[c[0]]).concat([r.ratioLabel + (r.futanSrc ? '/' + r.futanSrc : '')]))];
 }
 
@@ -3307,13 +3787,13 @@ function renderConfig() {
   $('#oRehaPrefix').value = (config.rehaPrefixes || []).join(',');
   $('#oRehaName').checked = !!config.rehaByName;
   $('#namesCount').textContent = fmt(Object.keys(config.names).length) + '件';
-  renderNames();
+  renderNames(); if (typeof renderMeetCfg === 'function' && $('#facCfg')) renderMeetCfg();
   $('#tblDefaults').innerHTML = Object.keys(config.defaults).map(k =>
     `<tr><td>${esc(k)}</td><td><input type="number" min="0" max="100" data-def="${esc(k)}" value="${config.defaults[k]}"> %</td></tr>`).join('');
 
   ruleTable('#tblInsurers', 'insurers', [['key', '保険者番号', 'text', 120], ['match', '一致', 'match'], ['ratio', '負担割合%', 'number'], ['memo', 'メモ', 'text']]);
   ruleTable('#tblKohiRules', 'kohi', [['key', '負担者番号/法別', 'text', 120], ['match', '一致', 'match'], ['ratio', '負担割合%', 'number'], ['cap', '月上限額(円)', 'number'], ['memo', 'メモ', 'text']]);
-  ruleTable('#tblWatch', 'watch', [['name', '項目名', 'text', 170], ['keys', 'キーワード（名前に含む）', 'text', 190], ['codes', 'コード（9桁）', 'text', 120], ['base', '分母（対象）', WATCH_BASES], ['group', '区分', [['医事', '🧾 医事'], ['連携', '🤝 連携']]], ['memo', 'メモ', 'text', 120]]);
+  ruleTable('#tblWatch', 'watch', [['name', '項目名', 'text', 170], ['keys', 'キーワード（名前に含む・YJ:・区分:）', 'text', 300], ['codes', 'コード（9桁）', 'text', 120], ['base', '分母（対象）', WATCH_BASES], ['group', '区分', [['医事', '🧾 医事'], ['連携', '🤝 連携']]], ['memo', 'メモ', 'text', 120]]);
   $('#oLongStay').value = config.longStayDays || 90;
   ruleTable('#tblBeds', 'beds', [['from', '適用開始（年月）', 'month', 150], ['acute', '急性期の床数', 'number', 100], ['kaifuku', '回復期の床数', 'number', 100], ['memo', 'メモ', 'text', 300]]);
   ruleTable('#tblTeams', 'teams', [['name', 'チーム名', 'text', 120], ['doctors', '医師（カンマ区切り）', 'text', 420], ['memo', 'メモ', 'text', 140]]);
@@ -3339,6 +3819,7 @@ function ruleTable(id, listKey, cols) {
 }
 
 function configChanged(rerenderCfg = true) {
+  cfgVer++;
   saveConfigLocal();
   $('#cfgState').textContent = cfgFileHandle ? `編集中：${cfgFileHandle.name}（未保存の変更あり）` : 'ブラウザに保持中';
   if (rerenderCfg) renderConfig();
@@ -3374,7 +3855,11 @@ async function loadFiles(files) {
       }
       const { info, list } = parseUke(text, file.name);
       if (!list.length) { msg(`${esc(file.name)}：REレコードが見つかりません（UKEファイルではない可能性）`); continue; }
-      if (fileInfos.some(f => f.fileName === file.name && f.count === info.count && f.points === info.points)) { msg(`${esc(file.name)}：同じファイルが読込済みのためスキップしました`); continue; }
+      // 同じファイルかどうかは「中身」で判定する（電子カルテによってはファイル名がいつも同じ・コピーで名前だけ変わる、があるため）
+      info.hash = contentHash(text);
+      const dup = fileInfos.find(f => f.hash === info.hash);
+      if (dup) { msg(`${esc(file.name)}：中身が同じファイル（${esc(dup.fileName)}）を読込済みのためスキップしました`); continue; }
+      if (fileInfos.some(f => f.fileName === file.name)) msg(`ℹ️ ${esc(file.name)}：同じ名前のファイルがありますが、中身が違うので別のファイルとして読み込みました`);
       fileInfos.push(info); receipts.push(...list);
       if (info.goCount != null && info.goPoints === info.points && info.goCount !== info.count)
         msg(`🟡 ${esc(file.name)}：点数はGOレコードとぴったり一致（${fmt(info.points)}点）＝読み落としなし。件数だけ ${fmt(info.goCount)}件／${fmt(info.count)}件と差がありますが、GOの総件数の数え方（公費併用分など）の違いと考えられ、金額の集計には影響しません。`, 'panel');
@@ -3486,6 +3971,8 @@ function switchTab(t) {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hidden', s.id !== 't-' + t));
   $('#loadPanel').classList.toggle('hidden', t === 'cfg');
+  $('#topFilters').classList.toggle('qmode', t === 'query');
+  if (dirtyTabs.has(t)) { dirtyTabs.delete(t); busy('⏳ 集計中…', LAZY_TABS[t]); }
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) switchTab(b.dataset.t); });
 $('#t-kubun').addEventListener('click', e => { const el = e.target.closest('[data-kubun]'); if (el) showKubunCodes(el.dataset.kubun, el.dataset.sub || ''); });
@@ -3523,7 +4010,7 @@ $('#btnSample').onclick = async () => {
   recalcAll();
 };
 $('#btnClear').onclick = () => { opes = []; opeFiles = []; opeKeys.clear(); receipts = []; fileInfos = []; satei = { zogn: [], henr: [], hen: [], files: [] }; dropOpen = null; lastLoadNote = ''; $('#msgs').innerHTML = ''; renderAll(); };
-['#fNyugai', '#fYm', '#fKikan', '#fDept'].forEach(s => $(s).addEventListener('change', renderAll));
+['#fNyugai', '#fYm', '#fKikan', '#fDept', '#fHosp'].forEach(s => $(s).addEventListener('change', renderAll));
 $('#q').addEventListener('input', renderList);
 $('#insOnlyUnset').addEventListener('change', renderIns);
 ['#mAxis', '#mMetric'].forEach(x => $(x).addEventListener('change', renderMonth));
@@ -3608,9 +4095,16 @@ document.getElementById('t-cfg').addEventListener('change', e => {
 $('#btnCfgOpen').onclick = openConfig;
 $('#btnRateReset').onclick = () => { if (confirm('制度の金額表を初期値に戻しますか？')) { config.rateTables = deepCopy(DEFAULT_RATE_TABLES); configChanged(); } };
 $('#btnMaster').onclick = () => $('#masterIn').click();
-$('#btnReport').onclick = openReport;
-$('#btnMeeting').onclick = () => openMeeting();
-$('#btnExcel').onclick = exportExcel;
+/* ⏳ 重い処理の前に「集計中」を出す（大量データのとき固まって見えないように） */
+function busy(msg, fn) {
+  if (receipts.length < 20000) return fn();
+  let el = $('#busyMsg'); if (!el) { el = document.createElement('div'); el.id = 'busyMsg'; el.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.6);font-size:18px;font-weight:700;color:#17653f'; document.body.appendChild(el); }
+  el.textContent = msg; el.style.display = 'flex';
+  setTimeout(() => { try { fn(); } finally { el.style.display = 'none'; } }, 40);
+}
+$('#btnReport').onclick = () => busy(`⏳ ${fmt(receipts.length)}件を集計中…（少し待ってね）`, openReport);
+$('#btnMeeting').onclick = () => busy(`⏳ ${fmt(receipts.length)}件を集計中…`, openMeeting);
+$('#btnExcel').onclick = () => busy(`⏳ ${fmt(receipts.length)}件をExcelにまとめ中…`, exportExcel);
 $('#btnReportClose').onclick = closeReport;
 $('#btnPrint').onclick = () => { refreshReport(); document.body.classList.add('rp-open'); window.print(); };
 window.addEventListener('afterprint', () => document.body.classList.remove('rp-open'));
@@ -3625,9 +4119,9 @@ $('#masterIn').addEventListener('change', e => { loadFiles([...e.target.files]);
 $('#btnNamesClear').onclick = () => {
   const nu = Object.keys(config.namesUser || {}).length;
   if (!confirm(`名称辞書のマスター由来の名前をクリアしますか？（マスターを読み直せば復活します）${nu ? `\n✏️手入力の ${nu}件は残します。` : ''}`)) return;
-  const keepN = {}, keepI = {};
-  for (const c of Object.keys(config.namesUser || {})) { if (config.names[c]) keepN[c] = config.names[c]; if (config.icd[c]) keepI[c] = config.icd[c]; }
-  config.names = keepN; config.icd = keepI; configChanged(false); renderNames();
+  const keepN = {}, keepI = {}, keepY = {}, keepK = {};
+  for (const c of Object.keys(config.namesUser || {})) { if (config.names[c]) keepN[c] = config.names[c]; if (config.icd[c]) keepI[c] = config.icd[c]; if (config.yj[c]) keepY[c] = config.yj[c]; if (config.drugKb[c]) keepK[c] = config.drugKb[c]; }
+  config.names = keepN; config.icd = keepI; config.yj = keepY; config.drugKb = keepK; configChanged(false); renderNames();
 };
 $('#cfgIn').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -3639,7 +4133,7 @@ $('#btnCfgSave').onclick = saveConfig;
 $('#btnCfgDl').onclick = downloadConfig;
 $('#btnWatchReset').onclick = () => { if (confirm('算定状況のチェック項目を初期の内容に戻しますか？')) { config.watch = deepCopy(DEFAULT_WATCH); configChanged(); } };
 $('#btnDeptReset').onclick = () => { if (confirm('診療科のまとめ方を初期の7科に戻しますか？')) { config.depts = deepCopy(DEFAULT_DEPTS); configChanged(); } };
-$('#btnCfgReset').onclick = () => { if (confirm('設定を初期状態に戻しますか？')) { config = deepCopy(DEFAULT_CONFIG); cfgFileHandle = null; configChanged(); } };
+$('#btnCfgReset').onclick = () => { if (confirm('設定を初期状態に戻しますか？')) { config = normalizeConfig({}); cfgFileHandle = null; configChanged(); } };
 
 // 自費
 $('#btnJihiFile').onclick = () => $('#jihiIn').click();
@@ -3915,25 +4409,26 @@ var NM_MAX = 400;
 function renderNames() {
   const box = $('#nmTable'); if (!box) return;
   const used = usedCodes(), show = $('#nmShow').value, kind = $('#nmKind').value, q = $('#nmQ').value.trim().toLowerCase();
-  const mode = (show === 'used' || show === 'empty') && !used.size ? 'dict' : show;   // レセプト未読込なら辞書の中身を出す
-  let codes = mode === 'used' || mode === 'empty' ? [...used.keys()] : Object.keys(config.names).concat(Object.keys(config.icd).filter(c => !config.names[c]));
+  const mode = (show === 'used' || show === 'empty' || show === 'noyj') && !used.size ? 'dict' : show;   // レセプト未読込なら辞書の中身を出す
+  let codes = mode === 'used' || mode === 'empty' || mode === 'noyj' ? [...used.keys()] : Object.keys(config.names).concat(Object.keys(config.icd).filter(c => !config.names[c]));
   if (mode === 'user') codes = Object.keys(config.namesUser || {});
   codes = [...new Set(codes)];
-  let rows = codes.map(c => ({ c, k: codeKind(c), nm: codeName(c), icd: codeKind(c) === '傷病名' ? icdOf(c) : '', n: used.get(c) || 0,
+  let rows = codes.map(c => ({ c, k: codeKind(c), nm: codeName(c), icd: codeKind(c) === '傷病名' ? icdOf(c) : codeKind(c) === '医薬品' ? yjOf(c) : '', kb: DRUG_KB[drugKbOf(c)] || '', n: used.get(c) || 0,
     src: (config.namesUser || {})[c] ? '✏️ 手入力' : config.names[c] ? '📚 マスター' : masterNames.has(c) ? '📚 マスター（読込中）' : '—' }));
   if (mode === 'empty') rows = rows.filter(r => !r.nm);
+  if (mode === 'noyj') rows = rows.filter(r => r.k === '医薬品' && !r.icd);
   if (kind) rows = rows.filter(r => r.k === kind);
   if (q) rows = rows.filter(r => r.c.includes(q) || r.nm.toLowerCase().includes(q) || r.icd.toLowerCase().includes(q));
   rows.sort((a, b) => b.n - a.n || a.c.localeCompare(b.c));
   const noName = [...used.keys()].filter(c => !codeName(c)).length;
   $('#nmInfo').innerHTML = `${fmt(rows.length)}件${rows.length > NM_MAX ? `（先頭${NM_MAX}件を表示・検索で絞ってね）` : ''}${used.size ? `　／　レセプトに出てくるコード ${fmt(used.size)}件のうち名前なし <a href="#" id="nmEmptyLnk" style="color:${noName ? '#d1495b' : 'inherit'}">${fmt(noName)}件</a>` : ''}`;
   if (!rows.length) { box.innerHTML = '<div class="empty">📝 該当するコードはありません</div>'; return; }
-  box.innerHTML = `<table><thead><tr><th>種類</th><th>コード</th><th>名前</th><th>ICD-10</th><th class="n">出現件数</th><th>出典</th><th></th></tr></thead><tbody>${rows.slice(0, NM_MAX).map(r => `<tr data-nmc="${esc(r.c)}">
+  box.innerHTML = `<table><thead><tr><th>種類</th><th>コード</th><th>名前</th><th>ICD-10／YJ</th><th class="n">出現件数</th><th>出典</th><th></th></tr></thead><tbody>${rows.slice(0, NM_MAX).map(r => `<tr data-nmc="${esc(r.c)}">
     <td class="muted">${r.k}</td><td>${esc(r.c)}</td>
     <td><input type="text" data-nmname value="${esc(r.nm)}" placeholder="（名前なし）" style="width:100%;min-width:260px${r.nm ? '' : ';background:#fff4f4'}"></td>
-    <td>${r.k === '傷病名' ? `<input type="text" data-nmicd value="${esc(r.icd)}" style="width:80px">` : ''}</td>
+    <td>${r.k === '傷病名' ? `<input type="text" data-nmicd value="${esc(r.icd)}" style="width:80px" placeholder="ICD-10">` : r.k === '医薬品' ? `<input type="text" data-nmyj value="${esc(r.icd)}" style="width:120px${r.icd ? '' : ';background:#fff4f4'}" placeholder="YJコード" title="薬価基準収載医薬品コード（12桁）。頭の数字が薬効分類">${r.kb ? ` <span class="tag" style="background:#fde8ec;color:#a3243b">${r.kb}</span>` : ''}` : ''}</td>
     <td class="n">${r.n ? fmt(r.n) : ''}</td><td class="muted">${r.src}</td>
-    <td>${config.names[r.c] || config.icd[r.c] ? '<button class="btn s del" data-nmdel>🗑️</button>' : ''}</td></tr>`).join('')}</tbody></table>`;
+    <td>${config.names[r.c] || config.icd[r.c] || config.yj[r.c] ? '<button class="btn s del" data-nmdel>🗑️</button>' : ''}</td></tr>`).join('')}</tbody></table>`;
 }
 function setName(code, name, icd) {
   code = code.trim(); if (!code) return;
@@ -3947,6 +4442,7 @@ $('#nmTable').addEventListener('change', e => {
   const code = tr.dataset.nmc;
   if (e.target.matches('[data-nmname]')) setName(code, e.target.value);
   else if (e.target.matches('[data-nmicd]')) setName(code, config.names[code] || e.target.closest('tr').querySelector('[data-nmname]').value, e.target.value);
+  else if (e.target.matches('[data-nmyj]')) { const v = e.target.value.trim().toUpperCase(); if (v) { config.yj[code] = v; config.namesUser[code] = 1; } else delete config.yj[code]; e.target.value = yjOf(code); e.target.style.background = e.target.value ? '' : '#fff4f4'; }
   else return;
   configChanged(false); $('#namesCount').textContent = fmt(Object.keys(config.names).length) + '件';
   const src = tr.cells[5]; if (src) src.textContent = config.namesUser[code] ? '✏️ 手入力' : masterNames.has(code) ? '📚 マスター（読込中）' : '—';
@@ -3955,7 +4451,7 @@ $('#nmTable').addEventListener('change', e => {
 $('#nmTable').addEventListener('click', e => {
   const b = e.target.closest('[data-nmdel]'); if (!b) return;
   const code = b.closest('tr').dataset.nmc;
-  delete config.names[code]; delete config.icd[code]; delete config.namesUser[code];
+  delete config.names[code]; delete config.icd[code]; delete config.yj[code]; delete config.drugKb[code]; delete config.namesUser[code];
   configChanged(false); renderNames(); $('#namesCount').textContent = fmt(Object.keys(config.names).length) + '件';
 });
 let nmTimer = 0;
@@ -3972,8 +4468,8 @@ $('#btnNamesAddOk').onclick = () => {
   $('#nmQ').value = c; $('#nmShow').value = 'dict'; configChanged(false); renderNames(); $('#namesCount').textContent = fmt(Object.keys(config.names).length) + '件';
 };
 $('#btnNamesCsv').onclick = () => {
-  const codes = [...new Set(Object.keys(config.names).concat(Object.keys(config.icd)))].sort();
-  downloadCsv('名称辞書.csv', [['コード', '名前', 'ICD-10', '種類', '出典']].concat(codes.map(c => [c, config.names[c] || '', config.icd[c] || '', codeKind(c), config.namesUser[c] ? '手入力' : 'マスター'])));
+  const codes = [...new Set(Object.keys(config.names).concat(Object.keys(config.icd), Object.keys(config.yj)))].sort();
+  downloadCsv('名称辞書.csv', [['コード', '名前', 'ICD-10またはYJ', '種類', '麻薬等の区分', '出典']].concat(codes.map(c => [c, config.names[c] || '', config.icd[c] || config.yj[c] || '', codeKind(c), DRUG_KB[config.drugKb[c]] || '', config.namesUser[c] ? '手入力' : 'マスター'])));
 };
 $('#btnNamesImp').onclick = () => $('#namesIn').click();
 $('#namesIn').onchange = async e => {
@@ -3984,7 +4480,10 @@ $('#namesIn').onchange = async e => {
   for (const line of txt.replace(/^﻿/, '').split(/\r?\n/)) {
     const f2 = parseCsvLine(line); const c = (f2[0] || '').trim();
     if (!/^\d{7,9}$/.test(c)) continue;   // 見出し行などは飛ばす
-    setName(c, f2[1] || '', f2[2] !== undefined && f2[2] !== '' ? f2[2] : undefined); n++;
+    const third = f2[2] !== undefined && f2[2] !== '' ? f2[2] : undefined;
+    if (codeKind(c) === '医薬品') { setName(c, f2[1] || ''); if (third) { config.yj[c] = third.trim().toUpperCase(); config.namesUser[c] = 1; } const kb = DRUG_KB_REV[(f2[4] || '').trim()]; if (kb) config.drugKb[c] = kb; }
+    else setName(c, f2[1] || '', third);
+    n++;
   }
   configChanged(false); renderNames(); $('#namesCount').textContent = fmt(Object.keys(config.names).length) + '件';
   alert(`📥 ${fmt(n)}件を取り込みました（手入力扱い）`);
@@ -4036,9 +4535,14 @@ function fyData(vals, covered, maxFy = 4) {
   });
   return { fys, rows };
 }
+/* 全体会議資料の色（経営戦略部の資料に合わせる：古い年度→新しい年度＝緑・青・黄・赤） */
+const MT_COLS = n => ['#70ad47', '#86abd9', '#ffcc33', '#f0544f'].slice(-n);
+const mtAvgCol = (n, j) => ['#4f8a2e', '#5b7fae', '#e3a600', '#c0302b'].slice(-n)[j];
+const MT_DASH = ['3 3', '9 5', '9 3 2 3', '2 3'];   // 新しい年度から順の、月平均の線の破線パターン
 function fyChartSvg(d, o = {}) {
-  const w = o.w || 1000, h = o.h || 360, L = 56, R = o.avg ? 150 : 14, T = 26, B = 30;
-  const fmtV = o.fmtV || fmt, n = d.rows.length;
+  const dt = !!o.dataTable, n = d.rows.length, rowH = 17;
+  const w = o.w || 1000, h = o.h || 360, L = dt ? 92 : 56, R = o.avg ? 150 : 14, T = 26, B = 30;
+  const fmtV = o.fmtV || fmt;
   const cols = o.colors || d.rows.map((r, i) => FY_PALETTE[n - 1 - i] || '#ccc');
   const ymax = Math.max(1, ...d.rows.flatMap(r => r.v.filter(x => x != null)));
   let ticks = niceTicks(ymax * 1.08, 5);
@@ -4046,8 +4550,9 @@ function fyChartSvg(d, o = {}) {
   const top = ticks.at(-1), fmtA = o.fmtA || (o.fmtV ? fmtV : f1);
   const Y = v => T + (h - T - B) * (1 - v / top), slot = (w - L - R) / 12, gap = 2;
   const bw = Math.min(26, (slot * 0.8 - gap * (n - 1)) / Math.max(1, n));
-  let s = `<svg viewBox="0 0 ${w} ${h + 26}" width="100%" role="img" style="display:block;font-family:inherit">`;
-  s += ticks.map(t => `<line x1="${L}" x2="${w - R}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="#e3e9e6"/><text x="${L - 7}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#7a8c85">${fmtV(t)}</text>`).join('');
+  const H = dt ? h + n * rowH + 4 : h + 26;
+  let s = `<svg viewBox="0 0 ${w} ${H}" width="100%" role="img" style="display:block;font-family:inherit">`;
+  s += ticks.map(t => `<line x1="${L}" x2="${w - R}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="${o.mt ? '#d9d9d9' : '#e3e9e6'}"${o.mt ? ' stroke-dasharray="4 3"' : ''}/><text x="${L - 7}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="${o.mt ? '#333' : '#7a8c85'}">${(o.fmtT || fmtV)(t)}</text>`).join('');
   if (o.unit) s += `<text x="${L - 7}" y="${T - 10}" text-anchor="end" font-size="11" font-weight="700" fill="#5d6f68">${esc(o.unit)}</text>`;
   FY_MONTHS.forEach((m, i) => {
     const gx = L + slot * i + (slot - (bw * n + gap * (n - 1))) / 2;
@@ -4055,18 +4560,37 @@ function fyChartSvg(d, o = {}) {
       const v = r.v[i]; if (v == null) return;
       const x = gx + j * (bw + gap), y = Y(v);
       s += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0, Y(0) - y).toFixed(1)}" rx="2" fill="${cols[j]}"${o.click ? ` data-fyclick="${fyKey(r.fy, m)}" style="cursor:pointer"` : ''}><title>${r.fy}年度 ${m}月：${fmtV(v)}${o.unitShort || ''}</title></rect>`;
-      if (j === n - 1 && o.labelNew !== false) s += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" font-size="${n > 2 ? 10 : 11}" font-weight="700" fill="#2b3d36">${fmtV(v)}</text>`;
+      if (j === n - 1 && o.labelNew !== false && !dt) s += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" font-size="${n > 2 ? 10 : 11}" font-weight="700" fill="#2b3d36">${fmtV(v)}</text>`;
     });
     s += `<text x="${(L + slot * i + slot / 2).toFixed(1)}" y="${h - 10}" text-anchor="middle" font-size="12" font-weight="700" fill="#3f5a50">${m}月</text>`;
   });
   s += `<line x1="${L}" x2="${w - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="#9fb3aa"/>`;
   if (o.avg) {
     const lab = [];
-    d.rows.forEach((r, j) => { if (r.avg == null) return; lab.push({ y: Y(r.avg), r, j }); s += `<line x1="${L}" x2="${w - R + 8}" y1="${Y(r.avg).toFixed(1)}" y2="${Y(r.avg).toFixed(1)}" stroke="${j === n - 1 ? '#15834c' : cols[j] === '#a9dc9b' ? '#6fb35d' : cols[j]}" stroke-width="${j === n - 1 ? 1.8 : 1.4}" stroke-dasharray="${j === n - 1 ? '' : '5 4'}"/>`; });
+    d.rows.forEach((r, j) => { if (r.avg == null) return; lab.push({ y: Y(r.avg), r, j });
+      const ac = o.mt ? mtAvgCol(n, j) : (j === n - 1 ? '#15834c' : cols[j] === '#a9dc9b' ? '#6fb35d' : cols[j]), da = o.mt ? MT_DASH[n - 1 - j] || '4 3' : (j === n - 1 ? '' : '5 4');
+      s += `<line x1="${L}" x2="${w - R + 8}" y1="${Y(r.avg).toFixed(1)}" y2="${Y(r.avg).toFixed(1)}" stroke="${ac}" stroke-width="${j === n - 1 ? 1.8 : 1.4}" stroke-dasharray="${da}"/>`; });
     lab.sort((a, b) => a.y - b.y); for (let i = 1; i < lab.length; i++) if (lab[i].y - lab[i - 1].y < 15) lab[i].y = lab[i - 1].y + 15;
-    s += lab.map(l => `<text x="${w - R + 12}" y="${(l.y + 4).toFixed(1)}" font-size="11" fill="#2b3d36"><tspan font-weight="700">${fmtA(l.r.avg)}</tspan><tspan fill="#6b7f77"> ${l.r.fy}年度平均</tspan></text>`).join('');
+    s += lab.map(l => `<text x="${w - R + 12}" y="${(l.y + 4).toFixed(1)}" font-size="11" fill="#2b3d36"><tspan font-weight="700">${fmtA(l.r.avg)}${o.avgUnit || ''}</tspan>${o.mt ? '' : `<tspan fill="#6b7f77"> ${l.r.fy}年度月平均</tspan>`}</text>`).join('');
   }
-  let lx = L; s += d.rows.map((r, j) => { const g = `<rect x="${lx}" y="${h + 8}" width="12" height="12" rx="3" fill="${cols[j]}"/><text x="${lx + 17}" y="${h + 18}" font-size="12" fill="#2b3d36">${r.fy}年度</text>`; lx += 92; return g; }).join('');
+  if (dt) {   // Excelの「データテーブル」風：棒の真下に年度×月の数字
+    const y0 = h - 26;
+    s += `<rect x="0" y="${y0 + 20}" width="${w - R}" height="${n * rowH}" fill="none" stroke="#c9d3cf"/>`;
+    d.rows.forEach((r, j) => {
+      const yy = y0 + 20 + j * rowH;
+      s += `<line x1="0" x2="${w - R}" y1="${yy}" y2="${yy}" stroke="#c9d3cf"/><rect x="5" y="${yy + 4}" width="9" height="9" rx="2" fill="${cols[j]}"/><text x="18" y="${yy + 12.5}" font-size="11" fill="#2b3d36">${r.fy}年度</text>`;
+      r.v.forEach((v, i) => { if (v != null) s += `<text x="${(L + slot * i + slot / 2).toFixed(1)}" y="${yy + 12.5}" text-anchor="middle" font-size="11" fill="#2b3d36"${o.click ? ` data-fyclick="${fyKey(r.fy, FY_MONTHS[i])}" style="cursor:pointer"` : ''}>${fmtV(v)}</text>`; });
+    });
+    for (let i = 0; i <= 12; i++) s += `<line x1="${(L + slot * i).toFixed(1)}" x2="${(L + slot * i).toFixed(1)}" y1="${y0 + 20}" y2="${y0 + 20 + n * rowH}" stroke="#c9d3cf"/>`;
+  } else {
+    if (o.mt) {   // 全体会議資料：棒と月平均の線を、下にまとめて並べる
+      const items = d.rows.map((r, j) => ({ t: `${r.fy}年度`, bar: cols[j] })).concat(o.avg ? d.rows.filter(r => r.avg != null).map(r => { const j = d.rows.indexOf(r); return { t: `${r.fy}年度月平均`, line: mtAvgCol(n, j), da: MT_DASH[n - 1 - j] || '4 3' }; }) : []);
+      const iw = (w - 40) / items.length; let lx = 20;
+      s += items.map(it => { const g = (it.bar ? `<rect x="${lx}" y="${h + 8}" width="22" height="11" fill="${it.bar}"/>` : `<line x1="${lx}" x2="${lx + 22}" y1="${h + 13.5}" y2="${h + 13.5}" stroke="${it.line}" stroke-width="1.8" stroke-dasharray="${it.da}"/>`) + `<text x="${lx + 27}" y="${h + 18}" font-size="12" fill="#222">${it.t}</text>`; lx += iw; return g; }).join('');
+    } else {
+      let lx = L; s += d.rows.map((r, j) => { const g = `<rect x="${lx}" y="${h + 8}" width="12" height="12" rx="3" fill="${cols[j]}"/><text x="${lx + 17}" y="${h + 18}" font-size="12" fill="#2b3d36">${r.fy}年度</text>`; lx += 92; return g; }).join('');
+    }
+  }
   return s + '</svg>';
 }
 function fyTableHtml(d, o = {}) {
@@ -4145,7 +4669,7 @@ function bedChartSvg(rows, o = {}) {
   const ser = BED_SERIES.filter(([w2, m]) => rows.some(r => r[w2][m] != null && r[w2].beds));
   const vals = ser.flatMap(([w2, m]) => rows.map(r => r[w2][m]).filter(v => v != null));
   if (!vals.length) return '<div class="empty">🛏️ ⚙️設定の「病床数」を入れると、病床稼働率のグラフが出ます</div>';
-  const lo = Math.max(0, Math.floor((Math.min(...vals) - 5) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
+  const lo = Math.max(0, Math.floor((Math.min(...vals) - 5) / 10) * 10 - (o.band ? 20 : 0)), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
   const Y = v => T + (h - T - B) * (1 - (v - lo) / (hi - lo)), X = i => L + (w - L - R) * (rows.length > 1 ? i / (rows.length - 1) : .5);
   let s = `<svg viewBox="0 0 ${w} ${h + 24}" width="100%" role="img" style="display:block;font-family:inherit">`;
   for (let v = lo; v <= hi; v += 10) s += `<line x1="${L}" x2="${w - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e3e9e6"/><text x="${L - 7}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#7a8c85">${v}%</text>`;
@@ -4162,6 +4686,12 @@ function bedChartSvg(rows, o = {}) {
   });
   ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
   s += ends.map(e => `<text x="${e.x + 8}" y="${e.y + 4}" font-size="11.5" font-weight="700" fill="${e.col === '#f2c21b' ? '#b38a00' : e.col}">${e.v.toFixed(1)}%</text>`).join('');
+  if (o.band) {   // 床数の期間を下に帯で
+    const segs = []; rows.forEach((r, i) => { const b = bedsFor(r.k); const tot = b ? b.acute + b.kai : 0; const last = segs.at(-1); if (last && last.tot === tot) last.to = i; else segs.push({ tot, from: i, to: i, k: r.k, b }); });
+    const half = rows.length > 1 ? (X(1) - X(0)) / 2 : 20, by = h - B - 26;
+    s += segs.filter(g => g.tot).map(g => { const x1 = X(g.from) - half + 2, x2 = X(g.to) + half - 2, cfg = (config.beds || []).map(b => String(b.from).replace('-', '')).filter(f => f <= g.k).sort().at(-1) || g.k;
+      return `<rect x="${x1.toFixed(1)}" y="${by}" width="${(x2 - x1).toFixed(1)}" height="20" fill="#fff" fill-opacity=".85" stroke="#d1495b"/><text x="${((x1 + x2) / 2).toFixed(1)}" y="${by + 14}" text-anchor="middle" font-size="11" fill="#d1495b">${g.tot}床${g.b.kai ? `（急性期${g.b.acute}・回復期${g.b.kai}）` : ''}　${cfg.slice(0, 4)}.${+cfg.slice(4)}～</text>`; }).join('');
+  }
   let lx = L; s += ser.map(([, , lab, col]) => { const g = `<line x1="${lx}" x2="${lx + 18}" y1="${h + 14}" y2="${h + 14}" stroke="${col}" stroke-width="2.5"/><circle cx="${lx + 9}" cy="${h + 14}" r="3.2" fill="${col}"/><text x="${lx + 24}" y="${h + 18}" font-size="12" fill="#2b3d36">${lab}</text>`; lx += 40 + lab.length * 12.5; return g; }).join('');
   return s + '</svg>';
 }
@@ -4184,55 +4714,161 @@ document.addEventListener('click', e => { if (!e.target.closest('[data-gobeds]')
 /* =========================================================
    🏛️ 全体会議資料（A4横・1ページ1グラフ）
    ========================================================= */
-const MEETING_SECTIONS = [['rev', '💴 診療報酬', true], ['ope', '🔪 手術件数（全体）', true], ['team', '🏅 チーム別の手術件数', true], ['beds', '🛏️ 病床稼働率・利用率', true], ['tbl', '📋 グラフの下に数値表', true], ['two', '🏅 チーム別は1ページに2チーム', true]];
+const MEETING_SECTIONS = [['rev', '💴 診療報酬（施設ごと）', true], ['ope', '🔪 手術件数（全体）', true], ['team', '🏅 チーム別の手術件数', true], ['cum', '📈 手術件数の累計', true], ['avg', '📈 手術の1日平均件数', true], ['beds', '🛏️ 病床稼働率・利用率', true], ['gairai', '🏥 平均外来数と初診数（施設ごと）', true], ['tbl', '📋 グラフの下に数値表', true], ['two', '🏅 チーム別は1ページに2チーム', false]];
 let reportMode = 'normal';
 function meetingMonth() { const ym = $('#fYm').value, { keys } = dataRange(); return keys.includes(ym) ? ym : keys.at(-1) || ''; }
-function revenueByMonth() {
+
+/* ---------- 🏥 施設（UKEのIRレコードの医療機関コードで分ける） ---------- */
+function facilities() {
+  const m = new Map();
+  for (const r of receipts) { const c = r.hosp || '-'; if (!m.has(c)) m.set(c, { code: c, raw: r.hospName || '', n: 0, inN: 0 }); const f = m.get(c); f.n++; if (r.nyugai === '入院') f.inN++; }
+  return [...m.values()].sort((a, b) => b.inN - a.inN || b.n - a.n).map(f => ({ ...f, name: (config.facilityNames || {})[f.code] || f.raw || `医療機関 ${f.code}` }));
+}
+const mainFacility = () => facilities()[0]?.code;   // 入院がいちばん多い施設＝手術室・病床の施設
+function revenueByMonth(fac) {
   const { keys } = dataRange(), ks = new Set(keys), m = new Map();
-  for (const r of baseAllMonths()) { const k = ymKey(r.ym); if (ks.has(k)) m.set(k, (m.get(k) || 0) + r.total + (r.mealAmount || 0)); }
+  for (const r of baseAllMonths()) { if (fac && (r.hosp || '-') !== fac) continue; const k = ymKey(r.ym); if (ks.has(k)) m.set(k, (m.get(k) || 0) + r.total + (r.mealAmount || 0)); }
   return { vals: m, keys };
 }
+/* 外来の稼働日と1日当り外来数（JDの受診日から） */
+function gairaiDays(fac, k) {
+  const cnt = new Map();
+  for (const r of baseAllMonths()) {
+    if (r.nyugai === '入院' || ymKey(r.ym) !== k || (fac && (r.hosp || '-') !== fac)) continue;
+    for (const d of r.jd || []) cnt.set(d, (cnt.get(d) || 0) + 1);
+  }
+  const vs = [...cnt.values()]; if (!vs.length) return null;
+  const sorted = [...vs].sort((a, b) => a - b), med = sorted[Math.floor(sorted.length / 2)];
+  const work = [...cnt.entries()].filter(([, v]) => v >= med * 0.2);   // 中央値の2割未満の日（休日の急患など）は稼働日に数えない
+  const total = vs.reduce((a, b) => a + b, 0);
+  return { days: work.length, perDay: total / Math.max(1, work.length), total };
+}
+function opeRoomDays(k) { return new Set(opes.filter(o => !isExcludedOpe(o) && o.ym === k).map(o => ymdLabel(o.date))).size; }
 function opeCountByMonth() {
   if (opes.length) { const m = new Map(); opes.filter(o => !isExcludedOpe(o)).forEach(o => m.set(o.ym, (m.get(o.ym) || 0) + 1)); return { vals: m, keys: rangeKeys(opeMonths()), src: '手術予定CSV（数える手術進捗のみ）' }; }
   const { keys } = dataRange(), ks = new Set(keys), m = new Map();
   for (const r of baseAllMonths()) { const k = ymKey(r.ym); if (!ks.has(k)) continue; const n = r.groups.filter(g => g.diag === '50' && g.lines[0].t === 'SI' && /^150/.test(g.lines[0].code)).reduce((a, g) => a + g.times, 0); if (n) m.set(k, (m.get(k) || 0) + n); }
   return { vals: m, keys, src: 'UKEの手術料（Kコードの算定回数）※手術予定CSVを読み込むと手術件数で出ます' };
 }
-const pctChg = (a, b) => b ? `${a >= b ? '＋' : '−'}${Math.abs((a - b) / b * 100).toFixed(1)}%` : '－';
+const pctChg = (a, b) => b ? `${a >= b ? '＋' : '▲'}${Math.abs((a - b) / b * 100).toFixed(1)}%` : '－';
+const dayChg = (a, b) => b == null ? '－' : `${a >= b ? '＋' : '▲'}${Math.abs(a - b).toFixed(1)}日`;
 function mtPage(title, sub, body, note = '') {
   return `<div class="mt-page"><div class="mt-head"><div class="mt-title">${title}</div>${sub ? `<div class="mt-sub">${sub}</div>` : ''}</div>${body}${note ? `<div class="mt-note">${note}</div>` : ''}</div>`;
 }
+const BLUES = n => ['#b4c7e7', '#8faadc', '#4f74c4', '#2f4f9e'].slice(-n);
+const CUM_COLS = n => ['#6aa84f', '#4f8fd6', '#f6c026', '#e8524a'].slice(-n);
+const man = v => (v / 1e6).toLocaleString('ja-JP', { maximumFractionDigits: v / 1e6 >= 100 ? 0 : 1, minimumFractionDigits: v / 1e6 >= 100 || v === 0 ? 0 : 1 });
+function cumData(d) { return { fys: d.fys, rows: d.rows.map(r => { let a = 0; const v = r.v.map(x => x == null ? null : (a += x)); return { ...r, v, avg: null }; }) }; }
+
+
+/* 📈 年度比較の折れ線（手術の1日平均件数など）：横＝4月〜3月、線＝年度 */
+function fyLineSvg(d, o = {}) {
+  const w = o.w || 1060, h = o.h || 430, L = 56, R = 20, T = 20, B = 30, n = d.rows.length, cols = o.colors || MT_COLS(n), fmtV = o.fmtV || f1;
+  const vals = d.rows.flatMap(r => r.v.filter(v => v != null)); if (!vals.length) return '<div class="empty">データがありません</div>';
+  const mn = Math.min(...vals), mx = Math.max(...vals), raw = Math.max(mx - mn, mx * 0.3, 0.5) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const st = o.step || [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= raw), lo = Math.max(0, Math.floor((mn - st) / st) * st), hi = Math.ceil((mx + st) / st) * st;
+  const Y = v => T + (h - T - B) * (1 - (v - lo) / (hi - lo)), slot = (w - L - R) / 12, X = i => L + slot * i + slot / 2;
+  let s = `<svg viewBox="0 0 ${w} ${h + 26}" width="100%" role="img" style="display:block;font-family:inherit">`;
+  for (let v = lo; v <= hi + 1e-9; v += st) s += `<line x1="${L}" x2="${w - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#d9d9d9" stroke-dasharray="4 3"/><text x="${L - 7}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#333">${v.toFixed(1)}</text>`;
+  FY_MONTHS.forEach((m, i) => { s += `<text x="${X(i).toFixed(1)}" y="${h - 8}" text-anchor="middle" font-size="12" font-weight="700" fill="#333">${m}月</text>`; });
+  d.rows.forEach((r, j) => {
+    const newest = j === n - 1, col = newest ? '#e8222b' : cols[j];
+    let path = '', pen = false;
+    r.v.forEach((v, i) => { if (v == null) { pen = false; return; } path += `${pen ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; });
+    s += `<path d="${path}" fill="none" stroke="${col}" stroke-width="${newest ? 2.6 : 1.8}"/>`;
+    r.v.forEach((v, i) => { if (v == null) return; s += `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${newest ? 4 : 3}" fill="${newest ? '#111' : col}" stroke="#fff" stroke-width="1"><title>${r.fy}年度 ${FY_MONTHS[i]}月：${fmtV(v)}</title></circle>` +
+      `<text x="${X(i).toFixed(1)}" y="${(Y(v) + (newest ? -9 : 15)).toFixed(1)}" text-anchor="middle" font-size="${newest ? 12 : 9.5}" font-weight="${newest ? 800 : 400}" fill="${newest ? '#111' : '#555'}">${fmtV(v)}</text>`; });
+  });
+  let lx = (w - n * 130) / 2; s += d.rows.map((r, j) => { const col = j === n - 1 ? '#e8222b' : cols[j]; const g = `<line x1="${lx}" x2="${lx + 24}" y1="${h + 14}" y2="${h + 14}" stroke="${col}" stroke-width="2.4"/><circle cx="${lx + 12}" cy="${h + 14}" r="3.5" fill="${j === n - 1 ? '#111' : col}"/><text x="${lx + 30}" y="${h + 18}" font-size="12.5" fill="#222">${r.fy}年度</text>`; lx += 130; return g; }).join('');
+  return s + '</svg>';
+}
+/* 🏥 平均外来数と初診数（施設ごと・月ごと）：1日あたり外来数と1日あたり初診数 */
+function gairaiTrend(fac, keys) {
+  return keys.map(k => {
+    const g = gairaiDays(fac, k);
+    let nNew = 0; for (const r of baseAllMonths()) if (r.nyugai !== '入院' && ymKey(r.ym) === k && (r.hosp || '-') === fac && isShoshin(r)) nNew++;
+    return { k, days: g ? g.days : 0, per: g ? g.perDay : null, newPer: g && g.days ? nNew / g.days : null };
+  });
+}
+function twoPanelSvg(rows, o = {}) {   // 上：1日外来数、下：1日初診数（2つの数字の大きさが違うので、軸を分けて上下に並べる）
+  const w = o.w || 1060, L = 56, R = 30, ph = 215, gap = 34, T = 18, B = 56, h = T + ph * 2 + gap + B, nX = rows.length;
+  const X = i => L + (w - L - R) * (nX > 1 ? i / (nX - 1) : .5);
+  const panel = (key, y0, col, lc, title) => {
+    const vs = rows.map(r => r[key]).filter(v => v != null); if (!vs.length) return '';
+    const mn = Math.min(...vs), mx = Math.max(...vs), raw = Math.max(mx - mn, mx * 0.2, 1) / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const st = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= raw) || raw;   // 目盛りは4〜5本くらいに
+    const lo = Math.max(0, Math.floor(mn / st) * st - st), hi = Math.ceil(mx / st) * st + st, Y = v => y0 + ph * (1 - (v - lo) / (hi - lo));
+    const fv = v => v < 20 ? (Math.round(v * 10) / 10).toFixed(1) : fmt(Math.round(v));
+    let s = `<text x="${L}" y="${y0 - 5}" font-size="12" font-weight="800" fill="${col}">${title}</text>`;
+    for (let v = lo; v <= hi + 1e-9; v += st) s += `<line x1="${L}" x2="${w - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#e3e3e3"/><text x="${L - 7}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#444">${st < 1 ? v.toFixed(1) : fmt(v)}</text>`;
+    let path = '', pen = false; rows.forEach((r, i) => { const v = r[key]; if (v == null) { pen = false; return; } path += `${pen ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; });
+    s += `<path d="${path}" fill="none" stroke="${col}" stroke-width="2"/>`;
+    rows.forEach((r, i) => { const v = r[key]; if (v == null) return; s += `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.4" fill="#fff" stroke="${col}" stroke-width="1.8"/><text x="${X(i).toFixed(1)}" y="${(Y(v) - 8).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${lc}">${fv(v)}</text>`; });
+    return s;
+  };
+  let s = `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" style="display:block;font-family:inherit">`;
+  s += panel('per', T + 6, '#3f6fb5', '#222', '1日外来数（平均）') + panel('newPer', T + ph + gap + 6, '#3f6fb5', '#e0322b', '1日初診数（平均）');
+  rows.forEach((r, i) => { const y = h - B + 12; s += `<text x="${X(i).toFixed(1)}" y="${y}" text-anchor="end" font-size="10" fill="#444" transform="rotate(-45 ${X(i).toFixed(1)} ${y})">${ymLabelK(r.k)}</text>`; });
+  return s + '</svg>';
+}
 function buildMeeting(opts) {
   const k = meetingMonth(); if (!k) return '<div class="empty">データがありません</div>';
-  const pages = [], filt = [$('#fDept').value, $('#fKikan').value].filter(Boolean).join('・');
-  const stamp = `<span class="mt-stamp">${ymLabelK(k)}　レセプトレンズ🔎${filt ? `（${esc(filt)}）` : ''}</span>`;
+  const pages = [], filt = [$('#fHosp').value ? facName($('#fHosp').value) : '', $('#fDept').value, $('#fKikan').value].filter(Boolean).join('・'), mon = +k.slice(4);
+  const stamp = `<span class="mt-stamp">＊速報値　${ymLabelK(k)}${filt ? `（${esc(filt)}）` : ''}</span>`;
   const fyRange = d => d.fys.length > 1 ? `${d.fys[0]}－${d.fys.at(-1)}年度` : `${d.fys[0]}年度`;
+  const NOTE_REV = '＊ 保険外収益を除く（自費健診，メディカルチェック，予防接種，診断書作成料，各種証明書料 等）。診療報酬＝保険診療の点数×10円＋入院時食事療養費（UKEの診療年月ベース）。';
   if (opts.rev) {
-    const { vals, keys } = revenueByMonth(), d = fyData(vals, keys, 3), man = v => (v / 1e6).toLocaleString('ja-JP', { maximumFractionDigits: v / 1e6 >= 100 ? 0 : 1, minimumFractionDigits: v / 1e6 >= 100 || v === 0 ? 0 : 1 });
-    const cur = vals.get(k) || 0, pm = vals.get(ymPrev(k, 1)), py = vals.get(ymPrev(k, 12));
-    const box = `<div class="mt-call">${+k.slice(4)}月の診療報酬は <b>${man(cur)}百万円</b>（前月比 ${pm ? pctChg(cur, pm) : '－'}、前年同月比 ${py ? pctChg(cur, py) : '－'}）</div>`;
-    pages.push(mtPage(`${fyRange(d)}　診療報酬`, stamp, box + fyChartSvg(d, { w: 1060, h: opts.tbl ? 380 : 440, fmtV: man, unit: '百万円', avg: true }) + (opts.tbl ? fyTableHtml(d, { fmtV: man, cls: 'rt mt-t' }) : ''),
-      '＊診療報酬＝保険診療の点数×10円＋入院時食事療養費（UKEの診療年月ベース・返戻の再請求分は除く）。保険外収益（自費健診・予防接種・文書料など）は含みません。'));
+    const fac = facilities(), main = mainFacility();
+    const hpSel = $('#fHosp').value;
+    const list = hpSel ? fac.filter(f => f.code === hpSel) : (fac.length > 1 ? [{ code: null, name: (config.facilityNames || {})['全体'] || '法人全体' }] : []).concat(fac);
+    for (const f of list) {
+      const { vals, keys } = revenueByMonth(f.code), d = fyData(vals, keys, 3);
+      const cur = vals.get(k) || 0, pm = vals.get(ymPrev(k, 1)), py = vals.get(ymPrev(k, 12));
+      let line2 = '';
+      if (f.code) {
+        const g = gairaiDays(f.code, k), gp = gairaiDays(f.code, ymPrev(k, 1)), gy = gairaiDays(f.code, ymPrev(k, 12));
+        const bits = [];
+        if (f.code === main && opes.length) { const od = opeRoomDays(k), odp = opeRoomDays(ymPrev(k, 1)); bits.push(`稼働日(手術室)は前月比 ${odp ? dayChg(od, odp) : '－'}（${od}日）`); }
+        if (g && g.total) { bits.push(`外来の稼働日は前月比 ${gp ? dayChg(g.days, gp.days) : '－'}（${g.days}日）`); bits.push(`1日当り外来数は${fmt(Math.round(g.perDay))}人（前年同月比 ${gy ? pctChg(g.perDay, gy.perDay) : '－'}）`); }
+        line2 = bits.length ? `<br><span class="mt-call2">${bits.join('，')}</span>` : '';
+      }
+      const box = `<div class="mt-call">${esc(f.name)}の${mon}月は <b>${man(cur)}百万</b>（前月比 ${pm ? pctChg(cur, pm) : '－'}、前年比 ${py ? pctChg(cur, py) : '－'}）${line2}</div>`;
+      pages.push(mtPage(`${fyRange(d)}　${esc(f.name)}　診療報酬`, stamp, box + fyChartSvg(d, { w: 1060, h: opts.tbl ? 370 : 430, fmtV: man, fmtT: v => fmt(v / 1e6), unit: '百万', avg: true, avgUnit: '百万', mt: true, colors: MT_COLS(d.rows.length) }) + (opts.tbl ? fyTableHtml(d, { fmtV: man, cls: 'rt mt-t', colors: MT_COLS(d.rows.length) }) : ''), NOTE_REV));
+    }
   }
-  const opeChart = (d, cols, h) => fyChartSvg(d, { w: 1060, h, colors: cols, unitShort: '件' }) + (opts.tbl ? fyTableHtml(d, { colors: cols, cls: 'rt mt-t' }) : '');
-  if (opts.ope) {
-    const { vals, keys, src } = opeCountByMonth(), d = fyData(vals, keys, 4), cols = fyTeamColors('#3f6fb5', d.rows.length);
-    const cur = vals.get(k) || 0, pm = vals.get(ymPrev(k, 1)), py = vals.get(ymPrev(k, 12));
-    pages.push(mtPage('手術件数　全体', stamp, `<div class="mt-call">${+k.slice(4)}月の手術件数は <b>${fmt(cur)}件</b>（前月比 ${pm ? pctChg(cur, pm) : '－'}、前年同月比 ${py ? pctChg(cur, py) : '－'}）</div>` + opeChart(d, cols, opts.tbl ? 370 : 440), `＊集計元：${src}`));
-  }
-  if (opts.team && opes.length) {
+  const opeChart = (d, cols, h, title) => `<div class="mt-frame">${title ? `<div class="mt-ftitle">${title}</div>` : ''}${fyChartSvg(d, { w: 1060, h, colors: cols, unitShort: '件', dataTable: opts.tbl, mt: true })}</div>`;
+  let opeD = null;
+  if (opts.ope || opts.cum) { const oc = opeCountByMonth(); opeD = { ...oc, d: fyData(oc.vals, oc.keys, 3) }; }   // 診療報酬と同じく3年度
+  if (opts.ope) pages.push(mtPage('手術件数　全体', stamp, opeChart(opeD.d, MT_COLS(opeD.d.rows.length), 490), `＊集計元：${opeD.src}`));
+  if (opts.team && opes.length && (!$('#fHosp').value || $('#fHosp').value === mainFacility())) {
     const ts = teamFyAll().slice(1), per = opts.two ? 2 : 1;
     for (let i = 0; i < ts.length; i += per) {
       const grp = ts.slice(i, i + per);
-      const body = grp.map(t => { const cols = fyTeamColors(t.color, t.d.rows.length); return `<div class="mt-sub2">🏅 ${esc(t.name)}<span>${fmt(t.d.rows.at(-1)?.sum || 0)}件（${t.d.rows.at(-1)?.fy}年度累計）</span></div>` + fyChartSvg(t.d, { w: 1060, h: per === 2 ? (opts.tbl ? 190 : 240) : (opts.tbl ? 370 : 440), colors: cols, unitShort: '件' }) + (opts.tbl ? fyTableHtml(t.d, { colors: cols, cls: 'rt mt-t' + (per === 2 ? ' sm' : '') }) : ''); }).join('');
-      pages.push(mtPage(`手術件数　チーム別${ts.length > per ? `（${Math.floor(i / per) + 1}/${Math.ceil(ts.length / per)}）` : ''}`, stamp, body, `＊${config.teamBasis === 'shitou' ? '執刀医' : '主治医'}が所属するチームで集計。どのチームにも入っていない医師の手術は「その他」。`));
+      const body = grp.map(t => { const d3 = { fys: t.d.fys.slice(-3), rows: t.d.rows.slice(-3) }; return (per === 2 ? `<div class="mt-sub2">${esc(t.name)}</div>` : '') + opeChart(d3, MT_COLS(d3.rows.length), per === 2 ? 190 : 490); }).join('');
+      pages.push(mtPage(per === 2 ? '手術件数　チーム別' : esc(grp[0].name), stamp, body, `＊${config.teamBasis === 'shitou' ? '執刀医' : '主治医'}が所属するチームで集計。どのチームにも入っていない医師の手術は「その他」。`));
     }
   }
+  if (opts.cum) { const cd = cumData(opeD.d); pages.push(mtPage('累計', stamp, opeChart(cd, MT_COLS(cd.rows.length), 490), '＊4月からの手術件数の累計（年度ごと）')); }
+  if (opts.avg && opes.length && (!$('#fHosp').value || $('#fHosp').value === mainFacility())) {   // 手術の1日平均件数＝手術件数÷手術室の稼働日
+    const covered = rangeKeys(opeMonths()), m = new Map(); covered.forEach(k2 => { const dd = opeRoomDays(k2); if (dd) m.set(k2, (opeD.vals.get(k2) || 0) / dd); });
+    const ad = fyData(m, covered.filter(k2 => m.has(k2)), 3);
+    pages.push(mtPage('手術_1日平均件数', stamp, `<div class="mt-frame">${fyLineSvg(ad, { w: 1060, h: 450, colors: MT_COLS(ad.rows.length) })}</div>`, '＊1日平均件数＝その月の手術件数（数える手術進捗のみ）÷手術室の稼働日（手術のあった日数）'));
+  }
   if (opts.beds) {
-    const rows = bedStats();
-    pages.push(mtPage(`病床稼働率＆病床利用率：${ymLabelK(rows[0].k).replace('年', '.').replace('月', '')}～${ymLabelK(rows.at(-1).k).replace('年', '.').replace('月', '')}`, stamp,
-      bedChartSvg(rows, { w: 1060, h: opts.tbl ? 300 : 420 }) + (opts.tbl ? bedTableHtml(rows.slice(-12), 'rt mt-t sm') : ''),
-      '●病床稼働率＝［その日の終わり（24時）に入院している患者数＋その日に退院した患者数］÷病床数　●病床利用率＝その日の終わり（24時）に入院している患者数÷病床数<br>＊UKEの受診日（JD）と回復期リハ病棟入院料の算定回数から推計。退院日は翌月に入院レセプトがない入院の最終受診日（最新月は退院が確定しないため、利用率がやや高めに出ます）。表は直近12か月。'));
+    const rows = bedStats(), r2 = k2 => `${k2.slice(0, 4)}.${+k2.slice(4)}`;
+    pages.push(mtPage(`病床稼働率＆病床利用率（ベッド稼働率）：${r2(rows[0].k)}～${r2(rows.at(-1).k)}`, stamp,
+      `<div class="mt-frame">${bedChartSvg(rows, { w: 1060, h: opts.tbl ? 300 : 430, band: true })}</div>` + (opts.tbl ? bedTableHtml(rows.slice(-12), 'rt mt-t sm') : ''),
+      '●病床稼働率＝［その日の終わり(24時)に入院している患者数＋その日に退院した患者数］÷病床数　●病床利用率(当院でのベッド稼働率)＝その日の終わり(24時)に入院している患者数÷病床数<br>＊UKEの受診日（JD）と回復期リハ病棟入院料の算定回数から推計。最新月は退院が確定しないため、利用率がやや高めに出ます。'));
+  }
+
+  if (opts.gairai) {   // 平均外来数と初診数（外来のある施設ごと・直近23か月）
+    const { keys } = dataRange(), last = keys.indexOf(k), ks = keys.slice(Math.max(0, last - 22), last + 1);
+    const hpSel = $('#fHosp').value, fac = facilities().filter(f => (!hpSel || f.code === hpSel) && f.n > f.inN);
+    for (const f of fac) {
+      const rows = gairaiTrend(f.code, ks);
+      if (!rows.some(r => r.per)) continue;
+      pages.push(mtPage(`平均外来数と初診数（${esc(f.name)}）`, stamp, `<div class="mt-frame">${twoPanelSvg(rows, { w: 1060 })}</div>`, '＊1日外来数＝外来の延べ受診日数÷稼働日、1日初診数＝初診料のあるレセプト数÷稼働日。稼働日は受診数がその月の中央値の2割以上の日。データ抽出元：UKE（レセプト）'));
+    }
   }
   return pages.join('') || '<div class="empty">出す項目を選んでね</div>';
 }
@@ -4240,6 +4876,17 @@ function meetingFileName() { const k = meetingMonth(); return `全体会議資�
 function setPrintPage(landscape) {
   let st = $('#pageStyle'); if (!st) { st = document.createElement('style'); st.id = 'pageStyle'; document.head.appendChild(st); }
   st.textContent = landscape ? '@media print{@page{size:A4 landscape;margin:8mm}}' : '';
+}
+/* 🖨️ 会議用レポートのフッター（各ページの下に「レセプトレンズ🔎　1 / 2　📅集計月」） */
+function setReportFooter(period) {
+  let st = $('#pageStyle'); if (!st) { st = document.createElement('style'); st.id = 'pageStyle'; document.head.appendChild(st); }
+  // 薄い緑の角丸の帯＋緑の文字（左・中央・右の3つの枠をつなげて1本の帯にする）
+  const q = v => '"' + String(v).replace(/["\\]/g, '') + '"';
+  const box = 'font-size:8.5pt;font-weight:700;color:#17653f;background:#eefaf3;font-family:"Meiryo UI","Hiragino Sans",sans-serif;vertical-align:middle;margin:4mm 0 3mm;padding:0 5mm;-webkit-print-color-adjust:exact;print-color-adjust:exact';
+  st.textContent = `@media print{@page{size:A4 portrait;margin:11mm 11mm 15mm;` +
+    `@bottom-left{content:${q('💚 レセプトレンズ🔎')};${box};text-align:left;border-radius:3mm 0 0 3mm}` +
+    `@bottom-center{content:counter(page) " / " counter(pages);${box};text-align:center}` +
+    `@bottom-right{content:${q('📅 ' + period)};${box};text-align:right;border-radius:0 3mm 3mm 0}}}`;
 }
 function openMeeting() {
   if (!receipts.length) { alert('UKEファイルを読み込んでから出力してね'); return; }
@@ -4257,6 +4904,546 @@ function openMeeting() {
   $('#reportOverlay').classList.remove('hidden');
   document.body.style.overflow = 'hidden';
 }
+
+
+/* ⚙️ 全体会議資料の設定（施設名・年度目標） */
+function renderMeetCfg() {
+  const fb = $('#facCfg'); if (!fb) return;
+  const fac = facilities();
+  fb.innerHTML = fac.length ? `<table><thead><tr><th>医療機関コード</th><th>UKEの名称</th><th>表示名</th></tr></thead><tbody>${fac.length > 1 ? `<tr><td>全体</td><td class="muted">（全施設の合計）</td><td><input type="text" data-facname="全体" value="${esc((config.facilityNames || {})['全体'] || '')}" placeholder="法人全体"></td></tr>` : ''}${fac.map(f => `<tr><td>${esc(f.code)}</td><td class="muted">${esc(f.raw)}</td><td><input type="text" data-facname="${esc(f.code)}" value="${esc((config.facilityNames || {})[f.code] || '')}" placeholder="${esc(f.raw || '')}"></td></tr>`).join('')}</tbody></table>` : '<div class="muted">UKEを読み込むと施設が出ます</div>';
+}
+$('#facCfg').addEventListener('change', e => { const i = e.target.closest('[data-facname]'); if (!i) return; config.facilityNames = config.facilityNames || {}; if (i.value.trim()) config.facilityNames[i.dataset.facname] = i.value.trim(); else delete config.facilityNames[i.dataset.facname]; configChanged(false); });
+
+
+/* 💊 薬（YJ・区分）で拾う項目の注意書き */
+function drugWatchNote(items, list) {
+  if (!(items || []).some(watchUsesDrug)) return '';
+  const noYj = new Set();
+  for (const r of list || []) for (const d of r.details) if (d.t === 'IY' && !yjOf(d.code)) noYj.add(d.code);
+  return `<div class="note" style="margin:0 0 8px;padding:8px 12px;border-radius:10px;background:#f3f8ff;border:1px solid #cfe0f5;font-size:12.5px;line-height:1.7">
+    💊 <b>YJ（薬効分類）・区分で拾う項目</b>（抗菌薬・麻薬など）は、<b>飲み薬と注射</b>が対象です。<b>目薬（YJ 131）・塗り薬（263 化膿性疾患用剤など）・うがい薬などは別の分類なので拾いません。</b>
+    名前ではなくコードの分類で判定するので、新しい薬が出ても医薬品マスターを読み込めば自動で入ります。
+    ${noYj.size ? `<br><span style="color:#b5560b">⚠️ YJコードがわからない薬が <a href="#" data-goyj style="color:#b5560b;font-weight:700">${fmt(noYj.size)}種類</a> あります（医薬品マスターを読み込むか、📚名称辞書でYJを入力してください）</span>` : ''}</div>`;
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-goyj]')) return; e.preventDefault();
+  switchTab('cfg'); $('#nmShow').value = 'noyj'; $('#nmKind').value = ''; $('#nmQ').value = ''; renderNames();
+  setTimeout(() => $('#panelNames').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+});
+
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-watchadd]'); if (!b) return;
+  const t = { abx: { name: '抗菌薬（飲み薬・注射）', keys: WATCH_ABX, memo: 'YJの薬効分類で判定。目薬・塗り薬は含まない' }, mayaku: { name: '麻薬', keys: '区分:麻薬', memo: '医薬品マスターの麻薬区分で判定' }, kousei: { name: '向精神薬', keys: '区分:向精神薬', memo: '医薬品マスターの向精神薬区分で判定' } }[b.dataset.watchadd];
+  if ((config.watch || []).some(w => w.keys === t.keys)) { alert(`「${t.name}」はもう登録されています`); return; }
+  config.watch.push({ name: t.name, keys: t.keys, codes: '', base: 'all', group: '医事', memo: t.memo });
+  configChanged();
+});
+
+
+/* =========================================================
+   🔎 条件検索（かんたんDWH）
+   ・単位：レセプト／入院／患者
+   ・グループの中は OR（どれか）、グループ同士は AND（全部）。条件ごとに「除く」
+   ・テンプレート（config.queries）に保存 → 設定JSON・ファイル・コードで配れる
+   ========================================================= */
+const Q_VER = 1;
+const Q_UNITS = { receipt: '📄 レセプト（同じ月の中で）', stay: '🛏️ 入院（同じ入院の中で）', patient: '👤 患者（期間中のどこかで）' };
+const Q_PERIODS = { latest: '最新月', last3: '直近3か月', last6: '直近6か月', last12: '直近12か月', fy: '今年度', prevfy: '前年度', all: '読み込んだ全期間', fixed: '期間を指定' };
+const Q_KINDS = {
+  act: { label: '🩺 診療行為・薬・材料', ph: '名前の一部・コード9桁・YJ:611・区分:麻薬（カンマ区切りでどれか）' },
+  surg: { label: '🔪 手術（50番台）', ph: '術式名の一部・Kコードの9桁（カンマ区切りでどれか）' },
+  dis: { label: '📋 病名', ph: '病名の一部・傷病名コード・ICD:M17（カンマ区切りでどれか）' },
+  kubun: { label: '🧮 診療区分', ph: '2桁の診療識別（例：50,80）。1桁なら50番台などまとめて' },
+  age: { label: '🎂 年齢', ph: '' }, sex: { label: '🚻 性別', ph: '' },
+  doc: { label: '👨‍⚕️ 医師（手術予定CSV）', ph: '医師名（カンマ区切りでどれか）' },
+  team: { label: '🏅 チーム（手術予定CSV）', ph: '' },
+  ins: { label: '🏢 保険者番号', ph: '保険者番号の頭（例：06,39）' },
+  kohi: { label: '🧾 公費（法別番号）', ph: '負担者番号の頭2桁（例：12＝生活保護、54＝難病、21＝精神通院）' },
+  reha: { label: '🏃 リハ単位数（その月）', ph: '' },
+  pts: { label: '💯 点数', ph: '' }
+};
+const Q_CROSS = { '': 'なし', month: '📅 月', hosp: '🏢 施設', dept: '🏥 診療科', pref: '🗾 都道府県（住所）', nyugai: '🏨 入外', band: '🎂 年代', sex: '🚻 性別', cat: '🏢 保険区分', doc: '👨‍⚕️ 主治医（手術予定CSV）', team: '🏅 チーム（手術予定CSV）' };
+const newQuery = () => ({ id: '', ver: Q_VER, name: '', folder: '', memo: '', unit: 'receipt', period: { type: 'latest' }, filters: { nyugai: '', kikan: '', dept: '' }, groups: [{ conds: [{ kind: 'act', v: '' }] }], output: { cross: '' }, shared: false });
+let qState = newQuery(), qLoadedId = '', qResult = null, qUnlocked = false;
+
+/* ---------- 期間 ---------- */
+function qMonths(p) {
+  const { keys } = dataRange(); if (!keys.length) return [];
+  const last = keys.at(-1), t = (p && p.type) || 'latest';
+  const tail = n => keys.filter(k => k > ymPrev(last, n));
+  if (t === 'latest') return [last];
+  if (t === 'last3') return tail(3); if (t === 'last6') return tail(6); if (t === 'last12') return tail(12);
+  if (t === 'fy' || t === 'prevfy') { const fy = fyOf(last) - (t === 'prevfy' ? 1 : 0); return keys.filter(k => fyOf(k) === fy); }
+  if (t === 'fixed') { const f = String(p.from || '').replace('-', ''), to = String(p.to || '').replace('-', ''); return keys.filter(k => (!f || k >= f) && (!to || k <= to)); }
+  return keys;
+}
+const qPeriodLabel = (p, ms) => `${Q_PERIODS[p.type] || ''}${ms.length ? `（${ymLabelK(ms[0])}${ms.length > 1 ? '〜' + ymLabelK(ms.at(-1)) : ''}）` : '（該当月なし）'}`;
+
+/* ---------- 手術予定CSVとのつなぎ（患者番号＝カルテ番号、入院の多い施設のレセプトだけ） ---------- */
+const qPid = s => String(s || '').trim().replace(/^0+/, '');
+function qOpeIndex() {
+  const m = new Map(); m.main = opes.length ? mainFacility() : null; if (!opes.length) return m;   // 入院の多い施設は1回だけ調べる（大量データで遅くならないように）
+  for (const o of opes) { if (isExcludedOpe(o)) continue; const k = qPid(o.pid); if (!k) continue; if (!m.has(k)) m.set(k, []); m.get(k).push(o); }
+  return m;
+}
+function qOpesOf(item, idx) {
+  if (!idx.size) return [];
+  const main = idx.main, r0 = item.recs[0];
+  if (main && main !== '-' && (r0.hosp || '-') !== main) return [];
+  const list = idx.get(qPid(r0.karte)) || [];
+  const ms = new Set(item.months);
+  return list.filter(o => ms.has(o.ym));
+}
+
+/* ---------- 条件の判定 ---------- */
+const qSex = s => s === '1' || s === '男' ? '男' : s === '2' || s === '女' ? '女' : '不明';
+const qRehaUnits = r => r.groups.reduce((a, g) => a + g.lines.reduce((b, l) => b + (l.t === 'SI' && isReha(l.code) ? (l.times ?? g.times) : 0), 0), 0);
+const qTokens = v => String(v || '').split(/[,、]+/).map(x => x.trim()).filter(Boolean);
+function qActMatcher(v) {
+  const toks = qTokens(v), codes = new Set(toks.filter(t => /^\d{9}$/.test(t)));
+  const { words, yj, kb } = parseWatchKeys(toks.filter(t => !codes.has(t)).join(','));
+  const memo = new Map();
+  return l => {
+    if (l.t !== 'SI' && l.t !== 'IY' && l.t !== 'TO') return false;
+    let r = memo.get(l.code);
+    if (r === undefined) {
+      r = codes.has(l.code) || (words.length > 0 && words.some(w => (codeName(l.code) || '').includes(w)));
+      if (!r && l.t === 'IY' && (yj.length || kb.size)) { const y = yjOf(l.code); r = (!!y && yj.some(p => y.startsWith(p))) || kb.has(drugKbOf(l.code)); }
+      memo.set(l.code, r);
+    }
+    return r;
+  };
+}
+function qCompile(c) {
+  const k = c.kind;
+  if (k === 'act' || k === 'surg') { const mt = qActMatcher(c.v), onlySurg = k === 'surg'; if (!qTokens(c.v).length) return null;
+    return it => it.recs.some(r => r.groups.some(g => (!onlySurg || g.diag === '50') && g.lines.some(mt))); }
+  if (k === 'dis') {
+    const toks = qTokens(c.v); if (!toks.length) return null;
+    const icds = toks.filter(t => /^ICD\s*[:：]/i.test(t)).map(t => t.replace(/^ICD\s*[:：]\s*/i, '').toUpperCase());
+    const codes = new Set(toks.filter(t => /^\d{7}$/.test(t))), words = toks.filter(t => !/^ICD\s*[:：]/i.test(t) && !codes.has(t));
+    const hit = s => codes.has(s.code) || (icds.length && icds.some(p => icdOf(s.code).replace('.', '').startsWith(p.replace('.', '')))) || words.some(w => disName(s).includes(w));
+    return it => it.recs.some(r => (r.sy || []).some(s => (!c.opt || s.main) && hit(s)));
+  }
+  if (k === 'kubun') { const toks = qTokens(String(c.v).replace(/\s+/g, ',')); if (!toks.length) return null;
+    return it => it.recs.some(r => r.groups.some(g => toks.some(t => t.length === 1 ? g.diag.startsWith(t) : g.diag === t.padStart(2, '0')))); }
+  if (k === 'age') { const lo = c.v === '' || c.v == null ? -1 : +c.v, hi = c.v2 === '' || c.v2 == null ? 999 : +c.v2; if (lo < 0 && hi === 999) return null;
+    return it => { const a = it.recs[0].age; return a != null && a >= lo && a <= hi; }; }
+  if (k === 'sex') { if (!c.v) return null; return it => qSex(it.recs[0].sex) === c.v; }
+  if (k === 'kohi') { const toks = qTokens(String(c.v).replace(/\s+/g, ',')); if (!toks.length) return null; return it => it.recs.some(r => (r.ko || []).some(k2 => toks.some(t => String(k2.no || '').startsWith(t)))); }
+  if (k === 'reha') { const lo = c.v === '' || c.v == null ? -Infinity : +c.v, hi = c.v2 === '' || c.v2 == null ? Infinity : +c.v2; if (lo === -Infinity && hi === Infinity) return null;
+    return it => it.recs.some(r => { const u = qRehaUnits(r); return u >= lo && u <= hi; }); }   // どれかの月のリハ単位数が範囲内
+  if (k === 'ins') { const toks = qTokens(String(c.v).replace(/\s+/g, ',')); if (!toks.length) return null; return it => it.recs.some(r => toks.some(t => (r.insNo || '').startsWith(t))); }
+  if (k === 'pts') { const lo = c.v === '' || c.v == null ? -Infinity : +c.v, hi = c.v2 === '' || c.v2 == null ? Infinity : +c.v2; if (lo === -Infinity && hi === Infinity) return null;
+    return it => { const p = it.recs.reduce((a, r) => a + r.points, 0); return p >= lo && p <= hi; }; }
+  if (k === 'doc') { const names = qTokens(c.v).map(normDoc).filter(Boolean); if (!names.length) return null;
+    const pick = o => c.opt === 'shitou' ? [o.shitou] : c.opt === 'either' ? [o.shujii, o.shitou] : [o.shujii];
+    return (it, idx) => qOpesOf(it, idx).some(o => pick(o).some(d => { const nd = normDoc(d); return nd && names.some(n => nd === n || (n.length >= 2 && nd.startsWith(n))); })); }
+  if (k === 'team') { if (!c.v) return null; return (it, idx) => qOpesOf(it, idx).some(o => teamOf(o) === c.v); }
+  return null;
+}
+
+/* ---------- 実行 ---------- */
+function qItems(q, months) {
+  const ms = new Set(months), f = q.filters || {};
+  const recs = receipts.filter(r => ms.has(ymKey(r.ym)) && (!f.nyugai || r.nyugai === f.nyugai) && (!f.kikan || r.kikan === f.kikan) && (!f.dept || deptOf(r) === f.dept));
+  if (q.unit === 'receipt') return recs.map(r => ({ key: ridx(r), recs: [r], months: [ymKey(r.ym)] }));
+  const m = new Map();
+  for (const r of recs) {
+    if (q.unit === 'stay' && (r.nyugai !== '入院' || !r.admit)) continue;
+    const key = q.unit === 'stay' ? patKey(r) + '|' + ymdLabel(r.admit) : patKey(r);
+    if (!m.has(key)) m.set(key, { key, recs: [] }); m.get(key).recs.push(r);
+  }
+  return [...m.values()].map(it => { it.recs.sort((a, b) => ymKey(a.ym).localeCompare(ymKey(b.ym))); it.months = [...new Set(it.recs.map(r => ymKey(r.ym)))]; return it; });
+}
+function runQuery(q) {
+  const months = qMonths(q.period), idx = qOpeIndex();
+  const groups = (q.groups || []).map(g => (g.conds || []).map(c => ({ c, fn: qCompile(c) })).filter(x => x.fn)).filter(g => g.length);
+  const items = qItems(q, months);
+  const usesOpe = (q.groups || []).some(g => (g.conds || []).some(c => c.kind === 'doc' || c.kind === 'team')) || ['doc', 'team'].includes((q.output || {}).cross);
+  const pass = g => it => g.some(({ c, fn }) => { const r = fn(it, idx); return c.not ? !r : r; });
+  const hits = items.filter(it => groups.every(g => pass(g)(it)));
+  // 割合の分母：ふつうは全体。「グループ1だけ」にすると、例えば「骨折の患者のうち骨密度検査をした割合」になる
+  const base = (q.output || {}).rateBase === 'g1' && groups.length > 1 ? items.filter(pass(groups[0])) : items;
+  return { q, months, items: base.length, baseItems: base, hits, idx, usesOpe, nConds: groups.reduce((a, g) => a + g.length, 0) };
+}
+
+/* ---------- 画面：テンプレートの棚 ---------- */
+function qTemplates() { return config.queries || []; }
+function renderQueryBar() {
+  const sel = $('#qTpl'); if (!sel) return;
+  const byF = new Map(); qTemplates().forEach(t => { const f = t.folder || '（フォルダなし）'; if (!byF.has(f)) byF.set(f, []); byF.get(f).push(t); });
+  sel.innerHTML = '<option value="">（新しい検索）</option>' + [...byF.entries()].map(([f, ts]) => `<optgroup label="📁 ${esc(f)}">${ts.map(t => `<option value="${esc(t.id)}"${t.id === qLoadedId ? ' selected' : ''}>${t.shared ? '🏥' : '👤'} ${esc(t.name || '（名前なし）')}</option>`).join('')}</optgroup>`).join('');
+  const t = qTemplates().find(x => x.id === qLoadedId);
+  $('#qTplInfo').innerHTML = t ? `${t.shared ? `<span class="tag" style="background:#e8f3ff;color:#1a5fa8">🏥 共有テンプレート${qUnlocked ? '（ロック解除中）' : '（上書き不可）'}</span>` : '<span class="tag">👤 自分用</span>'} ${esc(t.memo || '')}${t.updated ? `　<span class="muted">更新 ${esc(t.updated)}</span>` : ''}` : '<span class="muted">条件を組んで「▶️ 検索」。よく使う条件は「💾 保存」でテンプレートにできます</span>';
+  $('#qUnlock').classList.toggle('hidden', !(t && t.shared && !qUnlocked));
+  $('#qDel').disabled = !t;
+}
+
+/* ---------- 画面：条件の編集 ---------- */
+function qCondHtml(c, gi, ci) {
+  const k = Q_KINDS[c.kind] || Q_KINDS.act, id = `data-g="${gi}" data-c="${ci}"`;
+  let val = '';
+  if (c.kind === 'reha') val = `<input type="number" ${id} data-f="v" value="${esc(c.v ?? '')}" style="width:80px" placeholder="下限"> 単位 〜 <input type="number" ${id} data-f="v2" value="${esc(c.v2 ?? '')}" style="width:80px" placeholder="上限"> 単位 <span class="muted">（1か月のレセプトでの合計）</span>`;
+  else if (c.kind === 'age') val = `<input type="number" ${id} data-f="v" value="${esc(c.v ?? '')}" style="width:70px" placeholder="下限"> 歳 〜 <input type="number" ${id} data-f="v2" value="${esc(c.v2 ?? '')}" style="width:70px" placeholder="上限"> 歳`;
+  else if (c.kind === 'pts') val = `<input type="number" ${id} data-f="v" value="${esc(c.v ?? '')}" style="width:100px" placeholder="下限"> 点 〜 <input type="number" ${id} data-f="v2" value="${esc(c.v2 ?? '')}" style="width:100px" placeholder="上限"> 点 <span class="muted">（入院・患者は合計点数）</span>`;
+  else if (c.kind === 'sex') val = `<select ${id} data-f="v"><option value="">選んでね</option>${['男', '女'].map(x => `<option${c.v === x ? ' selected' : ''}>${x}</option>`).join('')}</select>`;
+  else if (c.kind === 'team') val = `<select ${id} data-f="v"><option value="">選んでね</option>${(config.teams || []).map(t => t.name).filter(Boolean).concat([TEAM_OTHER]).map(x => `<option${c.v === x ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
+  else val = `<input type="text" ${id} data-f="v" value="${esc(c.v ?? '')}" placeholder="${esc(k.ph)}" style="flex:1;min-width:260px">`;
+  let opt = '';
+  if (c.kind === 'dis') opt = `<label class="nw"><input type="checkbox" ${id} data-f="opt" ${c.opt ? 'checked' : ''}> 主病名だけ</label>`;
+  if (c.kind === 'doc') opt = `<select ${id} data-f="opt">${[['shujii', '主治医'], ['shitou', '執刀医'], ['either', 'どちらか']].map(([v, l]) => `<option value="${v}"${(c.opt || 'shujii') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  return `<div class="q-cond${c.not ? ' not' : ''}">
+    <select ${id} data-f="kind">${Object.entries(Q_KINDS).map(([v, o]) => `<option value="${v}"${c.kind === v ? ' selected' : ''}>${o.label}</option>`).join('')}</select>
+    ${val}${opt}
+    <label class="nw q-not"><input type="checkbox" ${id} data-f="not" ${c.not ? 'checked' : ''}> 🚫 除く</label>
+    <label class="nw q-ask" title="テンプレートを実行するたびに、この条件の値を聞きます（DWHの起動パラメータと同じ）"><input type="checkbox" ${id} data-f="ask" ${c.ask ? 'checked' : ''}> ❓ 実行時に聞く</label>
+    <button class="btn s del" data-qdel="${gi}:${ci}" title="この条件を消す">✖️</button></div>`;
+}
+function renderQueryEditor() {
+  const q = qState, box = $('#qEditor'); if (!box) return;
+  const ms = qMonths(q.period);
+  const kikans = [...new Set(receipts.map(r => r.kikan).filter(Boolean))];
+  box.innerHTML = `
+  <div class="row" style="gap:14px;margin-bottom:10px">
+    <label>📅 期間 <select data-top="period">${Object.entries(Q_PERIODS).map(([v, l]) => `<option value="${v}"${q.period.type === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+    <span class="${q.period.type === 'fixed' ? '' : 'hidden'}"><input type="month" data-top="from" value="${esc(q.period.from || '')}"> 〜 <input type="month" data-top="to" value="${esc(q.period.to || '')}"></span>
+    <span class="muted">${qPeriodLabel(q.period, ms)}</span>
+  </div>
+  <div class="row" style="gap:14px;margin-bottom:12px">
+    <label>🔢 数える単位 <select data-top="unit">${Object.entries(Q_UNITS).map(([v, l]) => `<option value="${v}"${q.unit === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label>🏨 入外 <select data-top="nyugai"><option value="">すべて</option>${['入院', '外来'].map(x => `<option${q.filters.nyugai === x ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+    <label>🏦 審査支払 <select data-top="kikan"><option value="">すべて</option>${kikans.map(x => `<option${q.filters.kikan === x ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+    <label>🏥 診療科 <select data-top="dept"><option value="">すべて</option>${deptOrder().map(x => `<option${q.filters.dept === x ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+    <label>📊 内訳 <select data-top="cross">${Object.entries(Q_CROSS).map(([v, l]) => `<option value="${v}"${(q.output || {}).cross === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="nw" title="グループ1に当てはまるものを分母にして割合を出します（例：骨折の患者のうち骨密度検査をした割合）"><input type="checkbox" data-top="rateBase"${(q.output || {}).rateBase === 'g1' ? ' checked' : ''}> 割合の分母をグループ1に</label>
+    <label>× 列 <select data-top="cross2"${(q.output || {}).cross ? '' : ' disabled'}>${Object.entries(Q_CROSS).map(([v, l]) => `<option value="${v}"${(q.output || {}).cross2 === v ? ' selected' : ''}>${v ? l : 'なし（1つだけ）'}</option>`).join('')}</select></label>
+  </div>
+  ${q.unit === 'stay' ? '<div class="muted" style="margin:-6px 0 8px">🛏️ 入院単位は入院レセプトだけが対象です（同じ入院の月をまたいだ明細もまとめて判定）。</div>' : ''}
+  ${q.groups.map((g, gi) => `${gi ? '<div class="q-and">かつ（AND）</div>' : ''}
+    <div class="q-group"><div class="q-ghead">グループ${gi + 1}<span class="muted">　この中の条件の<b>どれか1つ</b>に当てはまる（OR）</span><span class="sp"></span>
+      <button class="btn s" data-qaddc="${gi}">➕ 条件（OR）</button>${q.groups.length > 1 ? `<button class="btn s del" data-qdelg="${gi}">🗑️ グループを消す</button>` : ''}</div>
+      ${g.conds.map((c, ci) => (ci ? '<div class="q-or">または（OR）</div>' : '') + qCondHtml(c, gi, ci)).join('')}</div>`).join('')}
+  <div class="q-desc" id="qDesc">📝 ${qDescribe(q)}</div>
+  <div class="row" style="margin-top:10px"><button class="btn s" id="qAddG">➕ グループを追加（AND）</button><span class="sp"></span>
+    <button class="btn s" id="qClear">🧹 条件をクリア</button><button class="btn pri" id="qRun">▶️ 検索</button></div>`;
+}
+function qSetTop(f, v) {
+  const q = qState;
+  if (f === 'period') q.period = { ...q.period, type: v };
+  else if (f === 'from' || f === 'to') q.period = { ...q.period, [f]: v };
+  else if (f === 'unit') q.unit = v;
+  else if (f === 'cross') q.output = { ...(q.output || {}), cross: v, ...(v ? {} : { cross2: '' }) };
+  else if (f === 'cross2') q.output = { ...(q.output || {}), cross2: v };
+  else if (f === 'rateBase') q.output = { ...(q.output || {}), rateBase: v ? 'g1' : '' };
+  else q.filters = { ...q.filters, [f]: v };
+}
+
+/* ---------- 画面：結果 ---------- */
+function qCrossKey(it, cross, idx) {
+  const r = it.recs[0];
+  if (cross === 'month') return ymLabelK(it.months[0]);
+  if (cross === 'hosp') return facName(r.hosp || '-');
+  if (cross === 'pref') return regionOf(r).pref || '不明（社保など）';
+  if (cross === 'dept') return deptOf(r);
+  if (cross === 'nyugai') return r.nyugai;
+  if (cross === 'band') return ageBand(r.age);
+  if (cross === 'sex') return qSex(r.sex);
+  if (cross === 'cat') return r.cat;
+  if (cross === 'doc' || cross === 'team') { const os = qOpesOf(it, idx); if (!os.length) return '（手術予定CSVに記録なし）'; const o = os[0]; return cross === 'doc' ? (o.shujii || '（主治医なし）') : teamOf(o); }
+  return '';
+}
+/* ---------- 一覧の列（DWHの「表示項目」）：選べる列と並び替え ---------- */
+const Q_COLS = [
+  ['first', '診療年月／最初の月', it => it.months[0], it => ymLabelK(it.months[0])],
+  ['admit', '入院日', it => it.recs[0].admit ? ymdLabel(it.recs[0].admit) : '', null],
+  ['last', '最後の月', it => it.months.at(-1), it => ymLabelK(it.months.at(-1))],
+  ['hosp', '施設', it => facName(it.recs[0].hosp || '-'), null],
+  ['karte', 'カルテ', it => it.recs[0].karte || '', null, 'pii'],
+  ['name', '氏名', it => it.recs[0].name || '', null, 'pii'],
+  ['age', '年齢', it => it.recs[0].age ?? '', null, 'n'],
+  ['sex', '性別', it => qSex(it.recs[0].sex), null],
+  ['nyugai', '入外', it => it.recs[0].nyugai, null],
+  ['dept', '診療科', it => deptOf(it.recs[0]), null],
+  ['cat', '保険区分', it => it.recs[0].cat || '', null],
+  ['ins', '保険者番号', it => it.recs[0].insNo || '', null],
+  ['dis', '主病名', it => { const s = (it.recs[0].sy || []).find(x => x.main) || (it.recs[0].sy || [])[0]; return s ? disName(s) : ''; }, null],
+  ['doc', '主治医（手術予定CSV）', (it, ctx) => { const o = qOpesOf(it, ctx.idx)[0]; return o ? o.shujii || '' : ''; }, null],
+  ['team', 'チーム（手術予定CSV）', (it, ctx) => { const o = qOpesOf(it, ctx.idx)[0]; return o ? teamOf(o) : ''; }, null],
+  ['surg', '手術（50番台の最初の術式）', it => { for (const r of it.recs) for (const g of r.groups) if (g.diag === '50' && g.lines[0].t === 'SI') return codeName(g.lines[0].code) || g.lines[0].code; return ''; }, null],
+  ['hit', '当たった明細の回数（診療行為・薬・手術の条件）', (it, ctx) => ctx.hitMt ? it.recs.reduce((a, r) => a + r.groups.reduce((b, g) => b + g.lines.reduce((x, l) => x + (ctx.hitMt(l, g) ? (l.times ?? g.times) : 0), 0), 0), 0) : '', null, 'n'],
+  ['hitqty', '当たった薬・材料の使用量（数量×回数）', (it, ctx) => ctx.hitMt ? +it.recs.reduce((a, r) => a + r.groups.reduce((b, g) => b + g.lines.reduce((x, l) => x + (l.t !== 'SI' && ctx.hitMt(l, g) ? (l.qty || 0) * (l.times ?? g.times) : 0), 0), 0), 0).toFixed(2) : '', null, 'n'],
+  ['reha', 'リハ単位数', it => it.recs.reduce((a, r) => a + qRehaUnits(r), 0), null, 'n'],
+  ['kohi', '公費', it => [...new Set(it.recs.flatMap(r => r.kohiNames || []))].join('・'), null],
+  ['pref', '都道府県（住所）', it => regionOf(it.recs[0]).pref || '', null],
+  ['nrec', 'レセプト数', it => it.recs.length, null, 'n'],
+  ['days', '実日数', it => it.recs.reduce((a, r) => a + (r.days || 0), 0), null, 'n'],
+  ['pts', '点数', it => it.recs.reduce((a, r) => a + r.points, 0), null, 'n']
+];
+const Q_COLS_DEFAULT = { receipt: ['first', 'karte', 'name', 'age', 'nyugai', 'dept', 'dis', 'pts'], stay: ['admit', 'last', 'karte', 'name', 'age', 'sex', 'nrec', 'dis', 'pts'], patient: ['first', 'last', 'karte', 'name', 'age', 'sex', 'nrec', 'dis', 'pts'] };
+const qColsOf = q => { const c = (q.output || {}).cols; return Array.isArray(c) && c.length ? c.filter(k => Q_COLS.some(x => x[0] === k)) : Q_COLS_DEFAULT[q.unit] || Q_COLS_DEFAULT.receipt; };
+const qMaskName = s => s ? String(s).slice(0, 1) + '＊＊' : '';
+
+/* 条件を文章にする（DWHの「検証」代わり：どういう条件か一目でわかるように） */
+function qDescribe(q) {
+  const ms = qMonths(q.period);
+  const condText = c => {
+    const k = Q_KINDS[c.kind]?.label.replace(/^\S+\s/, '') || c.kind;
+    let v;
+    if (c.kind === 'age') v = `${c.v || '〜'}歳${c.v2 ? '〜' + c.v2 + '歳' : c.v ? '以上' : ''}`.replace('〜歳〜', '〜');
+    else if (c.kind === 'pts') v = `${c.v || ''}点${c.v2 ? '〜' + c.v2 + '点' : c.v ? '以上' : ''}`;
+    else if (c.kind === 'reha') v = `${c.v || ''}単位${c.v2 ? '〜' + c.v2 + '単位' : c.v ? '以上' : ''}`;
+    else v = `「${c.v || '（未入力）'}」`;
+    return `${k}${c.kind === 'doc' ? `（${{ shitou: '執刀医', either: '主治医か執刀医' }[c.opt] || '主治医'}）` : ''}${c.kind === 'dis' && c.opt ? '（主病名）' : ''}が${v}${c.not ? 'では<b>ない</b>' : ''}${c.ask ? '❓' : ''}`;
+  };
+  const gs = q.groups.map(g => g.conds.map(condText)).filter(g => g.length);
+  return `📅 ${qPeriodLabel(q.period, ms)}の<b>${{ receipt: 'レセプト', stay: '入院', patient: '患者' }[q.unit]}</b>のうち、` +
+    (gs.length ? gs.map(g => g.length > 1 ? `（${g.join(' <b>または</b> ')}）` : g[0]).join(' <b>かつ</b> ') : '（条件なし＝全部）') +
+    [q.filters.nyugai && `／入外：${q.filters.nyugai}`, q.filters.kikan && `／審査支払：${esc(q.filters.kikan)}`, q.filters.dept && `／診療科：${esc(q.filters.dept)}`].filter(Boolean).join('');
+}
+
+/* 起動パラメータ（DWHと同じ）：❓のついた条件は、実行するたびに値を聞く */
+function qAskParams() {
+  for (const g of qState.groups) for (const c of g.conds) {
+    if (!c.ask) continue;
+    const lab = Q_KINDS[c.kind]?.label.replace(/^\S+\s/, '') || '';
+    if (c.kind === 'age' || c.kind === 'pts' || c.kind === 'reha') {
+      const a = prompt(`❓「${lab}」の範囲を入れてね（例：75〜 / 65〜74）`, `${c.v || ''}〜${c.v2 || ''}`); if (a == null) return false;
+      const [lo, hi] = a.split(/[〜~\-－,、]/); c.v = (lo || '').trim(); c.v2 = (hi || '').trim();
+    } else if (c.kind === 'sex') { const a = prompt(`❓「${lab}」：男 か 女`, c.v || ''); if (a == null) return false; c.v = a.trim(); }
+    else { const a = prompt(`❓「${lab}」の値を入れてね${Q_KINDS[c.kind]?.ph ? `\n（${Q_KINDS[c.kind].ph}）` : ''}`, c.v || ''); if (a == null) return false; c.v = a.trim(); }
+  }
+  return true;
+}
+
+function renderQueryResult() {
+  const box = $('#qResult'); if (!box) return;
+  if (!receipts.length) { box.innerHTML = '<div class="empty">🌱 UKEを読み込むと検索できます</div>'; return; }
+  if (!qResult) { box.innerHTML = '<div class="empty">▶️ 条件を組んで「検索」を押してね</div>'; ['qMonth', 'qCross', 'qList'].forEach(k => lastTables[k] = null); return; }
+  const { q, months, items, hits, idx, usesOpe, nConds } = qResult, u = q.unit;
+  const uLab = { receipt: 'レセプト', stay: '入院', patient: '患者' }[u], uU = { receipt: '件', stay: '件', patient: '人' }[u];
+  const pats = new Set(hits.map(it => patKey(it.recs[0]))), recN = hits.reduce((a, it) => a + it.recs.length, 0), pts = hits.reduce((a, it) => a + it.recs.reduce((b, r) => b + r.points, 0), 0);
+  const cards = [[`🔎 当てはまる${uLab}`, fmt(hits.length), uU, '#1a6fc4'], [(q.output || {}).rateBase === 'g1' && q.groups.length > 1 ? '📊 グループ1に対する割合' : '📊 全体に対する割合', items ? (hits.length / items * 100).toFixed(1) : '0', '%', '#20b26b'], ['👤 患者', fmt(pats.size), '人', '#6cc5f0'], ['📄 レセプト', fmt(recN), '件', '#ffb347'], ['💯 点数', fmt(pts), '点', '#ff8fb1']];
+  // 月別
+  const mm = new Map(months.map(k => [k, { n: 0, pats: new Set(), pts: 0, all: 0 }]));
+  for (const it of hits) { const k = it.months[0], m = mm.get(k); if (!m) continue; m.n++; m.pats.add(patKey(it.recs[0])); m.pts += it.recs.reduce((b, r) => b + r.points, 0); }
+  const allItems = qResult.baseItems || qItems(q, months); for (const it of allItems) { const m = mm.get(it.months[0]); if (m) m.all++; }
+  const mrows = [...mm.entries()], mmax = Math.max(1, ...mrows.map(([, m]) => m.n));
+  lastTables.qMonth = [['診療年月', `${uLab}（当てはまる）`, `${uLab}（全体）`, '割合%', '患者', '点数'], ...mrows.map(([k, m]) => [k, m.n, m.all, m.all ? +(m.n / m.all * 100).toFixed(1) : '', m.pats.size, m.pts])];
+  // 内訳（1つならリスト、2つなら行×列のクロス集計表）
+  const cross = (q.output || {}).cross, cross2 = (q.output || {}).cross2; let crossHtml = '';
+  const lab = k => Q_CROSS[k].replace(/^\S+\s/, '');
+  const ymNum = x => { const m = String(x).match(/^(\d{4})年(\d{1,2})月/); return m ? +m[1] * 100 + +m[2] : null; };   // 「2026年10月」を正しい順に並べる
+  const cmpLab = (x, y) => { const a = ymNum(x), b = ymNum(y); return a != null && b != null ? a - b : String(x).localeCompare(String(y), 'ja'); };
+  if (cross && cross2 && cross2 !== cross) {
+    const cm = new Map(), colKeys = new Map();
+    for (const it of hits) { const a = qCrossKey(it, cross, idx), b = qCrossKey(it, cross2, idx); if (!cm.has(a)) cm.set(a, new Map()); const row = cm.get(a); if (!row.has(b)) row.set(b, []); row.get(b).push(it); colKeys.set(b, (colKeys.get(b) || 0) + 1); }
+    const ordered = m => cross2 === 'month' || [...m.keys()].every(x => /^\d{4}年/.test(x)) ? [...m.keys()].sort(cmpLab) : [...m.entries()].sort((x, y) => y[1] - x[1]).map(x => x[0]);
+    const cks = ordered(colKeys), rks = [...cm.entries()].map(([k, row]) => [k, [...row.values()].reduce((a, l) => a + l.length, 0)]).sort((x, y) => cross === 'month' ? cmpLab(x[0], y[0]) : y[1] - x[1]).map(x => x[0]);
+    qCrossCache = new Map(); rks.forEach(a => cks.forEach(b => qCrossCache.set(a + '\u0001' + b, (cm.get(a).get(b) || []))));
+    lastTables.qCross = [[`${lab(cross)}＼${lab(cross2)}`, ...cks, '合計'], ...rks.map(a => [a, ...cks.map(b => (cm.get(a).get(b) || []).length), [...cm.get(a).values()].reduce((x, l) => x + l.length, 0)]), ['合計', ...cks.map(b => colKeys.get(b)), hits.length]];
+    crossHtml = `<div class="panel" style="margin:0;grid-column:1/-1"><h2>📊 クロス集計：${Q_CROSS[cross]} × ${Q_CROSS[cross2]}<span class="sp"></span><button class="btn s" data-csv="qCross">⬇️ CSV</button></h2>
+      <div class="scroll"><table><thead><tr><th>${esc(lab(cross))}＼${esc(lab(cross2))}</th>${cks.map(b => `<th class="n">${esc(b)}</th>`).join('')}<th class="n">合計</th></tr></thead><tbody>${rks.map(a => `<tr><td class="nw">${esc(a)}</td>${cks.map(b => { const n = (cm.get(a).get(b) || []).length; return `<td class="n"${n ? ` data-qcell="${esc(a + '\u0001' + b)}" style="cursor:pointer;color:#1a6fc4"` : ''}>${n ? fmt(n) : ''}</td>`; }).join('')}<td class="n"><b>${fmt([...cm.get(a).values()].reduce((x, l) => x + l.length, 0))}</b></td></tr>`).join('')}
+      <tr class="tot"><td>合計</td>${cks.map(b => `<td class="n">${fmt(colKeys.get(b))}</td>`).join('')}<td class="n">${fmt(hits.length)}</td></tr></tbody></table></div></div>`;
+  } else if (cross) {
+    const cm = new Map(); for (const it of hits) { const key = qCrossKey(it, cross, idx); if (!cm.has(key)) cm.set(key, []); cm.get(key).push(it); }
+    const crows = [...cm.entries()].sort((a, b) => cross === 'month' ? cmpLab(a[0], b[0]) : b[1].length - a[1].length);
+    lastTables.qCross = [[lab(cross), `${uLab}`, '割合%', '患者', '点数'], ...crows.map(([k, l]) => [k, l.length, +(l.length / Math.max(1, hits.length) * 100).toFixed(1), new Set(l.map(it => patKey(it.recs[0]))).size, l.reduce((a, it) => a + it.recs.reduce((b, r) => b + r.points, 0), 0)])];
+    qCrossCache = new Map(crows);
+    crossHtml = `<div class="panel" style="margin:0"><h2>📊 内訳：${Q_CROSS[cross]}<span class="sp"></span><button class="btn s" data-csv="qCross">⬇️ CSV</button></h2>
+      <div class="scroll"><table><thead><tr><th>${esc(lab(cross))}</th><th class="n">${uLab}</th><th class="n">割合</th><th class="n">患者</th><th class="n">点数</th></tr></thead><tbody>${crows.map(([k, l]) => `<tr data-qcross="${esc(k)}"><td>${esc(k)}</td><td class="n">${fmt(l.length)}</td><td class="n">${(l.length / Math.max(1, hits.length) * 100).toFixed(1)}%</td><td class="n">${fmt(new Set(l.map(it => patKey(it.recs[0]))).size)}</td><td class="n">${fmt(l.reduce((a, it) => a + it.recs.reduce((b, r) => b + r.points, 0), 0))}</td></tr>`).join('')}</tbody></table></div></div>`;
+  } else lastTables.qCross = null;
+  // 一覧（列は「🧱 列」で選べる・並び替え・個人情報を伏せる）
+  const actConds = q.groups.flatMap(g => g.conds).filter(c => (c.kind === 'act' || c.kind === 'surg') && !c.not && qTokens(c.v).length).map(c => ({ c, mt: qActMatcher(c.v) }));
+  const hitMt = actConds.length ? (l, g) => actConds.some(({ c, mt }) => (c.kind !== 'surg' || g.diag === '50') && mt(l)) : null;   // 「当たった明細」の判定
+  const LMAX = 2000, cols = qColsOf(q).map(k => Q_COLS.find(x => x[0] === k)), ctx = { idx, hitMt }, out = q.output || {}, mask = !!out.mask;
+  const cell = (c, it) => { let v = c[2](it, ctx); if (mask && c[4] === 'pii') v = c[0] === 'karte' ? maskKarte(v) : qMaskName(v); return v; };
+  const sk = out.sortKey && Q_COLS.find(x => x[0] === out.sortKey), dir = out.sortDir === 'asc' ? 1 : -1;
+  const list = [...hits].sort(sk ? (a, b) => { const x = sk[2](a, ctx), y = sk[2](b, ctx); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ja')) * dir; } : (a, b) => b.months[0].localeCompare(a.months[0]));
+  lastTables.qList = [cols.map(c => c[1]), ...list.map(it => cols.map(c => cell(c, it)))];
+  const lh = `<thead><tr>${cols.map(c => `<th${c[4] === 'n' ? ' class="n"' : ''}>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>` +
+    list.slice(0, LMAX).map(it => `<tr data-idx="${ridx(it.recs.at(-1))}">${cols.map(c => { const raw = cell(c, it), v = c[3] && !(mask && c[4] === 'pii') ? c[3](it) : raw; return c[4] === 'n' ? `<td class="n">${typeof v === 'number' ? fmt(v) : esc(v)}</td>` : `<td class="${c[0] === 'first' || c[0] === 'last' || c[0] === 'admit' ? 'nw' : ''}">${esc(v)}</td>`; }).join('')}</tr>`).join('');
+  const colPicker = `<details class="q-cols"><summary>🧱 列・並び替え</summary><div class="q-colgrid">${Q_COLS.map(c => `<label><input type="checkbox" data-qcol="${c[0]}"${qColsOf(q).includes(c[0]) ? ' checked' : ''}> ${esc(c[1])}</label>`).join('')}</div>
+    <div class="row" style="margin-top:6px">並び替え <select data-qsort><option value="">（新しい月から）</option>${Q_COLS.map(c => `<option value="${c[0]}"${out.sortKey === c[0] ? ' selected' : ''}>${esc(c[1])}</option>`).join('')}</select>
+    <select data-qsortdir><option value="desc"${out.sortDir !== 'asc' ? ' selected' : ''}>大きい順・新しい順</option><option value="asc"${out.sortDir === 'asc' ? ' selected' : ''}>小さい順・古い順</option></select>
+    <button class="btn s" data-qcolreset>↩️ 初期の列に戻す</button></div></details>`;
+  const opeNote = usesOpe ? `<div class="note-q">👨‍⚕️ 医師・チームは手術予定CSVの患者番号とカルテ番号でつないでいます。${opes.length ? `手術予定CSVに記録がある、同じ月（入院・患者単位は期間中）の手術だけが対象です（外来の保存療法などは医師がわかりません）。` : '<b>⚠️ 手術予定CSVが読み込まれていないので、医師・チームの条件には当てはまりません。</b>'}</div>` : '';
+  box.innerHTML = `
+    <div class="muted" style="margin-bottom:8px">期間：${qPeriodLabel(q.period, months)}　単位：${Q_UNITS[u]}　条件 ${nConds}個${q.filters.nyugai ? '　入外：' + q.filters.nyugai : ''}${q.filters.kikan ? '　審査支払：' + esc(q.filters.kikan) : ''}${q.filters.dept ? '　診療科：' + esc(q.filters.dept) : ''}</div>
+    ${opeNote}
+    <div class="cards" style="margin-bottom:12px">${cards.map(c => `<div class="card" style="--c:${c[3]}"><div class="k">${c[0]}</div><div class="v">${c[1]}<span class="u">${c[2]}</span></div></div>`).join('')}</div>
+    <div class="grid2" style="margin-bottom:14px">
+      <div class="panel" style="margin:0"><h2>📅 月別<span class="sp"></span><button class="btn s" data-csv="qMonth">⬇️ CSV</button></h2>
+        <div class="scroll"><table><thead><tr><th>診療年月</th><th class="n">${uLab}</th><th></th><th class="n">割合</th><th class="n">患者</th><th class="n">点数</th></tr></thead><tbody>${mrows.map(([k, m]) => `<tr data-qmonth="${k}"><td class="nw">${ymLabelK(k)}</td><td class="n">${fmt(m.n)}</td><td style="width:30%"><div style="height:9px;border-radius:5px;background:#1a6fc4;opacity:.75;width:${(m.n / mmax * 100).toFixed(1)}%"></div></td><td class="n">${m.all ? (m.n / m.all * 100).toFixed(1) + '%' : ''}</td><td class="n">${fmt(m.pats.size)}</td><td class="n">${fmt(m.pts)}</td></tr>`).join('')}</tbody></table></div>
+        <div class="muted" style="margin-top:4px">${u === 'receipt' ? 'レセプトの診療月' : u === 'stay' ? '入院単位は期間内の最初の月' : '患者単位は期間内の最初の月'}で数えています。割合＝同じ単位の全体（条件なし）に対する割合。</div></div>
+      ${crossHtml || '<div class="panel" style="margin:0"><h2>📊 内訳</h2><div class="muted">上の「📊 内訳」で、診療科・医師・チームなどの内訳を出せます。「× 列」も選ぶと、行×列のクロス集計表になります（例：主治医 × 月）。</div></div>'}
+    </div>
+    <div class="panel" style="margin:0"><h2>📋 当てはまる${uLab}の一覧（${fmt(hits.length)}${uU}）<span class="sp"></span><label class="nw" style="font-size:12px;font-weight:400"><input type="checkbox" data-qmask${mask ? ' checked' : ''}> 🙈 氏名・カルテを伏せる</label><button class="btn s" data-csv="qList">⬇️ CSV</button></h2>
+      ${colPicker}
+      ${hits.length > LMAX ? `<div class="muted" style="margin-bottom:6px">⚡ 先頭${fmt(LMAX)}件を表示（CSVは全件）</div>` : ''}
+      ${hits.length ? `<div class="scroll" style="max-height:520px"><table>${lh}</tbody></table></div><div class="muted" style="margin-top:4px">行をクリックするとレセプト詳細（入院・患者は最後の月）を開きます。</div>` : '<div class="empty">🌱 当てはまるものはありませんでした</div>'}</div>`;
+}
+let qCrossCache = null;
+function renderQueryTab() { renderQueryBar(); renderQueryEditor(); if (qResult) { qResult = runQuery(qState); } renderQueryResult(); }
+function doQuery(skipAsk) {
+  if (!skipAsk && qState.groups.some(g => g.conds.some(c => c.ask))) { if (!qAskParams()) return; renderQueryEditor(); }
+  const t0 = performance.now();
+  qResult = runQuery(qState);
+  renderQueryResult();
+  $('#qTime').textContent = `（${Math.round(performance.now() - t0)}ms）`;
+}
+
+/* ---------- 編集イベント ---------- */
+(() => {
+  const ed = $('#qEditor');
+  const onField = (e, rerender) => {
+    const el = e.target;
+    if (el.dataset.top) { qSetTop(el.dataset.top, el.type === 'checkbox' ? el.checked : el.value); if (rerender) renderQueryEditor(); return; }
+    if (el.dataset.f == null || el.dataset.g == null) return;
+    const c = qState.groups[+el.dataset.g].conds[+el.dataset.c], f = el.dataset.f;
+    if (f === 'not' || f === 'ask' || (f === 'opt' && el.type === 'checkbox')) c[f] = el.checked;
+    else if (f === 'kind') { c.kind = el.value; c.v = ''; c.v2 = ''; c.opt = ''; }
+    else c[f] = el.value;
+    if (rerender && (f === 'kind' || f === 'not')) renderQueryEditor();
+  };
+  const desc = () => { const d = $('#qDesc'); if (d) d.innerHTML = '📝 ' + qDescribe(qState); };
+  ed.addEventListener('input', e => { if (e.target.type === 'text' || e.target.type === 'number') { onField(e, false); desc(); } });
+  ed.addEventListener('change', e => { onField(e, true); desc(); });
+  ed.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); doQuery(); } });
+  ed.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.qaddc != null) { qState.groups[+b.dataset.qaddc].conds.push({ kind: 'act', v: '' }); renderQueryEditor(); }
+    else if (b.dataset.qdelg != null) { qState.groups.splice(+b.dataset.qdelg, 1); renderQueryEditor(); }
+    else if (b.dataset.qdel) { const [g, c] = b.dataset.qdel.split(':').map(Number); qState.groups[g].conds.splice(c, 1); if (!qState.groups[g].conds.length) qState.groups.splice(g, 1); if (!qState.groups.length) qState.groups.push({ conds: [{ kind: 'act', v: '' }] }); renderQueryEditor(); }
+    else if (b.id === 'qAddG') { qState.groups.push({ conds: [{ kind: 'act', v: '' }] }); renderQueryEditor(); }
+    else if (b.id === 'qClear') { const keep = { id: qState.id, name: qState.name, folder: qState.folder, memo: qState.memo, shared: qState.shared }; qState = { ...newQuery(), ...keep }; qResult = null; renderQueryEditor(); renderQueryResult(); }
+    else if (b.id === 'qRun') doQuery();
+  });
+  $('#qResult').addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-idx]'); if (tr) { showDetail(receipts[+tr.dataset.idx]); return; }
+    const mr = e.target.closest('tr[data-qmonth]'); if (mr && qResult) { const k = mr.dataset.qmonth, l = qResult.hits.filter(it => it.months[0] === k); qShowList(`🔎 ${ymLabelK(k)}`, l); return; }
+    const cr = e.target.closest('tr[data-qcross]'); if (cr && qCrossCache) { qShowList(`🔎 ${esc(cr.dataset.qcross)}`, qCrossCache.get(cr.dataset.qcross) || []); return; }
+    const cc = e.target.closest('[data-qcell]'); if (cc && qCrossCache) { qShowList(`🔎 ${esc(cc.dataset.qcell.replace('\u0001', ' × '))}`, qCrossCache.get(cc.dataset.qcell) || []); return; }
+    if (e.target.closest('[data-qcolreset]')) { qState.output = { ...(qState.output || {}), cols: null, sortKey: '', sortDir: 'desc' }; renderQueryResult(); }
+  });
+  $('#qResult').addEventListener('change', e => {
+    const t = e.target, o = qState.output = { ...(qState.output || {}) };
+    if (t.matches('[data-qcol]')) { const cur = new Set(qColsOf(qState)); t.checked ? cur.add(t.dataset.qcol) : cur.delete(t.dataset.qcol); o.cols = Q_COLS.map(c => c[0]).filter(k => cur.has(k)); if (!o.cols.length) o.cols = null; }
+    else if (t.matches('[data-qsort]')) o.sortKey = t.value;
+    else if (t.matches('[data-qsortdir]')) o.sortDir = t.value;
+    else if (t.matches('[data-qmask]')) o.mask = t.checked;
+    else return;
+    if (qResult) qResult.q = qState;
+    const open = !!document.querySelector('#qResult details.q-cols[open]');
+    renderQueryResult(); if (open) { const d = document.querySelector('#qResult details.q-cols'); if (d) d.open = true; }
+  });
+})();
+function qShowList(title, items) {
+  if (qResult && qResult.q.unit === 'receipt') showRecList(title, items.map(it => it.recs[0]));
+  else showRecList(title + `（${qResult && qResult.q.unit === 'stay' ? '入院' : '患者'} ${fmt(items.length)}${qResult && qResult.q.unit === 'patient' ? '人' : '件'}分のレセプト）`, items.flatMap(it => it.recs));
+}
+
+/* ---------- テンプレート操作 ---------- */
+const qClone = o => JSON.parse(JSON.stringify(o));
+const qToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+const qNewId = () => 'q_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function qNormalize(t) {
+  const q = Object.assign(newQuery(), qClone(t || {}));
+  q.period = Object.assign({ type: 'latest' }, q.period || {}); q.filters = Object.assign({ nyugai: '', kikan: '', dept: '' }, q.filters || {});
+  q.output = Object.assign({ cross: '' }, q.output || {});
+  q.groups = (Array.isArray(q.groups) ? q.groups : []).map(g => ({ conds: (g.conds || []).filter(c => c && Q_KINDS[c.kind]) })).filter(g => g.conds.length);
+  if (!q.groups.length) q.groups = [{ conds: [{ kind: 'act', v: '' }] }];
+  return q;
+}
+function qLoad(id) {
+  const t = qTemplates().find(x => x.id === id);
+  qLoadedId = t ? t.id : ''; qUnlocked = false;
+  qState = t ? qNormalize(t) : newQuery();
+  renderQueryBar(); renderQueryEditor();
+  if (t && receipts.length) doQuery(); else { qResult = null; renderQueryResult(); }
+}
+function qSaveAs(asNew) {
+  const cur = qTemplates().find(x => x.id === qLoadedId);
+  if (!asNew && cur && cur.shared && !qUnlocked) { if (!confirm('🏥 共有テンプレートは上書きできません。\n別名で保存しますか？')) return; asNew = true; }
+  let name = qState.name, folder = qState.folder, memo = qState.memo, shared = !!(cur && cur.shared && !asNew);
+  if (asNew || !cur) {
+    name = prompt('テンプレートの名前', asNew && cur ? `${cur.name}（コピー）` : (name || '')); if (name == null || !name.trim()) return;
+    folder = prompt('フォルダ（例：リハビリ・医事・経営・手術）', folder || ''); if (folder == null) return;
+    memo = prompt('メモ（何に使う検索か。空でもOK）', memo || ''); if (memo == null) memo = '';
+    shared = confirm('🏥 共有テンプレートにしますか？\n（OK＝共有：うっかり上書きできないようにロック／キャンセル＝👤自分用）');
+  }
+  const t = qClone({ ...qState, id: asNew || !cur ? qNewId() : cur.id, ver: Q_VER, name: name.trim(), folder: (folder || '').trim(), memo: (memo || '').trim(), shared, updated: qToday() });
+  config.queries = qTemplates().filter(x => x.id !== t.id).concat([t]);
+  if (cur && !asNew) config.queries = qTemplates().map(x => x.id === t.id ? t : x).filter((x, i, a) => a.findIndex(y => y.id === x.id) === i);
+  qLoadedId = t.id; qState = qNormalize(t); qUnlocked = false;
+  configChanged(false); renderQueryBar();
+  qToast(`💾 「${esc(t.name)}」を保存しました`);
+}
+function qToast(html) { const d = $('#qTime'); d.innerHTML = html; setTimeout(() => { if (d.innerHTML === html) d.innerHTML = ''; }, 3500); }
+const qEncode = t => 'RLQ1:' + btoa(unescape(encodeURIComponent(JSON.stringify({ type: 'receiptlens-query', ver: Q_VER, query: t }))));
+function qDecode(s) {
+  s = String(s || '').trim();
+  let obj;
+  if (s.startsWith('RLQ1:')) obj = JSON.parse(decodeURIComponent(escape(atob(s.slice(5).replace(/\s+/g, '')))));
+  else obj = JSON.parse(s);
+  const list = obj.query ? [obj.query] : Array.isArray(obj.queries) ? obj.queries : Array.isArray(obj) ? obj : [obj];
+  return list.filter(x => x && x.groups);
+}
+function qImport(list) {
+  let n = 0;
+  for (const raw of list) {
+    const t = qNormalize(raw); t.updated = t.updated || qToday();
+    const ex = qTemplates().find(x => x.id && x.id === t.id);
+    if (ex) { const ow = confirm(`「${ex.name}」はもう入っています。\nOK＝上書きする／キャンセル＝別のテンプレートとして追加`); if (!ow) { t.id = qNewId(); t.name += '（取り込み）'; } }
+    if (!t.id) t.id = qNewId();
+    config.queries = qTemplates().filter(x => x.id !== t.id).concat([t]); n++; qLoadedId = t.id;
+  }
+  if (n) { configChanged(false); qLoad(qLoadedId); }
+  return n;
+}
+async function qCopy(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e2) { } ta.remove(); return ok;
+  }
+}
+(() => {
+  $('#qTpl').addEventListener('change', e => qLoad(e.target.value));
+  $('#qStd').onclick = () => {
+    const have = new Set(qTemplates().map(t => t.id)), add = DEFAULT_QUERIES.filter(t => !have.has(t.id));
+    if (!add.length) { qToast('📦 標準テンプレートは全部入っています'); return; }
+    if (!confirm(`📦 標準テンプレートを ${add.length}件 足しますか？\n（${add.map(t => t.name).join('、')}）\n今あるテンプレートはそのままです`)) return;
+    config.queries = qTemplates().concat(deepCopy(add)); configChanged(false); renderQueryBar(); qToast(`📦 ${add.length}件足しました`);
+  };
+  $('#qNew').onclick = () => { qLoadedId = ''; qState = newQuery(); qResult = null; qUnlocked = false; renderQueryBar(); renderQueryEditor(); renderQueryResult(); };
+  $('#qSave').onclick = () => qSaveAs(false);
+  $('#qSaveAs').onclick = () => qSaveAs(true);
+  $('#qUnlock').onclick = () => { if (confirm('🔓 共有テンプレートのロックを解除して、上書きできるようにしますか？\n（みんなが使う条件が変わるので注意）')) { qUnlocked = true; renderQueryBar(); } };
+  $('#qDel').onclick = () => { const t = qTemplates().find(x => x.id === qLoadedId); if (!t) return; if (t.shared && !qUnlocked) { alert('🏥 共有テンプレートは、🔓ロック解除してから削除してね'); return; } if (!confirm(`「${t.name}」を削除しますか？`)) return; config.queries = qTemplates().filter(x => x.id !== t.id); configChanged(false); qLoadedId = ''; renderQueryBar(); };
+  $('#qExport').onclick = () => {
+    const t = qTemplates().find(x => x.id === qLoadedId) || { ...qState, name: qState.name || '検索条件' };
+    const blob = new Blob([JSON.stringify({ type: 'receiptlens-query', ver: Q_VER, query: t }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `条件検索_${(t.name || '検索条件').replace(/[\\/:*?"<>|\p{Extended_Pictographic}]/gu, '')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  $('#qCode').onclick = async () => {
+    const t = qTemplates().find(x => x.id === qLoadedId) || { ...qState, name: qState.name || '検索条件' };
+    const code = qEncode(t); const ok = await qCopy(code);
+    if (ok) qToast('📋 コードをコピーしました。メールやLINE WORKSに貼って渡せます'); else prompt('このコードをコピーして渡してね', code);
+  };
+  $('#qImport').onclick = () => {
+    $('#modalBox').innerHTML = `<h2 style="font-size:15px;margin:0 0 10px;display:flex;color:#1d5e43">📥 テンプレートの取り込み<span style="flex:1"></span><button class="btn s" id="mClose">✖️ 閉じる</button></h2>
+      <div class="muted" style="margin-bottom:6px">受け取ったコード（RLQ1:〜）か、書き出したJSONファイルの中身を貼り付けてね。ファイルを選んでもOK。</div>
+      <textarea id="qImpText" style="width:100%;height:140px;font-family:monospace;font-size:12px"></textarea>
+      <div class="row" style="margin-top:8px"><input type="file" id="qImpFile" accept=".json,.txt"><span class="sp"></span><button class="btn pri" id="qImpOk">📥 取り込む</button></div>`;
+    $('#modal').classList.remove('hidden'); $('#mClose').onclick = () => $('#modal').classList.add('hidden');
+    $('#qImpFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#qImpText').value = await f.text(); };
+    $('#qImpOk').onclick = () => {
+      try { const list = qDecode($('#qImpText').value); if (!list.length) throw new Error('検索条件が見つかりません'); $('#modal').classList.add('hidden'); const n = qImport(list); qToast(`📥 ${n}件取り込みました`); }
+      catch (err) { alert('⚠️ 読み込めませんでした：' + err.message); }
+    };
+  };
+})();
 
 </script>
 </body>
