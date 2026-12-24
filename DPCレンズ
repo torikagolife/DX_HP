@@ -854,7 +854,12 @@ var $ = function(id){ return document.getElementById(id); };
 function resetState(){ ST = {hdays:{}, stays:{}, efMonths:{}, ff1:{}, ff3:null, dpc:{}, ff4:{}, bcOut:{}}; LOADED = []; RES=null; }
 resetState();
 function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
-function lsSet(k,v){ try { localStorage.setItem(k,v); } catch(e){} if (window.DPC_WEB) webSetDirty(k); }   // Web版：設定の変更を全員用に保存
+function lsSet(k,v){
+  try { if (localStorage.getItem(k) === v) return; } catch(e){}   // 中身が同じなら書かない（Web版で「変えていない設定」を他の人の変更の上に送らないため）
+  try { localStorage.setItem(k,v); }
+  catch(e){ if (!lsSet.warned) { lsSet.warned = true; alert('⚠ ブラウザの保存領域がいっぱいで、設定を保存できませんでした（' + k + '）。\n🛠 設定 →「💾 設定JSONを書き出し」で控えを取ってから、「このPCの設定を消す」で整理してね。'); } return; }
+  if (window.DPC_WEB) webSetDirty(k);   // Web版：設定の変更を全員用に保存
+}
 function busy(on){ $('busy').style.display = on?'flex':'none'; }
 function fmt(n, d){ if (n===null||n===undefined||isNaN(n)) return '-'; return Number(n).toLocaleString('ja-JP',{minimumFractionDigits:d||0, maximumFractionDigits:d||0}); }
 function pct(a,b){ return b ? a/b*100 : NaN; }
@@ -866,14 +871,25 @@ function itemLabel(k){ var r = CFG.itemRules[k]; return k.replace('_','-')+' '+(
 
 function setCfg(obj, src){
   if (!obj || !obj.master || !obj.itemRules) { alert('設定JSONの形式が違うみたい（master / itemRules が無い）'); return; }
+  // 設定の書き出しに入れた「手修正」（様式49の振り分け・入退院の手修正・病院情報のコメント）は、このPCに戻してから設定からは外す
+  if (obj.localOverrides) {
+    try {
+      var lo = obj.localOverrides, put = function(key, add){ if (!add || typeof add !== 'object') return; var cur = {}; try { cur = JSON.parse(lsGet(key) || '{}') || {}; } catch(e){} Object.keys(add).forEach(function(k){ cur[k] = add[k]; }); lsSet(key, JSON.stringify(cur)); };
+      put('dpc_y49_ovr', lo.y49ovr); put('dpc_jx', lo.jx); put('dpc_pub_comments', lo.pubComments);
+    } catch(e){ console.error(e); }
+    delete obj.localOverrides;
+  }
   CFG = obj;
   // チーム設定は別にも保存している：設定JSONを読み直してもチームが空なら、このPCに覚えているチームを使う
   try {
     if (!CFG.teams || !CFG.teams.length) { var tj = lsGet('dpc_teams'); if (tj) { var to = JSON.parse(tj); if (to.teams && to.teams.length) { CFG.teams = to.teams; if (to.team) CFG.team = to.team; } } }
     else lsSet('dpc_teams', JSON.stringify({teams:CFG.teams, team:CFG.team || {}}));
-    // 様式49の振り分けルールも同じく：設定JSONに無ければこのPCに覚えているルールを使う
+    // 当院の手術分類も同じく：設定JSONに無ければこのPCに覚えている分類を使う
     if (!CFG.opClass) { var oc = lsGet('dpc_opClass'); if (oc) CFG.opClass = JSON.parse(oc); } else lsSet('dpc_opClass', JSON.stringify(CFG.opClass));
+    // 様式49の振り分けルールも同じく
     if (!CFG.y49) { var yj = lsGet('dpc_y49'); if (yj) CFG.y49 = JSON.parse(yj); } else lsSet('dpc_y49', JSON.stringify(CFG.y49));
+    // 算定チェックのルール・手術件数の数え方：設定JSONに入っていればそちらを「このPCの分」にも入れる（起動時は部分ごとの分を優先するため、古いままにしない）
+    ['santei', 'opCount'].forEach(function(k){ if (CFG[k]) lsSet('dpc_' + k, JSON.stringify(CFG[k])); });
   } catch(e){}
   CFG.display = CFG.display || {};
   CFG.fim = CFG.fim || {severe:{fimMax:55, levelLabel:'回復期リハビリテーション病棟入院料5'}, upperDaysDefault:90, upperDaysRules:[{icd:'S83',days:60},{icd:'S86',days:60},{icd:'S43',days:60},{icd:'S46',days:60},{icd:'S14',days:150},{icd:'S24',days:150},{icd:'S34',days:150},{icd:'I6',days:150}]};
@@ -890,7 +906,14 @@ function setCfg(obj, src){
   $('critMsg').innerHTML = '基準：<b>'+h(c.label)+'</b> ／ '+h(c.ratio1.label)+'＝A'+c.ratio1.aMin+'点以上 or C'+c.ratio1.cMin+'点以上（指数'+c.ratio1.threshold+'%以上） ／ '+h(c.ratio2.label)+'＝A'+c.ratio2.aMin+'点以上 or C'+c.ratio2.cMin+'点以上（指数'+c.ratio2.threshold+'%以上）';
   updateCoef();
 }
-(function(){ var s = lsGet('dpc_cfg') || lsGet('hitsuyodo_cfg'); if (s) { try { setCfg(JSON.parse(s), '前回の設定'); } catch(e){ console.error('前回の設定の復元', e); } } })();
+(function(){ var s = lsGet('dpc_cfg') || lsGet('hitsuyodo_cfg'); if (s) { try {
+  var o = JSON.parse(s);
+  // 部分ごとに覚えている設定のほうが新しい（どれも変更のたびに両方へ保存している。Web版で別の人の変更と合わせたときにずれないように）
+  var part = function(k){ try { var v = lsGet('dpc_' + k); return v ? JSON.parse(v) : null; } catch(e){ return null; } };
+  var tm = part('teams'); if (tm && tm.teams && tm.teams.length) { o.teams = tm.teams; if (tm.team) o.team = tm.team; }
+  ['opClass', 'y49', 'santei', 'opCount'].forEach(function(k){ var v = part(k); if (v) o[k] = v; });
+  setCfg(o, '前回の設定');
+} catch(e){ console.error('前回の設定の復元', e); } } })();
 zipLoad();   // 地域別タブ用の郵便番号データ（このPCのブラウザに保存してあれば読み出す）
 
 function updateCoef(){
@@ -1143,6 +1166,9 @@ function webSnap(){
   return o;
 }
 async function webPullSettings(){
+  if (webCan('upload') && webDirtyKeys().length) {   // 前回、送る前に閉じた変更がある → 先に送る（ほかの人の変更とは重ねる）
+    try { await webPushSettings('設定を更新（前回の続き）'); } catch(e){ console.error(e); }
+  }
   var r = await (await api('/api/settings')).json();
   WEB.set = r;
   if (!r.ver) {   // まだ共有設定が無い：アップロード権限の人の手元に設定があれば、それを最初の共有設定にする
@@ -1159,16 +1185,30 @@ async function webPullSettings(){
   return '';
 }
 var _webSetT = null, _webLastSnap = null;
+function webDirtyKeys(){ try { return JSON.parse(localStorage.getItem('dl_set_dirty') || '[]') || []; } catch(e){ return []; } }
 function webSetDirty(k){   // lsSet から呼ばれる：アップロード権限の人が設定を変えたら、少し待ってから全員用に保存
   if (!WEB || !WEB.ready || !webCan('upload') || !/^dpc_/.test(k) || WEB_PERSONAL_KEYS.test(k)) return;
+  // 送る前に画面を閉じても次に開いたときに送れるよう、変えたキーを覚えておく
+  var d = webDirtyKeys(); if (d.indexOf(k) < 0) { d.push(k); try { localStorage.setItem('dl_set_dirty', JSON.stringify(d)); } catch(e){} }
   clearTimeout(_webSetT); _webSetT = setTimeout(function(){ webPushSettings().catch(function(e){ console.error(e); webBar('⚠ 設定を全員用に保存できませんでした：' + e.message); }); }, 3000);
 }
 async function webPushSettings(summary){
+  var dirty = webDirtyKeys();
+  // 自分が開いたあとに別の人が共有設定を変えていたら、その内容に「自分が変えたキーだけ」を重ねてから送る（上書きで消さないため）
+  try {
+    var cur = await (await api('/api/settings')).json();
+    if (cur.ver && cur.ver !== localStorage.getItem('dl_set_ver')) {
+      var srv = JSON.parse(new TextDecoder().decode(await webOpen(cur.v)));
+      var mine = webSnap();
+      Object.keys(srv).forEach(function(k){ if (dirty.indexOf(k) < 0) { try { localStorage.setItem(k, srv[k]); } catch(e){} } });
+      Object.keys(mine).forEach(function(k){ if (dirty.indexOf(k) < 0 && !(k in srv)) localStorage.removeItem(k); });
+    }
+  } catch(e){ console.error('共有設定の確認', e); }
   var snap = JSON.stringify(webSnap());
-  if (snap === _webLastSnap) return;
+  if (snap === _webLastSnap && !dirty.length) return;
   var v = await webSeal(new TextEncoder().encode(snap));
   var r = await (await apiJson('/api/settings', 'PUT', {v:v, summary:summary || '設定を更新'})).json();
-  _webLastSnap = snap; localStorage.setItem('dl_set_ver', r.ver);
+  _webLastSnap = snap; localStorage.setItem('dl_set_ver', r.ver); localStorage.removeItem('dl_set_dirty');
   WEB.set = {ver:r.ver, updated_at:r.updated_at, updated_by:WEB.name};
   webHeader();
 }
@@ -2454,7 +2494,7 @@ function openSettings(){
    '</div><div class="muted" style="margin-top:4px">キーワードはEFの診療明細名称に含まれていれば当たり（例：「セファゾリン」で「セファゾリンＮａ点滴静注用１ｇ…」が当たる）。キーワードを変えたら、データを読み込み直すと反映されるよ。</div>'+
    '<h4>🧩 項目ごとの点数・日数</h4><div class="muted">評価の手引きが変わったときに直す用。Cの日数は「実施当日を含む」日数。</div>'+
    '<div class="tw" style="max-height:360px;margin-top:6px"><table class="t"><thead><tr><th>項目</th><th>名称</th><th>点数</th><th>日数</th><th>その他</th></tr></thead><tbody>'+irows+'</tbody></table></div>'+
-   '<div class="row" style="margin-top:16px;justify-content:flex-end"><button id="s_reset">保存した設定を消す</button><button id="s_export">💾 設定JSONを書き出し</button><button class="pri" id="s_save">✔ 保存して反映</button></div>'+
+   '<div class="row" style="margin-top:16px;justify-content:flex-end"><button id="s_reset">' + (window.DPC_WEB && WEB && WEB.db ? '↩ 共有設定に戻す' : '🗑 このPCの設定を消す') + '</button><button id="s_export">💾 設定JSONを書き出し</button><button class="pri" id="s_save">✔ 保存して反映</button></div>'+
    '<div class="muted" style="text-align:right;margin-top:4px">保存するとこのPCのブラウザに記憶。別PCで使うときは「設定JSONを書き出し」で持っていってね。※判定ルール（A3の数え方・退院時処方・注射区分）を変えたら、データを読み込み直してね。</div>'+
   '</div>';
   var bg = openModal('🛠 設定', html, null);
@@ -2464,8 +2504,29 @@ function openSettings(){
     $('s_clabel').value=p.label; $('s_r1a').value=p.r1[0]; $('s_r1c').value=p.r1[1]; $('s_r1t').value=p.r1[2]; $('s_r2a').value=p.r2[0]; $('s_r2c').value=p.r2[1]; $('s_r2t').value=p.r2[2]; $('s_ecen').value=p.ec?'1':'0'; };
   bg.querySelector('#s_addwb').onclick = function(){ var w = $('s_addw').value.trim(); if (!w) return; collectSettings(); CFG.wardNames[w] = CFG.wardNames[w]||''; closeModal(); openSettings(); };
   bg.querySelector('#s_save').onclick = function(){ collectSettings(); saveCfg(); closeModal(); };
-  bg.querySelector('#s_export').onclick = function(){ collectSettings(); CFG.configVersion = (CFG.configVersion||'').split('+')[0]+'+edited'; download(new Blob([JSON.stringify(CFG,null,1)],{type:'application/json'}), 'hitsuyodo_config.json'); };
-  bg.querySelector('#s_reset').onclick = function(){ if (confirm('このPCに保存した設定を消す？（次回は設定JSONの読込が必要）')) { try{ localStorage.removeItem('dpc_cfg'); localStorage.removeItem('hitsuyodo_cfg'); localStorage.removeItem('dpc_teams'); }catch(e){} alert('消したよ'); } };
+  bg.querySelector('#s_export').onclick = function(){
+    collectSettings(); CFG.configVersion = (CFG.configVersion||'').split('+')[0]+'+edited'; saveCfgSilent();
+    // 手修正（様式49の振り分け・入退院・病院情報のコメント）は設定とは別に覚えているので、書き出しにだけ入れる（読み込むとこのPCに戻る）
+    var lo = {y49ovr:y49Ovr(), jx:jxOvr(), pubComments:pubComments()};
+    var out = Object.assign({}, CFG, Object.keys(lo).some(function(k){ return Object.keys(lo[k]).length; }) ? {localOverrides:lo} : {});
+    var d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
+    download(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}), 'dpc_config_' + d + '.json');
+  };
+  bg.querySelector('#s_reset').onclick = function(){ cfgResetLocal(); };
+}
+// このPCに保存した設定を消す（総合レポートの項目選択だけは残す）。Web版では消したあと共有設定を読み直す
+function cfgResetLocal(){
+  var web = !!(window.DPC_WEB && WEB && WEB.db);
+  var msg = web ? 'このPCで変えた設定を消して、全員の共有設定に戻す？\n（様式49の振り分け・入退院の手修正などの「このPCだけの手修正」も消えます）'
+                : 'このPCに保存した設定を全部消す？\n・設定JSON・チーム・当院の手術分類・様式49の振り分け・算定チェックのルール・手術件数の数え方\n・様式49／入退院の手修正、病院情報のコメント\n（次回は設定JSONの読込が必要。消す前に「💾 設定JSONを書き出し」で控えを取ると、手修正ごと戻せます）';
+  if (!confirm(msg)) return;
+  try {
+    var ks = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if ((/^dpc_/.test(k) && k !== 'dpc_rep_sel') || k === 'hitsuyodo_cfg' || k === 'dl_set_ver' || k === 'dl_set_dirty') ks.push(k); }
+    ks.forEach(function(k){ localStorage.removeItem(k); });
+    try { sessionStorage.removeItem('dl_rl'); } catch(e){}
+  } catch(e){ console.error(e); }
+  if (web) { alert('消したよ。共有設定を読み直します'); location.reload(); return; }
+  alert('消したよ（次に開いたときは設定JSONを読み込んでね）');
 }
 function collectSettings(){
   var num = function(id, def){ var v = parseFloat($(id).value); return isNaN(v)?def:v; };
@@ -5401,7 +5462,7 @@ function tsvText(rows){ return rows.map(function(r){ return r.map(function(c){ r
 
 // ---- コメント（解説）・更新履歴 ----
 function pubComments(){ try { return JSON.parse(localStorage.getItem('dpc_pub_comments') || '{}'); } catch(e){ return {}; } }
-function pubSaveComment(k, v){ var c = pubComments(); c[k] = v; try { localStorage.setItem('dpc_pub_comments', JSON.stringify(c)); } catch(e){} }
+function pubSaveComment(k, v){ var c = pubComments(); c[k] = v; lsSet('dpc_pub_comments', JSON.stringify(c)); }
 
 // ---- 公表ページ用HTML（別紙の作成手順のid・class） ----
 function pubHtml(C, nendo){
