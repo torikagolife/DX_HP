@@ -22,10 +22,28 @@ function processExcelUpload(fileObj) {
 
     // 年月の抽出
     const row0Str = values[0].join("");
+
+    // ★追加：船橋の表かどうかを1行目のタイトルで確認する
+    //   この取り込みは船橋専用（必ず「スケジュール船橋」に書く）なので、
+    //   西船・市川の表を誤ってアップロードすると船橋として登録されてしまうため止める。
+    if (row0Str.indexOf("船橋整形外科クリニック") === -1) {
+      throw new Error("船橋の表ではないようです（1行目に「船橋整形外科クリニック」がありません）。アップロードしたファイルを確認してください。");
+    }
+
     const yearMatch = row0Str.match(/(\d{4})年/);
     const monthMatch = row0Str.match(/年(\d+)月/);
-    const year = yearMatch ? yearMatch[1] : new Date().getFullYear();
-    const month = monthMatch ? monthMatch[1] : (new Date().getMonth() + 1);
+
+    // ★変更：年月が読めない時に「今日の年月」で勝手に埋めるのをやめて、止める。
+    //   VBA側で月が読めず今月にすり替わった結果、11月の船橋データが
+    //   10月の西船として登録される事故が起きたため、同じ穴をこちらも塞ぐ。
+    if (!yearMatch || !monthMatch) {
+      throw new Error("1行目から年・月を読み取れませんでした。表の形が違う可能性があります。");
+    }
+    const year = yearMatch[1];
+    const month = monthMatch[1];
+    if (Number(month) < 1 || Number(month) > 12) {
+      throw new Error(`月が「${month}」になっています。表を確認してください。`);
+    }
 
     // カテゴリと役割の読み込み
     let categories = values[1].map(v => v ? v.toString().replace(/\n/g, "") : "");
@@ -104,6 +122,46 @@ function testGenerateMessage() {
   console.log(JSON.stringify(message, null, 2));
 }
 
+// ＝＝＝ ★追加：休日スケジュールの読み取り（休・学会／半日を区別） ＝＝＝
+//   C列（診察室/役割）で種類を判定する：
+//   「学」「学会」→ 学会　／それ以外（休・休日など）→ 休
+//   末尾が「_AM」「_PM」なら半日
+function parseAbsence_(roleText) {
+  const t = String(roleText || "");
+  let kind = "休";
+  if (t.indexOf("学") !== -1) kind = "学会";
+  const half = /_AM$/.test(t) ? "AM" : (/_PM$/.test(t) ? "PM" : "");
+  return { kind: kind, short: kind.charAt(0), half: half };
+}
+
+// 休日スケジュールを { "yyyy/MM/dd": [{ name:正規化名, kind, short, half }] } の形で返す
+//   日付は東京時間で文字にする（スプレッドシートのタイムゾーンがずれていても日付がずれないように）
+function loadAbsences_(ss, norm, daySet) {
+  const out = {};
+  const sh = ss.getSheetByName("休日スケジュール");
+  if (!sh) return out;
+  const data = sh.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    if (!data[i][0]) continue;
+    const d = new Date(data[i][0]);
+    if (isNaN(d.getTime())) continue;
+    const key = Utilities.formatDate(d, "Asia/Tokyo", "yyyy/MM/dd");
+    if (daySet && !daySet[key]) continue;
+    const nm = data[i][3] ? norm(data[i][3].toString().trim()) : "";
+    if (!nm) continue;
+    const a = parseAbsence_(data[i][2]);
+    a.name = nm;
+    (out[key] = out[key] || []).push(a);
+  }
+  return out;
+}
+
+// 完全一致 or 片方がもう片方の先頭に一致（「畠山」と「畠山健次」のような表記ゆれ対応）
+function findAbsence_(list, nName) {
+  if (!nName || !list) return null;
+  return list.find(h => h.name === nName || h.name.indexOf(nName) === 0 || nName.indexOf(h.name) === 0) || null;
+}
+
 // データベースから指定日の通知テキスト（Flexible Templateオブジェクト）を組み立てる関数
 function generateScheduleMessage(targetDateStr) {
   const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID"));
@@ -156,12 +214,17 @@ function generateScheduleMessage(targetDateStr) {
     });
   }
 
+  // ★変更：休日スケジュールから当日の不在（休・学会／半日）を取得
+  //   これが無いと「年休なのに外来に出ている」ように見えてしまい、かえって確認の電話を生むため
+  const todayAbs = loadAbsences_(ss, norm, { [targetDateStr]: true })[targetDateStr] || [];
+
   // カルーセル用の各バブルデータ格納コンテナ（順番：病院 ➔ 船橋 ➔ 西船 ➔ 市川）
+  // ★変更：休みの先生が居るカードだけ凡例を出すため hasHoliday を追加
   const cardData = {
-    "船橋整形外科病院": { title: "🏥 船橋整形外科病院", color: "#e74c3c", ampm: { "回復/救急": [], "当直": [] }, hasRecords: false },
-    "船橋": { title: "🏥 船橋クリニック", color: "#2980b9", ampm: { "外来午前": [], "外来午後": [] }, hasRecords: false },
-    "西船": { title: "🏥 西船クリニック", color: "#2980b9", ampm: { "外来午前": [], "外来午後": [] }, hasRecords: false },
-    "市川": { title: "🏥 市川クリニック", color: "#2980b9", ampm: { "外来午前": [], "外来午後": [] }, hasRecords: false }
+    "船橋整形外科病院": { title: "🏥 船橋整形外科病院", color: "#e74c3c", ampm: { "回復/救急": [], "当直": [] }, hasRecords: false, hasHoliday: false },
+    "船橋": { title: "🏥 船橋クリニック", color: "#2980b9", ampm: { "外来午前": [], "外来午後": [] }, hasRecords: false, hasHoliday: false },
+    "西船": { title: "🏥 西船クリニック", color: "#2980b9", ampm: { "外来午前": [], "外来午後": [] }, hasRecords: false, hasHoliday: false },
+    "市川": { title: "🏥 市川クリニック", color: "#2980b9", ampm: { "外来午前": [], "外来午後": [] }, hasRecords: false, hasHoliday: false }
   };
 
   const locations = ["船橋", "市川", "西船"];
@@ -204,25 +267,37 @@ function generateScheduleMessage(targetDateStr) {
         emoji = teamEmojiMap[doctorTeamMap[nRawDoctor]];
       }
 
-      // ★変更：診察室（detail）の前に絵文字を合体
+      // ★変更：不在の種類（休・学会）を判定。半日の不在は、その時間帯の外来だけに付ける
+      const abs = findAbsence_(todayAbs, nRawDoctor);
+      const isHoliday = !!abs && !(abs.half === "AM" && category === "外来午後") && !(abs.half === "PM" && category === "外来午前");
+      const absTag = isHoliday ? `【${abs.kind}${abs.half}】` : "";
+
+      // ★変更：診察室（detail）の前に絵文字を合体。休みなら【休】を付ける
       let textElement = {
         type: "text",
-        text: `${emoji}${detail}：${doctorName}`,
+        text: `${emoji}${detail}：${doctorName}${absTag}`, // ★変更：【休】【学会】を出し分け
         size: "sm",
         margin: "xs",
         wrap: true
       };
 
       // ★変更：正規化した名前でアカウントIDを特定
+      //   休みでもチャットは送れるので、リンク自体は残す
       if (masterMap[nRawDoctor]) {
-        textElement.text += " 💬"; 
-        textElement.color = "#0066cc"; 
+        textElement.text += " 💬";
         textElement.action = {
           type: "uri",
           uri: `https://line.worksmobile.com/message/send?version=28&emailList=${masterMap[nRawDoctor]}`
         };
+      }
+
+      // ★変更：休みの先生はグレーアウトして、出勤と見間違えないようにする
+      if (isHoliday) {
+        textElement.color = "#9BAAB8";
+      } else if (masterMap[nRawDoctor]) {
+        textElement.color = "#0066cc";
       } else {
-        textElement.color = "#333333"; 
+        textElement.color = "#333333";
       }
 
       // ★変更：カテゴリに応じたカードへの振り分け
@@ -230,11 +305,13 @@ function generateScheduleMessage(targetDateStr) {
         if (cardData["船橋整形外科病院"].ampm[category]) {
           cardData["船橋整形外科病院"].ampm[category].push(textElement);
           cardData["船橋整形外科病院"].hasRecords = true;
+          if (isHoliday) cardData["船橋整形外科病院"].hasHoliday = true;
         }
       } else if (category === "外来午前" || category === "外来午後") {
         if (cardData[loc] && cardData[loc].ampm[category]) {
           cardData[loc].ampm[category].push(textElement);
           cardData[loc].hasRecords = true;
+          if (isHoliday) cardData[loc].hasHoliday = true;
         }
       }
     });
@@ -342,6 +419,18 @@ function generateScheduleMessage(targetDateStr) {
       addSection("📒外来午後", cInfo.ampm["外来午後"]);
     }
 
+    // ★追加：休みの先生が居るカードだけ凡例を表示
+    if (cInfo.hasHoliday) {
+      boxContents.push({
+        type: "text",
+        text: "【休】＝休暇　【学会】＝学会・出張（AM/PM付きは半日）",
+        size: "xxs",
+        color: "#9BAAB8",
+        margin: "md",
+        wrap: true
+      });
+    }
+
     if (!cInfo.hasRecords) {
       boxContents.push({
         type: "text",
@@ -439,6 +528,28 @@ function getTeamGroupChannelId(teamName) {
   return propKey ? PropertiesService.getScriptProperties().getProperty(propKey) : null;
 }
 
+// ＝＝＝ ★追加：絵文字だけの小さいボタン（色付きの箱） ＝＝＝
+//   Flexの button は左右に余白があるため、幅の狭いボタンに絵文字を入れると端が切れてしまう。
+//   box に action を付けると箱全体がタップできるので、余白なしで絵文字を中央に置ける。
+//   高さは height:"sm" のボタン（40px）に合わせている。
+function iconBox_(emoji, color, action) {
+  return {
+    type: "box",
+    layout: "vertical",
+    flex: 1,
+    height: "40px",
+    backgroundColor: color,
+    cornerRadius: "md",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingAll: "0px",
+    action: action,
+    contents: [
+      { type: "text", text: emoji, size: "lg", align: "center", gravity: "center" }
+    ]
+  };
+}
+
 // ＝＝＝ 追加1：メイン機能 初回のチーム選択メッセージ生成関数 ＝＝＝
 function generateTeamListMessage() {
   const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID"));
@@ -447,7 +558,7 @@ function generateTeamListMessage() {
 
   boxContents.push({
     type: "text",
-    text: "📖 ドクターアドレス帳 ❤️",
+    text: "📖 ドクターコンタクト ❤️", // ★変更：Bot名に合わせてタイトルを統一
     weight: "bold",
     size: "lg",
     color: "#2c3e50",
@@ -456,7 +567,7 @@ function generateTeamListMessage() {
   
   boxContents.push({
     type: "text",
-    text: "ℹ️チームを選択してください。\n📒今日の外来は「か」と送信。\n📅日付４桁で該当日の外来が表示🟢",
+    text: "ℹ️チームを選択してください。\n🗓️でチームの2週間予定を表示。\n📒今日の外来は「か」と送信。\n📅日付４桁で該当日の外来が表示🟢", // ★変更：🗓️の説明を追加
     size: "sm",
     color: "#7f8c8d",
     margin: "sm",
@@ -482,7 +593,7 @@ function generateTeamListMessage() {
         
         let btnColor = pastelColors[colorIndex % pastelColors.length];
 
-        // ★変更：チームボタン＋右側にグループLINEボタンを横並びにする
+        // ★変更：チームボタン＋🗓️チームスケジュール＋グループLINEボタンを横並びにする
         let teamRow = {
           type: "box",
           layout: "horizontal",
@@ -494,7 +605,7 @@ function generateTeamListMessage() {
               style: "primary", // ★変更：背景色をつけるために primary に変更
               color: btnColor,  // ★変更：パステルカラーを適用
               height: "sm",
-              flex: 5,
+              flex: 4,          // ★変更：🗓️ボタンを入れる分、5→4に縮める
               action: {
                 type: "message",
                 label: `${emoji} ${teamName}チーム`,
@@ -505,20 +616,24 @@ function generateTeamListMessage() {
           ]
         };
 
+        // ★追加：チームスケジュール（2週間予定）へ直接飛ぶボタン。全チームに表示
+        //   アドレス帳の「🗓️ チームスケジュール」ボタンと同じ postback なので、doPost側の変更は不要
+        // ★変更：細いボタンだと左右の余白で絵文字が切れるため、
+        //         buttonではなく「色付きの箱＋中央寄せの絵文字」で作る（iconBox_ を参照）
+        teamRow.contents.push(iconBox_("🗓️", "#1E9BF0", {
+          type: "message",
+          label: "チームの予定",
+          text: `${teamName}チームの予定`,
+          postback: `REQ_TEAM_SCHE:${teamName}`
+        }));
+
         const teamGroupId = getTeamGroupChannelId(teamName);
         if (teamGroupId) {
-          teamRow.contents.push({
-            type: "button",
-            style: "primary",
-            color: "#06C755",
-            height: "sm",
-            flex: 1,
-            action: {
-              type: "uri",
-              label: "💬",
-              uri: `https://line.worksmobile.com/message/send?version=28&channelId=${teamGroupId}`
-            }
-          });
+          teamRow.contents.push(iconBox_("💬", "#06C755", {
+            type: "uri",
+            label: "グループへLINE",
+            uri: `https://line.worksmobile.com/message/send?version=28&channelId=${teamGroupId}`
+          }));
         } else {
           // グループが無いチーム（総合・専門など）は幅を揃えるための空白
           teamRow.contents.push({ type: "text", text: " ", flex: 1 });
@@ -690,24 +805,8 @@ function generateAddressBookMessage(targetTeam) {
     });
   });
 
-  // ▼▼▼【新機能ここから】2.5. 休日スケジュールから当日の休み医師リストを作成 ▼▼▼
-  // 「休日スケジュール」シート：A列=日付, D列=医師名（ドクターマスタA列と同じ表示名想定）
-  const holidayNames = [];
-  const holidaySheet = ss.getSheetByName("休日スケジュール");
-  if (holidaySheet) {
-    const hData = holidaySheet.getDataRange().getValues();
-    for (let i = 1; i < hData.length; i++) {
-      if (!hData[i][0]) continue;
-      const hd = new Date(hData[i][0]);
-      if (isNaN(hd.getTime())) continue;
-      const hdStr = `${hd.getFullYear()}/${String(hd.getMonth()+1).padStart(2, '0')}/${String(hd.getDate()).padStart(2, '0')}`;
-      if (hdStr !== targetDateStr) continue;
-      
-      const hDocName = hData[i][3] ? hData[i][3].toString().trim() : ""; // D列: 医師名
-      if (hDocName) holidayNames.push(norm(hDocName)); // 正規化して格納
-    }
-  }
-  // ▲▲▲【新機能ここまで】▲▲▲
+  // ★変更：2.5. 休日スケジュールから当日の不在（休・学会）を取得
+  const todayAbs = loadAbsences_(ss, norm, { [targetDateStr]: true })[targetDateStr] || [];
 
   // 3. ドクターマスタから対象チームの先生のみを抽出
   const masterSheet = ss.getSheetByName("ドクターマスタ");
@@ -728,11 +827,13 @@ function generateAddressBookMessage(targetTeam) {
          let currentStatus = statusMap[nDispName] ? statusMap[nDispName].slice() : []; // ★配列で取得（コピー）
          
          // ▼▼▼【新機能】休日判定：完全一致 or 片方がもう片方の先頭に一致（「畠山」と「畠山健次」等の表記ゆれ対応）▼▼▼
-         const isHoliday = nDispName !== "" && holidayNames.some(h => 
-           h === nDispName || h.indexOf(nDispName) === 0 || nDispName.indexOf(h) === 0
-         );
-         if (isHoliday && !currentStatus.some(s => s.text === "[休]")) {
-           currentStatus.unshift({ text: "[休]", type: "KYUJITSU" }); // 先頭に[休]を表示
+         // ★変更：[休] [学] を出し分け（半日なら [休AM] など）
+         const abs = findAbsence_(todayAbs, nDispName);
+         if (abs) {
+           const tag = `[${abs.short}${abs.half}]`;
+           if (!currentStatus.some(s => s.text === tag)) {
+             currentStatus.unshift({ text: tag, type: abs.kind === "学会" ? "GAKKAI" : "KYUJITSU" }); // 先頭に表示
+           }
          }
          // ▲▲▲【新機能ここまで】▲▲▲
          
@@ -813,6 +914,7 @@ function generateAddressBookMessage(targetTeam) {
                  if (st.type === "TOUCHOKU") fontColor = "#8e44ad"; // 紫色
                  if (st.type === "NOKORIBAN") fontColor = "#c2185b"; // 【修正】ピンク系（残り番）
                  if (st.type === "KYUJITSU") fontColor = "#e67e22"; // 【新機能】オレンジ色（休日）
+                 if (st.type === "GAKKAI") fontColor = "#16a085";   // ★追加：青緑（学会）
                  
                  // 最後の要素以外は半角スペースを入れて間をあける
                  let textStr = st.text + (index < doc.status.length - 1 ? " " : "");
@@ -886,6 +988,22 @@ function generateAddressBookMessage(targetTeam) {
 
   // チーム選択に戻るボタンを追加しておくと親切なので追加
   boxContents.push({ type: "separator", margin: "xl" });
+
+  // ★追加：チームの2週間スケジュールを開くボタン
+  boxContents.push({
+    type: "button",
+    style: "primary",
+    color: "#1E9BF0",
+    height: "sm",
+    action: {
+      type: "message",
+      label: "🗓️ チームスケジュール",
+      text: `${targetTeam}チームの予定`,
+      postback: `REQ_TEAM_SCHE:${targetTeam}`
+    },
+    margin: "md"
+  });
+
   boxContents.push({
     type: "button",
     style: "link",
@@ -896,7 +1014,7 @@ function generateAddressBookMessage(targetTeam) {
       text: "連絡先一覧",
       postback: "REQ_TEAM_LIST"
     },
-    margin: "md"
+    margin: "sm"
   });
 
   return {
@@ -910,6 +1028,324 @@ function generateAddressBookMessage(targetTeam) {
         layout: "vertical",
         contents: boxContents
       }
+    }
+  };
+}
+
+// ＝＝＝ ★追加：チームの2週間スケジュール（メンバー＝縦／日付＝横、カルーセルで横スワイプ） ＝＝＝
+//   Flexは1枚のカード内を横スクロールできないため、
+//   「1カード＝3日分」のカードをカルーセルで並べて横スワイプで見せる方式にしています。
+//   TOTAL_DAYS / DAYS_PER_BUBBLE を変える場合、カルーセルの上限10枚を超えないよう注意。
+function generateTeamScheduleMessage(targetTeam) {
+  const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID"));
+
+  // 表記ゆれ吸収関数（他の関数と同じもの）
+  const norm = (str) => str.replace(/[ 　]/g, "").replace(/[齋斎齊]/g, "斉").replace(/[澤]/g, "沢").replace(/[髙]/g, "高").replace(/[﨑]/g, "崎").replace(/[邊邉]/g, "辺");
+
+  const TOTAL_DAYS = 15;     // 今日＋14日後まで＝2週間後まで
+  const DAYS_PER_BUBBLE = 3; // 1カードあたりの日数（15 ÷ 3 ＝ 5枚）
+
+  // ★追加：カードごとに縦の高さがバラつかないよう、行の高さを固定する
+  //   予定が1つの日と2つの日で行の高さが変わると、カルーセルの各カードの背丈がズレるため。
+  //   MAX_STATUS_PER_CELL 行ぶんが収まる高さを ROW_HEIGHT に指定しています。
+  const ROW_HEIGHT = "50px";      // 1人あたりの行の高さ（3行ぶん入る想定）
+  const HEAD_ROW_HEIGHT = "34px"; // 日付見出し行の高さ
+  const MAX_STATUS_PER_CELL = 3;  // 1マスに表示する予定の上限（超過分は「＋n」で省略）
+
+  // 1. 設定シートから該当チームの絵文字を取得
+  let teamEmoji = "";
+  const configSheet = ss.getSheetByName("設定");
+  if (configSheet) {
+    const configData = configSheet.getDataRange().getValues();
+    for (let i = 1; i < configData.length; i++) {
+      let tName = configData[i][0] ? configData[i][0].toString().trim() : "";
+      if (tName === targetTeam) {
+        teamEmoji = configData[i][1] ? configData[i][1].toString().trim() : "";
+        break;
+      }
+    }
+  }
+
+  // 2. 対象日リストを作成（今日から TOTAL_DAYS 日分）
+  const todayStr = Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy/MM/dd");
+  const [bY, bM, bD] = todayStr.split('/').map(Number);
+  const dowNames = ["日", "月", "火", "水", "木", "金", "土"];
+  const dayList = [];
+  for (let i = 0; i < TOTAL_DAYS; i++) {
+    const d = new Date(bY, bM - 1, bD + i);
+    dayList.push({
+      key: `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`,
+      label: `${d.getMonth()+1}/${d.getDate()}`,
+      dow: dowNames[d.getDay()],
+      dowIndex: d.getDay(),
+      isToday: (i === 0)
+    });
+  }
+  const daySet = {};
+  dayList.forEach(dd => { daySet[dd.key] = true; });
+
+  // 3. 3拠点のスケジュールを「日付 × 医師」で集計
+  const statusByDate = {}; // { "yyyy/MM/dd": { 正規化名: [{text, type}] } }
+  const pushStatus = (dateKey, nName, txt, type) => {
+    if (!statusByDate[dateKey]) statusByDate[dateKey] = {};
+    if (!statusByDate[dateKey][nName]) statusByDate[dateKey][nName] = [];
+    if (!statusByDate[dateKey][nName].some(s => s.text === txt)) {
+      statusByDate[dateKey][nName].push({ text: txt, type: type });
+    }
+  };
+
+  ["船橋", "市川", "西船"].forEach(loc => {
+    const sheet = ss.getSheetByName(`スケジュール${loc}`);
+    if (!sheet) return;
+
+    let locShort = loc;
+    if (loc === "船橋") locShort = "船";
+    if (loc === "市川") locShort = "市";
+    if (loc === "西船") locShort = "西";
+
+    const data = sheet.getDataRange().getValues();
+    for (let i = 1; i < data.length; i++) {
+      const row = data[i];
+      if (!row[0]) continue;
+      const d = new Date(row[0]);
+      if (isNaN(d.getTime())) continue;
+      const dStr = `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+      if (!daySet[dStr]) continue; // 期間外は読み飛ばす
+
+      const roleFull = row[2] ? row[2].toString() : "";
+      const rawDoctor = row[3] ? row[3].toString().trim() : "";
+      if (!rawDoctor) continue;
+
+      const nName = norm(rawDoctor);
+      const parts = roleFull.split("_");
+      const category = parts[0];
+      const detail = parts[1] || "";
+
+      // 一覧が狭いので2文字に圧縮（前＝午前／後＝午後）
+      if (category === "外来午前") {
+        pushStatus(dStr, nName, `前${locShort}`, "AM");
+      } else if (category === "外来午後") {
+        pushStatus(dStr, nName, `後${locShort}`, "PM");
+      } else if (category === "回復/救急") {
+        pushStatus(dStr, nName, "回救", "KAIKYU");
+      } else if (category === "当直") {
+        if (detail.indexOf("残り番") !== -1) {
+          pushStatus(dStr, nName, "残番", "NOKORIBAN");
+        } else {
+          pushStatus(dStr, nName, "当直", "TOUCHOKU");
+        }
+      }
+    }
+  });
+
+  // 4. ★変更：休日スケジュールも同じ期間分だけ集計（休・学会／半日を区別）
+  const holidayByDate = loadAbsences_(ss, norm, daySet); // { "yyyy/MM/dd": [{name, kind, short, half}] }
+
+  // 5. 対象チームのメンバーを抽出（アドレス帳と同じ条件＝並び順も一致します）
+  const masterSheet = ss.getSheetByName("ドクターマスタ");
+  const members = [];
+  if (masterSheet) {
+    const masterData = masterSheet.getDataRange().getValues();
+    for (let i = 1; i < masterData.length; i++) {
+      const dispName = masterData[i][0] ? masterData[i][0].toString().trim() : ""; // A列
+      const accountId = masterData[i][1] ? masterData[i][1].toString().trim() : ""; // B列
+      const teamName = masterData[i][2] ? masterData[i][2].toString().trim() : "";  // C列
+      const fullName = masterData[i][3] ? masterData[i][3].toString().trim() : "";  // D列
+
+      if (accountId && teamName === targetTeam) {
+        members.push({
+          disp: fullName || dispName,
+          nName: dispName ? norm(dispName) : ""
+        });
+      }
+    }
+  }
+
+  // 色はアドレス帳の配色に合わせる
+  const statusColor = (type) => {
+    if (type === "AM") return "#2980b9";        // 青系（午前）
+    if (type === "PM") return "#e74c3c";        // 赤系（午後）
+    if (type === "KAIKYU") return "#27ae60";    // 緑（回復・救急）
+    if (type === "TOUCHOKU") return "#8e44ad";  // 紫（当直）
+    if (type === "NOKORIBAN") return "#c2185b"; // ピンク（残り番）
+    if (type === "KYUJITSU") return "#e67e22";  // オレンジ（休み）
+    if (type === "GAKKAI") return "#16a085";    // ★追加：青緑（学会）
+    return "#7f8c8d";
+  };
+
+  // 1セル分（ある医師の、ある日の予定）を組み立てる
+  const cellFor = (mem, dayKey) => {
+    let list = (statusByDate[dayKey] && statusByDate[dayKey][mem.nName])
+      ? statusByDate[dayKey][mem.nName].slice()
+      : [];
+
+    // ★変更：休・学を出し分け（半日なら「休AM」など）。表記ゆれ対応は findAbsence_ 側
+    const abs = findAbsence_(holidayByDate[dayKey], mem.nName);
+    if (abs) {
+      const tag = abs.short + abs.half;
+      if (!list.some(s => s.text === tag)) {
+        list.unshift({ text: tag, type: abs.kind === "学会" ? "GAKKAI" : "KYUJITSU" });
+      }
+    }
+
+    if (list.length === 0) {
+      return {
+        type: "text", text: "・", size: "xxs", color: "#cfd8dc",
+        flex: 2, align: "center", gravity: "center"
+      };
+    }
+
+    // ★追加：行の高さを固定しているため、入りきらない分は「＋n」に丸める
+    let overflow = 0;
+    if (list.length > MAX_STATUS_PER_CELL) {
+      overflow = list.length - (MAX_STATUS_PER_CELL - 1);
+      list = list.slice(0, MAX_STATUS_PER_CELL - 1);
+    }
+
+    // 複数ある場合は改行して縦に積む
+    const spans = list.map((st, idx) => ({
+      type: "span",
+      text: st.text + ((idx < list.length - 1 || overflow > 0) ? "\n" : ""),
+      color: statusColor(st.type),
+      weight: "bold"
+    }));
+
+    if (overflow > 0) {
+      spans.push({ type: "span", text: `＋${overflow}`, color: "#7f8c8d", weight: "bold" });
+    }
+
+    return {
+      type: "text", contents: spans, size: "xxs",
+      flex: 2, align: "center", gravity: "center", wrap: true
+    };
+  };
+
+  // 6. カルーセルのカードを組み立て（DAYS_PER_BUBBLE 日ずつ）
+  const bubbles = [];
+  for (let start = 0; start < dayList.length; start += DAYS_PER_BUBBLE) {
+    const chunk = dayList.slice(start, start + DAYS_PER_BUBBLE);
+    let boxContents = [];
+
+    boxContents.push({
+      type: "text",
+      text: `🗓️ ${teamEmoji} ${targetTeam}チーム 予定`,
+      weight: "bold",
+      size: "md",
+      color: "#2980b9",
+      margin: "md",
+      wrap: true
+    });
+    boxContents.push({
+      type: "text",
+      text: `${chunk[0].label}(${chunk[0].dow}) 〜 ${chunk[chunk.length - 1].label}(${chunk[chunk.length - 1].dow})　［${Math.floor(start / DAYS_PER_BUBBLE) + 1}/${Math.ceil(dayList.length / DAYS_PER_BUBBLE)}］`,
+      size: "xs",
+      color: "#7f8c8d",
+      margin: "sm",
+      wrap: true
+    });
+
+    // 日付の見出し行
+    let headRow = {
+      type: "box",
+      layout: "horizontal",
+      margin: "md",
+      height: HEAD_ROW_HEIGHT, // ★追加：高さ固定
+      contents: [
+        { type: "text", text: "医師", size: "xxs", color: "#7f8c8d", flex: 3, gravity: "center" }
+      ]
+    };
+    chunk.forEach(dd => {
+      let headColor = "#34495e";
+      if (dd.dowIndex === 0) headColor = "#e74c3c"; // 日曜は赤
+      if (dd.dowIndex === 6) headColor = "#2980b9"; // 土曜は青
+      headRow.contents.push({
+        type: "text",
+        text: `${dd.label}${dd.isToday ? "★" : ""}\n(${dd.dow})`,
+        size: "xxs",
+        weight: "bold",
+        color: headColor,
+        flex: 2,
+        align: "center",
+        gravity: "center",
+        wrap: true
+      });
+    });
+    boxContents.push(headRow);
+    boxContents.push({ type: "separator", margin: "sm" });
+
+    if (members.length === 0) {
+      boxContents.push({
+        type: "text",
+        text: "このチームには登録メンバーがいません。",
+        size: "sm",
+        margin: "md",
+        wrap: true
+      });
+    } else {
+      members.forEach(mem => {
+        let memberRow = {
+          type: "box",
+          layout: "horizontal",
+          margin: "none",        // ★変更：高さ固定にしたので行間マージンは持たせない
+          height: ROW_HEIGHT,    // ★追加：予定の数に関わらず行の高さを固定＝カードの背丈が揃う
+          contents: [
+            {
+              type: "text",
+              text: mem.disp,
+              size: "xs",
+              weight: "bold",
+              color: "#333333",
+              flex: 3,
+              gravity: "center",
+              wrap: true
+            }
+          ]
+        };
+        chunk.forEach(dd => memberRow.contents.push(cellFor(mem, dd.key)));
+        boxContents.push(memberRow);
+      });
+    }
+
+    // 凡例とナビゲーション
+    boxContents.push({ type: "separator", margin: "lg" });
+    boxContents.push({
+      type: "text",
+      text: "前＝外来午前／後＝外来午後／船・市・西＝拠点\n休＝休み／学＝学会　★＝本日　・＝予定なし",
+      size: "xxs",
+      color: "#9BAAB8",
+      margin: "sm",
+      wrap: true
+    });
+    boxContents.push({
+      type: "button",
+      style: "link",
+      height: "sm",
+      action: {
+        type: "message",
+        label: "🔙 連絡先に戻る",
+        text: `${targetTeam}チームの連絡先`,
+        postback: `REQ_TEAM:${targetTeam}`
+      },
+      margin: "sm"
+    });
+
+    bubbles.push({
+      type: "bubble",
+      size: "mega",
+      body: {
+        type: "box",
+        layout: "vertical",
+        contents: boxContents
+      }
+    });
+  }
+
+  return {
+    type: "flex",
+    altText: `${targetTeam}チームの2週間予定`,
+    contents: {
+      type: "carousel",
+      contents: bubbles
     }
   };
 }
@@ -947,10 +1383,14 @@ function doPost(e) {
       // ★ルーティング処理：リクエスト内容によって返すメッセージを分岐
       let isScheduleRequest = false;
       let targetTeam = "";
+      let scheduleTeam = ""; // ★追加：チームスケジュール表示用
 
       if (postbackData.startsWith("REQ_DATE:")) {
         targetDateStr = postbackData.replace("REQ_DATE:", "");
         isScheduleRequest = true;
+      } else if (postbackData.startsWith("REQ_TEAM_SCHE:")) {
+        // ★追加：チームスケジュールボタンが押された場合
+        scheduleTeam = postbackData.replace("REQ_TEAM_SCHE:", "");
       } else if (postbackData.startsWith("REQ_TEAM:")) {
         // チーム選択ボタンが押された場合
         targetTeam = postbackData.replace("REQ_TEAM:", "");
@@ -974,6 +1414,9 @@ function doPost(e) {
       if (isScheduleRequest) {
         // 今まで通りの外来スケジュール表示
         messageContent = generateScheduleMessage(targetDateStr);
+      } else if (scheduleTeam !== "") {
+        // ★追加：チームの2週間スケジュールを表示
+        messageContent = generateTeamScheduleMessage(scheduleTeam);
       } else if (targetTeam !== "") {
         // 選択されたチームのドクター一覧アドレス帳を表示
         messageContent = generateAddressBookMessage(targetTeam);
