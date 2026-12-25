@@ -1,5 +1,5 @@
 /* =====================================================================
- *  💓地域連携マネージャー📒  v0.8.4（試作）— Cloudflare Worker（1ファイル完結）
+ *  💓地域連携マネージャー📒  v0.9.0（試作）— Cloudflare Worker（1ファイル完結）
  *  仕様の詳細は「地域連携マネージャー簡易仕様書.docx」を参照
  * ---------------------------------------------------------------------
  *  ・Workersのダッシュボードエディタにこのまま貼ってデプロイすれば動く
@@ -49,11 +49,14 @@
  *   GET  /api/env       環境変数の設定状況（値は返さない）
  *   POST /api/send      LINE WORKS送信（デモ：送信可否だけ返す）
  *   POST /api/reset     デモデータ初期化
- *   POST /lw/callback   Botコールバック（後回し・仮）
+ *   POST /lw/callback   LINE WORKS Bot（名刺の写真→仮登録→確認→面会記録）。署名を LW_BOT_SECRET で確認
+ *   GET/POST /api/contacts       担当者（名刺）の一覧・保存・削除・取り込み
+ *   GET/PUT/DELETE /api/contact-image?id=  名刺の画像（R2）
+ *   POST /api/contact-ocr        保存済み画像の文字読み取り（Workers AI）
  * ===================================================================== */
 
 // ===== 定数（ここから） =====
-const APP_VERSION = '0.8.4';
+const APP_VERSION = '0.9.0';
 const APP_TITLE = '💓地域連携マネージャー📒';
 const TAB_TITLE = '地域連携マネージャー📒'; // ファビコンが💓なのでタブ名には💓を付けない
 const FAVICON_SVG =
@@ -269,6 +272,22 @@ function seedCases() {
       status: 'admitted', replies: { visit: d(-27), surgery: '', discharge: '' }, backId: 'b10' }),
   ];
 }
+// 📇 デモ用の担当者（すべて架空）
+function seedContacts() {
+  const t = new Date().toISOString();
+  const L = [
+    ['p01', '田中 美和', 'たなか みわ', '医療福祉相談室', 'MSW（社会福祉士）', '000-000-0001', '000-000-2011', 'active'],
+    ['p01', '小川 直樹', 'おがわ なおき', '医療福祉相談室', '室長', '000-000-0001', '', 'active'],
+    ['p01', '森 さやか', 'もり さやか', '医療福祉相談室', 'MSW', '000-000-0001', '', 'moved'],
+    ['p02', '鈴木 恵', 'すずき めぐみ', '地域連携室', '看護師', '000-000-0002', '000-000-2021', 'active'],
+    ['p03', '佐野 健一', 'さの けんいち', '地域医療連携室', 'MSW', '000-000-0003', '', 'active'],
+    ['p04', '高橋 由美', 'たかはし ゆみ', '支援相談室', '支援相談員', '000-000-0004', '', 'active'],
+    ['p07', '伊藤 誠', 'いとう まこと', '', '主任介護支援専門員', '000-000-0007', '', 'active'],
+  ];
+  const list = L.map((x, i) => ({ id: 'k' + String(i + 1).padStart(3, '0'), partner: x[0], org: '', name: x[1], kana: x[2], dept: x[3], title: x[4], tel: x[5], direct: x[6], mobile: '', fax: '', email: '', memo: x[7] === 'moved' ? '2026年10月に異動' : '', status: x[7], source: 'seed', createdAt: t, createdBy: 'u01', updatedAt: t, updatedBy: 'u01' }));
+  list.push({ id: 'k900', partner: '', org: 'ひまわり訪問看護ステーション', name: '（LINE WORKSから届いた名刺の例）', kana: '', dept: '', title: '管理者', tel: '000-000-0099', direct: '', mobile: '', fax: '', email: '', memo: '施設マスタに無いので仮登録のまま', status: 'pending', source: 'lw', createdAt: t, createdBy: 'u02', updatedAt: t, updatedBy: 'u02' });
+  return list;
+}
 function seedMeets() {
   const t = jstToday();
   const d = (n) => addDays(t, n);
@@ -333,12 +352,16 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS backups (id TEXT PRIMARY KEY, at TEXT, kind TEXT, by_user TEXT, size INTEGER, chunks INTEGER)`,
   `CREATE TABLE IF NOT EXISTS backup_chunks (id TEXT, seq INTEGER, data TEXT, PRIMARY KEY (id, seq))`,
   `CREATE TABLE IF NOT EXISTS case_tombstones (id TEXT PRIMARY KEY, at TEXT)`,
+  // 📇 連携先の担当者（名刺）。status: active＝在籍／moved＝異動・退職／pending＝仮登録（LINE WORKSから届いた名刺など）
+  `CREATE TABLE IF NOT EXISTS contacts (id TEXT PRIMARY KEY, partner TEXT, org TEXT, name TEXT, kana TEXT, dept TEXT, title TEXT, tel TEXT, direct TEXT, mobile TEXT, fax TEXT, email TEXT, memo TEXT, status TEXT, image TEXT, source TEXT, created_at TEXT, created_by TEXT, updated_at TEXT, updated_by TEXT)`,
+  `CREATE INDEX IF NOT EXISTS idx_contacts_partner ON contacts(partner)`,
   `CREATE INDEX IF NOT EXISTS idx_tomb_at ON case_tombstones(at)`,
 ];
 // 後から足した列（既存のDBにも追加する。すでにあればエラーになるので無視）
 const MIGRATIONS = [
   `ALTER TABLE cases ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`,
   `CREATE INDEX IF NOT EXISTS idx_cases_arch ON cases(archived)`,
+  `ALTER TABLE meets ADD COLUMN contact TEXT`, // 🤝 面会した担当者（v0.9.0）
 ];
 // 🪶 無料枠対策：更新チェックは「更新番号」1行だけを読む（テーブル全体は読まない）
 const bumpStmt = (env, key) =>
@@ -348,7 +371,7 @@ const epochStmt = (env) =>
   st(env, "INSERT INTO kv(k,v,updated_at) VALUES('cases_epoch', ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at", JSON.stringify(new Date().toISOString()), new Date().toISOString());
 const DONE_SQL = "((kind='back' AND status='done') OR (kind='front' AND status='admitted'))";
 const LOG_KEEP = 10000; // 連携ログはこの件数まで保持
-const SCHEMA_VERSION = 2; // SCHEMA・MIGRATIONSを変えたら+1
+const SCHEMA_VERSION = 3; // SCHEMA・MIGRATIONSを変えたら+1
 let SCHEMA_READY = null;
 async function ensureDB(env) {
   if (!env.RENKEI_DB) return false;
@@ -472,7 +495,93 @@ async function archiveOld(env) {
   const r = await q1(env, 'SELECT COUNT(*) AS n FROM cases WHERE archived=1');
   await kvWrite(env, 'arch_count', r ? r.n : 0);
 }
-async function loadMeets(env) { return q(env, 'SELECT id, partner, date, by_user AS "by", memo FROM meets ORDER BY date'); }
+async function loadMeets(env) { return q(env, 'SELECT id, partner, date, by_user AS "by", memo, contact FROM meets ORDER BY date'); }
+// ---- 📇 担当者（名刺）ここから ----
+const CONTACT_COLS = ['id', 'partner', 'org', 'name', 'kana', 'dept', 'title', 'tel', 'direct', 'mobile', 'fax', 'email', 'memo', 'status', 'image', 'source', 'created_at', 'created_by', 'updated_at', 'updated_by'];
+const CONTACT_TEXT = ['org', 'name', 'kana', 'dept', 'title', 'tel', 'direct', 'mobile', 'fax', 'email', 'memo'];
+async function loadContacts(env) {
+  return (await q(env, 'SELECT * FROM contacts ORDER BY partner, status, kana, name')).map((r) => ({
+    id: r.id, partner: r.partner || '', org: r.org || '', name: r.name || '', kana: r.kana || '', dept: r.dept || '', title: r.title || '',
+    tel: r.tel || '', direct: r.direct || '', mobile: r.mobile || '', fax: r.fax || '', email: r.email || '', memo: r.memo || '',
+    status: r.status || 'active', image: r.image ? 1 : 0, source: r.source || '', createdAt: r.created_at || '', createdBy: r.created_by || '', updatedAt: r.updated_at || '', updatedBy: r.updated_by || '',
+  }));
+}
+const contactRow = (c, by, keepImage) => {
+  const now = new Date().toISOString();
+  const r = { id: c.id, partner: c.partner || '', status: ['active', 'moved', 'pending'].includes(c.status) ? c.status : 'active', image: keepImage || '', source: c.source || 'web', created_at: c.createdAt || now, created_by: c.createdBy || by || '', updated_at: now, updated_by: by || '' };
+  CONTACT_TEXT.forEach((k) => { r[k] = String(c[k] == null ? '' : c[k]).slice(0, k === 'memo' ? 1000 : 200); });
+  return r;
+};
+async function saveContact(env, c, by) {
+  const cur = c.id ? await q1(env, 'SELECT image, created_at, created_by, source FROM contacts WHERE id=?', c.id) : null;
+  const id = c.id || 'k' + Date.now().toString(36) + randHex(2);
+  const row = contactRow({ ...c, id, createdAt: cur ? cur.created_at : c.createdAt, createdBy: cur ? cur.created_by : c.createdBy, source: cur ? cur.source : c.source }, by, cur ? cur.image : c.imageKey || '');
+  await env.RENKEI_DB.batch([
+    st(env, `INSERT OR REPLACE INTO contacts(${CONTACT_COLS.join(',')}) VALUES(${CONTACT_COLS.map(() => '?').join(',')})`, ...CONTACT_COLS.map((k) => row[k])),
+    bumpStmt(env, 'rev_contacts'),
+  ]);
+  return id;
+}
+async function deleteContact(env, id) {
+  const cur = await q1(env, 'SELECT image FROM contacts WHERE id=?', id);
+  if (cur && cur.image && env.RENKEI_R2) { try { await env.RENKEI_R2.delete(cur.image); } catch (e) { /* 画像が無くてもOK */ } }
+  await env.RENKEI_DB.batch([st(env, 'DELETE FROM contacts WHERE id=?', id), st(env, 'UPDATE meets SET contact=NULL WHERE contact=?', id), bumpStmt(env, 'rev_contacts')]);
+}
+// 施設名（名刺の会社名）から連携施設マスタの施設を探す
+function matchPartner(cfg, org) {
+  const n = (x) => String(x || '').replace(/[\s　・･（）()「」【】]/g, '').replace(/医療法人|社会福祉法人|社団|財団|一般|公益|株式会社|有限会社|合同会社/g, '').toLowerCase();
+  const o = n(org);
+  if (!o) return '';
+  let best = '';
+  let bestLen = 0;
+  for (const p of cfg.partners || []) {
+    for (const cand of [p.name, p.short]) {
+      const c = n(cand);
+      if (c && (o.includes(c) || c.includes(o)) && c.length > bestLen) { best = p.id; bestLen = c.length; }
+    }
+  }
+  return best;
+}
+// 🔍 名刺の文字読み取り（Workers AI・β）。失敗しても仮登録は残るので、PCで入力すればOK
+const OCR_DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
+const OCR_MAX_BYTES_DEFAULT = 1500000; // 無料プランのCPU上限（10ms）対策：大きい写真は読み取りをあきらめる
+function u8ToB64(u8) {
+  if (typeof u8.toBase64 === 'function') return u8.toBase64(); // 使える環境ならネイティブで速い
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+async function ocrCard(env, bytes, mime) {
+  if (!env.AI) return { ok: false, reason: 'Workers AI（AIバインド）が未設定' };
+  const max = Number(env.OCR_MAX_BYTES || OCR_MAX_BYTES_DEFAULT);
+  if (bytes.length > max) return { ok: false, reason: `写真が大きすぎます（${Math.round(bytes.length / 1024)}KB）` };
+  const prompt = 'この画像は日本の名刺です。書かれている文字だけを読み取り、次のキーを持つJSONだけを返してください。' +
+    '読めない・書かれていない項目は空文字。推測で補わないこと。' +
+    'キー：org（会社・施設名）, dept（部署）, title（役職・職種）, name（氏名）, kana（氏名のふりがな）, tel（代表電話）, direct（直通電話）, mobile（携帯）, fax, email';
+  const url = `data:${mime || 'image/jpeg'};base64,` + u8ToB64(bytes);
+  const out = await env.AI.run(env.OCR_MODEL || OCR_DEFAULT_MODEL, {
+    messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url } }] }],
+    max_tokens: 600, temperature: 0,
+  });
+  const text = typeof out === 'string' ? out
+    : out && typeof out.response === 'string' ? out.response
+    : out && out.response && typeof out.response === 'object' ? JSON.stringify(out.response)
+    : out && out.choices && out.choices[0] ? (out.choices[0].message || {}).content || '' : '';
+  const m = String(text).match(/\{[\s\S]*\}/);
+  if (!m) return { ok: false, reason: '読み取り結果を解釈できませんでした' };
+  let j = {};
+  try { j = JSON.parse(m[0]); } catch (e) { return { ok: false, reason: '読み取り結果を解釈できませんでした' }; }
+  const f = {};
+  ['org', 'dept', 'title', 'name', 'kana', 'tel', 'direct', 'mobile', 'fax', 'email'].forEach((k) => { f[k] = String(j[k] == null ? '' : j[k]).trim().slice(0, 200); });
+  return { ok: true, fields: f };
+}
+async function readR2Bytes(env, key) {
+  if (!env.RENKEI_R2 || !key) return null;
+  const o = await env.RENKEI_R2.get(key);
+  if (!o) return null;
+  return { bytes: new Uint8Array(await o.arrayBuffer()), mime: (o.httpMetadata && o.httpMetadata.contentType) || 'image/jpeg' };
+}
+// ---- 📇 担当者（名刺）ここまで ----
 async function loadLogs(env, limit = 1000) {
   return openLogs(env, await q(env, 'SELECT at, by_user AS "by", by_name AS byName, login, action, pid, kind, partner, detail FROM logs ORDER BY id DESC LIMIT ?', limit));
 }
@@ -497,7 +606,14 @@ async function writeAll(env, d) {
   }
   if (d.meets) {
     S.push(st(env, 'DELETE FROM meets'));
-    S.push(...bulkStmts(env, 'meets', ['id', 'partner', 'date', 'by_user', 'memo', 'at'], d.meets.map((m) => ({ id: m.id, partner: m.partner, date: m.date, by_user: m.by || '', memo: m.memo || '', at: m.at || '' }))));
+    S.push(...bulkStmts(env, 'meets', ['id', 'partner', 'date', 'by_user', 'memo', 'at', 'contact'], d.meets.map((m) => ({ id: m.id, partner: m.partner, date: m.date, by_user: m.by || '', memo: m.memo || '', at: m.at || '', contact: m.contact || null }))));
+  }
+  if (d.contacts) {
+    // 画像（R2）はバックアップに入れない。画像の場所は元の行のまま残す
+    const imgs = new Map((await q(env, 'SELECT id, image FROM contacts')).map((r) => [r.id, r.image || '']));
+    S.push(st(env, 'DELETE FROM contacts'));
+    S.push(...bulkStmts(env, 'contacts', CONTACT_COLS, d.contacts.map((c) => { const r = contactRow(c, c.updatedBy || '', imgs.get(c.id) || ''); r.updated_at = c.updatedAt || r.updated_at; return r; })));
+    S.push(bumpStmt(env, 'rev_contacts'));
   }
   if (d.logs) {
     S.push(st(env, 'DELETE FROM logs'));
@@ -525,7 +641,7 @@ async function writeAll(env, d) {
   if (S.length) await env.RENKEI_DB.batch(S);
 }
 async function seedDB(env) {
-  await writeAll(env, { cases: seedCases(), meets: seedMeets(), logs: seedLogs(), board: seedBoard(), cal: seedCal() });
+  await writeAll(env, { cases: seedCases(), meets: seedMeets(), logs: seedLogs(), board: seedBoard(), cal: seedCal(), contacts: seedContacts() });
   await kvWrite(env, 'seeded', new Date().toISOString());
 }
 // ---- 🗄️ D1（ここまで） ----
@@ -561,9 +677,13 @@ const ENV_LIST = [
   ['LW_SERVICE_ACCOUNT', 'Text', 'LINE WORKS サービスアカウント'],
   ['LW_PRIVATE_KEY', 'Secret', 'JWT署名用の秘密鍵（PEM）'],
   ['LW_BOT_ID', 'Text', 'Bot ID'],
-  ['LW_BOT_SECRET', 'Secret', 'コールバック署名検証用（Bot実装時）'],
+  ['LW_BOT_SECRET', 'Secret', 'Bot Secret。コールバック（/lw/callback）の署名を確かめる。名刺登録Botに必須'],
+  ['RENKEI_R2', 'R2バインド', '名刺の画像の保存先（R2バケット）。無くても名刺登録はできる（画像なし）'],
+  ['AI', 'AIバインド', '名刺の文字読み取り（Workers AI・β）。無ければ写真だけ仮登録してPCで入力'],
   ['LW_CHANNEL_ID', 'Text', '地域連携室グループのトークルームID'],
   ['ID_DIGITS', 'Text', '患者IDの桁数（既定 8）'],
+  ['OCR_MODEL', 'Text', '名刺の文字読み取りに使うWorkers AIのモデル（既定 @cf/google/gemma-4-26b-a4b-it）'],
+  ['OCR_MAX_BYTES', 'Text', '文字を読み取る写真の上限バイト数（既定 1500000。大きいとCPU上限に当たりやすい）'],
   ['PID_KEY', 'Secret', '患者IDの暗号化キー（32文字以上のランダムな文字列）。入れるとD1の患者IDとバックアップを暗号化。なくすとIDが読めなくなるので必ず控えを残す'],
 ];
 const LW_REQUIRED = ['LW_CLIENT_ID', 'LW_CLIENT_SECRET', 'LW_SERVICE_ACCOUNT', 'LW_PRIVATE_KEY', 'LW_BOT_ID'];
@@ -644,7 +764,7 @@ async function snapshot(env) {
   const logs = await loadLogs(env, BACKUP_LOGS);
   return {
     config: await kvRead(env, 'config'), cases: (await loadCases(env, 'all')).map((c) => { const { _arch, ...x } = stripV(c); return x; }), meets: await loadMeets(env), logs,
-    board: await loadBoard(env), cal: await loadCal(env), accounts: await getAccounts(env, true),
+    board: await loadBoard(env), cal: await loadCal(env), accounts: await getAccounts(env, true), contacts: await loadContacts(env),
   };
 }
 async function makeBackup(env, kind, by) {
@@ -685,7 +805,7 @@ async function restorePack(env, pack, by) {
   await makeBackup(env, 'prerestore', by); // 念のため復元前の状態を保存
   const d = pack.data || {};
   const pick = {};
-  for (const k of ['config', 'cases', 'meets', 'logs', 'board', 'cal', 'accounts']) if (d[k] != null) pick[k] = d[k];
+  for (const k of ['config', 'cases', 'meets', 'logs', 'board', 'cal', 'accounts', 'contacts']) if (d[k] != null) pick[k] = d[k];
   await writeAll(env, pick);
   ACC_CACHE = { at: 0, list: null };
 }
@@ -759,14 +879,207 @@ async function runCron(env, force = false) {
 }
 // ---- 💾 バックアップ（ここまで） ----
 
-// TODO（Bot実装時）：LINE WORKSへ実際に送る処理
-// 1) LW_SERVICE_ACCOUNT＋LW_PRIVATE_KEYでJWT → 2) アクセストークン取得
-// 3) channelId宛：POST /bots/{botId}/channels/{channelId}/messages
-//    userId宛   ：POST /bots/{botId}/users/{userId}/messages
+// ---- 💬 LINE WORKS（ここから） ----
+// アクセストークン：Service Account の JWT（RS256）で取得し、kvに保存して使い回す（署名は1日1回程度）
+const LW_API = 'https://www.worksapis.com/v1.0';
+const b64urlStr = (s) => b64u(new TextEncoder().encode(s));
+async function lwToken(env, force = false) {
+  if (!force) {
+    const c = await kvRead(env, 'lw_token');
+    if (c && c.token && c.exp > Date.now() + 5 * 60000) return c.token;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64urlStr(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const body = b64urlStr(JSON.stringify({ iss: env.LW_CLIENT_ID, sub: env.LW_SERVICE_ACCOUNT, iat: now, exp: now + 3600 }));
+  const pem = String(env.LW_PRIVATE_KEY).replace(/\\n/g, '\n').replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+  const der = Uint8Array.from(atob(pem), (ch) => ch.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(head + '.' + body)));
+  const form = new URLSearchParams({
+    assertion: head + '.' + body + '.' + b64u(sig), grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+    client_id: env.LW_CLIENT_ID, client_secret: env.LW_CLIENT_SECRET, scope: env.LW_SCOPE || 'bot bot.message',
+  });
+  const r = await fetch('https://auth.worksmobile.com/oauth2/v2.0/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Error('LINE WORKSのトークン取得に失敗：' + (j.error_description || j.error || r.status));
+  await kvWrite(env, 'lw_token', { token: j.access_token, exp: Date.now() + Number(j.expires_in || 86400) * 1000 });
+  return j.access_token;
+}
+async function lwFetch(env, path, init = {}) {
+  let token = await lwToken(env);
+  const go = (t) => fetch(LW_API + path, { ...init, headers: { ...(init.headers || {}), authorization: 'Bearer ' + t } });
+  let r = await go(token);
+  if (r.status === 401) { token = await lwToken(env, true); r = await go(token); } // 期限切れなら取り直して1回だけやり直す
+  return r;
+}
+// 送信。dest = { channelId } か { userId }。content は {type:'text',text} か button_template など
+async function lwPost(env, dest, content) {
+  const path = dest.channelId ? `/bots/${env.LW_BOT_ID}/channels/${encodeURIComponent(dest.channelId)}/messages` : `/bots/${env.LW_BOT_ID}/users/${encodeURIComponent(dest.userId)}/messages`;
+  const r = await lwFetch(env, path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content }) });
+  if (!r.ok) return { sent: false, reason: 'LINE WORKS ' + r.status + ' ' + (await r.text()).slice(0, 120) };
+  return { sent: true };
+}
 // ※本文に氏名は入れない（ID末尾4桁＋病棟まで）
 async function sendLineWorks(env, dest, text) {
-  return { sent: false, reason: 'Bot未実装（デモ）' };
+  try { return await lwPost(env, dest, { type: 'text', text: String(text).slice(0, 2000) }); } catch (e) { return { sent: false, reason: String(e.message || e) }; }
 }
+const lwText = (env, userId, text) => lwPost(env, { userId }, { type: 'text', text }).catch(() => null);
+const lwButtons = (env, userId, contentText, actions) => lwPost(env, { userId }, { type: 'button_template', contentText: contentText.slice(0, 1000), actions }).catch(() => null);
+// 署名の確認：本文を Bot Secret で HMAC-SHA256 → base64 が X-WORKS-Signature と一致するか
+async function lwVerify(env, raw, sig) {
+  if (!env.LW_BOT_SECRET || !sig) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.LW_BOT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, raw));
+  let bin = '';
+  mac.forEach((x) => { bin += String.fromCharCode(x); });
+  const want = btoa(bin);
+  if (want.length !== sig.length) return false;
+  let diff = 0;
+  for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ sig.charCodeAt(i);
+  return diff === 0;
+}
+// Botに送られた画像を取ってくる（302で一時URLが返るので、自動リダイレクトは切る）
+async function lwDownload(env, fileId) {
+  const r = await lwFetch(env, `/bots/${env.LW_BOT_ID}/attachments/${encodeURIComponent(fileId)}`, { redirect: 'manual' });
+  const loc = r.headers.get('location');
+  if (!loc) throw new Error('画像の取得に失敗（' + r.status + '）');
+  const token = await lwToken(env);
+  const f = await fetch(loc, { headers: { authorization: 'Bearer ' + token } });
+  if (!f.ok) throw new Error('画像のダウンロードに失敗（' + f.status + '）');
+  return f;
+}
+const CARD_HELP = '📇 名刺登録Bot の使い方\n' +
+  '① 名刺の写真をこのトークに送る（1枚ずつ）\n② 読み取った内容を確認して「✅ 登録」\n③ 「🤝 今日の面会として記録」も押せます\n\n' +
+  '読み取れなかったときは仮登録になります。院内PCの「🏨 連携施設 → 📥 名刺の仮登録」から入力して確定してね。';
+function cardSummary(c, partnerName) {
+  const L = [
+    `🏨 ${partnerName ? partnerName + '（施設マスタと一致）' : (c.org || '施設名 不明') + '（⚠️ 施設マスタに見つかりません）'}`,
+    `👤 ${c.name || '氏名 不明'}${c.kana ? '（' + c.kana + '）' : ''}`,
+  ];
+  if (c.dept || c.title) L.push(`🏷️ ${[c.dept, c.title].filter(Boolean).join(' ')}`);
+  if (c.tel) L.push(`☎️ ${c.tel}`);
+  if (c.direct) L.push(`📞 直通 ${c.direct}`);
+  if (c.mobile) L.push(`📱 ${c.mobile}`);
+  if (c.fax) L.push(`📠 ${c.fax}`);
+  if (c.email) L.push(`✉️ ${c.email}`);
+  return L.join('\n');
+}
+async function lwAudit(env, user, action, partner, detail) {
+  await run(env, 'INSERT INTO logs(at, by_user, by_name, login, action, pid, kind, partner, detail) VALUES(?,?,?,?,?,?,?,?,?)',
+    new Date().toISOString(), user.id, user.name, 'LINE WORKS', action, '', '', partner || '', detail);
+}
+// 名刺の写真を受け取ったときの処理（返事を先に出して、重い処理は後ろで）
+async function lwHandleCard(env, user, fileId) {
+  const cfg = await getConfig(env);
+  const id = 'k' + Date.now().toString(36) + randHex(2);
+  let imageKey = '';
+  let bytes = null;
+  let mime = 'image/jpeg';
+  try {
+    const f = await lwDownload(env, fileId);
+    mime = (f.headers.get('content-type') || 'image/jpeg').split(';')[0];
+    const len = Number(f.headers.get('content-length') || 0);
+    const max = Number(env.OCR_MAX_BYTES || OCR_MAX_BYTES_DEFAULT);
+    if (env.RENKEI_R2) {
+      imageKey = `cards/${id}.${mime.includes('png') ? 'png' : 'jpg'}`;
+      if (env.AI && len && len <= max) {
+        bytes = new Uint8Array(await f.arrayBuffer()); // 読み取りにも使うので一度だけ読み込む
+        await env.RENKEI_R2.put(imageKey, bytes, { httpMetadata: { contentType: mime } });
+      } else await env.RENKEI_R2.put(imageKey, f.body, { httpMetadata: { contentType: mime } }); // 大きい写真はそのまま流して保存（CPUを使わない）
+    } else if (env.AI && len && len <= max) bytes = new Uint8Array(await f.arrayBuffer());
+  } catch (e) {
+    await lwText(env, user.lwUserId, '⚠️ 写真を受け取れませんでした。もう一度送ってみてね。\n（' + String(e.message || e).slice(0, 80) + '）');
+    return;
+  }
+  await saveContact(env, { id, status: 'pending', source: 'lw', imageKey, createdBy: user.id, memo: 'LINE WORKSから ' + jstToday() }, user.id);
+  await lwAudit(env, user, '📇 名刺を受信（仮登録）', '', id);
+  if (!bytes) {
+    await lwText(env, user.lwUserId, '📇 名刺を受け取りました（仮登録）。\n' + (env.AI ? '写真が大きいので文字の読み取りはお休みしました。' : '') +
+      '院内PCの「🏨 連携施設 → 📥 名刺の仮登録」から内容を入れて確定してね。');
+    return;
+  }
+  await lwText(env, user.lwUserId, '📇 名刺を受け取りました。文字を読み取っています…（10秒ほど）');
+  let res;
+  try { res = await ocrCard(env, bytes, mime); } catch (e) { res = { ok: false, reason: String(e.message || e).slice(0, 80) }; }
+  if (!res.ok) {
+    await lwText(env, user.lwUserId, '😢 文字を読み取れませんでした（' + res.reason + '）。\n仮登録にしてあるので、院内PCの「📥 名刺の仮登録」から入力してね。');
+    return;
+  }
+  const partner = matchPartner(cfg, res.fields.org);
+  const pObj = (cfg.partners || []).find((x) => x.id === partner);
+  await saveContact(env, { id, ...res.fields, partner, status: 'pending', source: 'lw', createdBy: user.id, memo: 'LINE WORKSから ' + jstToday() + '（AI読み取り・未確認）' }, user.id);
+  const actions = [];
+  if (partner && res.fields.name) actions.push({ type: 'postback', label: '✅ この内容で登録', data: `card=${id}&a=ok` });
+  actions.push({ type: 'postback', label: '📝 PCで直す（仮登録のまま）', data: `card=${id}&a=pc` });
+  actions.push({ type: 'postback', label: '🗑️ 取り消し', data: `card=${id}&a=del` });
+  await lwButtons(env, user.lwUserId, '🔍 読み取り結果（AI・まちがいがあるかも）\n' + cardSummary(res.fields, pObj ? pObj.name : ''), actions);
+}
+async function lwHandlePostback(env, user, data) {
+  const q = new URLSearchParams(data || '');
+  const id = q.get('card');
+  const a = q.get('a');
+  const c = id ? await q1(env, 'SELECT * FROM contacts WHERE id=?', id) : null;
+  if (!c) { await lwText(env, user.lwUserId, '⚠️ その名刺は見つかりません（もう処理済みかも）'); return; }
+  const cfg = await getConfig(env);
+  const pObj = (cfg.partners || []).find((x) => x.id === c.partner);
+  const who = c.name || '担当者';
+  if (a === 'ok') {
+    if (c.status !== 'pending') { await lwText(env, user.lwUserId, 'ℹ️ もう登録済みです'); return; }
+    if (!pObj) { await lwText(env, user.lwUserId, '⚠️ 施設が決まっていないので、PCで確定してね'); return; }
+    await env.RENKEI_DB.batch([st(env, "UPDATE contacts SET status='active', memo=REPLACE(memo,'（AI読み取り・未確認）','（LINE WORKSで確認）'), updated_at=?, updated_by=? WHERE id=?", new Date().toISOString(), user.id, id), bumpStmt(env, 'rev_contacts')]);
+    await lwAudit(env, user, '📇 名刺登録（LINE WORKS）', c.partner, `${who}（${c.dept || ''}${c.title ? ' ' + c.title : ''}）`);
+    await lwButtons(env, user.lwUserId, `✅ ${pObj.short || pObj.name}の${who}さんを登録しました。\n🤝 今日（${jstToday().slice(5).replace('-', '/')}）の面会として記録する？`, [
+      { type: 'postback', label: '🤝 面会を記録する', data: `card=${id}&a=meet` },
+      { type: 'postback', label: 'しない', data: `card=${id}&a=nomeet` },
+    ]);
+  } else if (a === 'meet') {
+    if (!pObj) { await lwText(env, user.lwUserId, '⚠️ 施設が決まっていないので記録できません'); return; }
+    const today = jstToday();
+    const dup = await q1(env, 'SELECT id FROM meets WHERE partner=? AND date=? AND contact=?', c.partner, today, id);
+    if (dup) { await lwText(env, user.lwUserId, 'ℹ️ 今日の面会はもう記録してあります'); return; }
+    await run(env, 'INSERT INTO meets(id, partner, date, by_user, memo, at, contact) VALUES(?,?,?,?,?,?,?)', 'm' + Date.now().toString(36) + randHex(2), c.partner, today, user.id, `${who}さん（LINE WORKSから）`, new Date().toISOString(), id);
+    await env.RENKEI_DB.batch([bumpStmt(env, 'rev_contacts')]);
+    const n = ((await q1(env, 'SELECT COUNT(*) AS n FROM meets WHERE partner=? AND date>=?', c.partner, fyStartServer())) || { n: 0 }).n;
+    await lwAudit(env, user, '🤝 面会記録', c.partner, `${pObj.short || pObj.name}：${who}さん（LINE WORKSから）`);
+    await lwText(env, user.lwUserId, `🤝 記録しました。${pObj.short || pObj.name}との面会は今年度 ${n}回目です${n >= 3 ? ' ✅' : '（あと' + (3 - n) + '回で3回）'}`);
+  } else if (a === 'nomeet') {
+    await lwText(env, user.lwUserId, '👍 了解です。おつかれさまでした！');
+  } else if (a === 'pc') {
+    await lwText(env, user.lwUserId, '📝 仮登録のままにしました。院内PCの「🏨 連携施設 → 📥 名刺の仮登録」から直して確定してね。');
+  } else if (a === 'del') {
+    if (c.status !== 'pending') { await lwText(env, user.lwUserId, '⚠️ 登録済みの名刺はPCから消してね'); return; }
+    await deleteContact(env, id);
+    await lwAudit(env, user, '🗑️ 名刺の仮登録を取り消し', '', id);
+    await lwText(env, user.lwUserId, '🗑️ 取り消しました');
+  }
+}
+// コールバック本体
+async function lwCallback(req, env, ctx) {
+  const raw = new Uint8Array(await req.arrayBuffer());
+  if (!(await lwVerify(env, raw, req.headers.get('x-works-signature')))) return new Response('forbidden', { status: 403 });
+  let ev;
+  try { ev = JSON.parse(new TextDecoder().decode(raw)); } catch (e) { return new Response('bad request', { status: 400 }); }
+  if (!env.RENKEI_DB || !LW_REQUIRED.every((k) => env[k])) return new Response('ok');
+  await ensureDB(env);
+  const src = ev.source || {};
+  const work = (async () => {
+    if (src.channelId) return; // グループのトークは使わない（1対1トークだけ）
+    const cfg = await getConfig(env);
+    const user = (cfg.users || []).find((u) => u.lwUserId && u.lwUserId === src.userId);
+    if (!user) { await lwText(env, src.userId, '⚠️ このBotは地域連携マネージャーのユーザーマスタに登録された人だけ使えます。管理者に「LINE WORKS ユーザーID」の登録を頼んでね。'); return; }
+    if (ev.type === 'postback') return lwHandlePostback(env, user, ev.data);
+    if (ev.type === 'message') {
+      const ct = ev.content || {};
+      if (ct.type === 'image' && ct.fileId) return lwHandleCard(env, user, ct.fileId);
+      if (ct.type === 'text' && ct.postback) return lwHandlePostback(env, user, ct.postback); // 念のため（ボタンの文言が文字で届く場合）
+      return lwText(env, src.userId, CARD_HELP);
+    }
+  })().catch((e) => console.log('lw callback error', e && e.message));
+  if (ctx && ctx.waitUntil) ctx.waitUntil(work); else await work;
+  return new Response('ok'); // LINE WORKSには先にすぐ200を返す
+}
+function fyStartServer() { const t = jstToday(); const y = Number(t.slice(0, 4)); const mo = Number(t.slice(5, 7)); return `${mo >= 4 ? y : y - 1}-04-01`; }
+// ---- 💬 LINE WORKS（ここまで） ----
 
 export default {
   async fetch(req, env, ctx) {
@@ -779,8 +1092,9 @@ export default {
         return new Response(FAVICON_SVG, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400' } });
       }
       if (p === '/lw/callback') {
-        // TODO（Bot実装時）：X-WORKS-Signature を LW_BOT_SECRET で検証 → 不一致は403（Basic認証は通さない）
-        return new Response('bot callback: not implemented yet', { status: 200 });
+        // 💬 LINE WORKS Bot。Basic認証は通さず、X-WORKS-Signature（LW_BOT_SECRET）で本物か確かめる
+        if (m !== 'POST') return new Response('LINE WORKS callback', { status: 200 });
+        return lwCallback(req, env, ctx);
       }
       if (p === '/logout') {
         return new Response('<meta charset="utf-8"><body style="font-family:sans-serif;text-align:center;padding:60px">🚪 ログアウトしました。<br>ブラウザ（タブ）を閉じてね。<br><br><a href="/">🔐 もう一度ログイン</a></body>', {
@@ -799,16 +1113,17 @@ export default {
       if (p === '/api/state' && m === 'GET') {
         const base = {
           persist: hasDB, kvLegacy: !!env.RENKEI_KV, idDigits: Number(env.ID_DIGITS || 8),
-          lw: { ready: LW_REQUIRED.every((k) => env[k]), mswChannel: !!env.LW_CHANNEL_ID },
+          lw: { ready: LW_REQUIRED.every((k) => env[k]), mswChannel: !!env.LW_CHANNEL_ID, bot: LW_REQUIRED.every((k) => env[k]) && !!env.LW_BOT_SECRET },
+          cards: { r2: !!env.RENKEI_R2, ai: !!env.AI },
           auth: { mode: me.mode, login: me.login, role: me.role, userId: me.userId, builtin: me.builtin, adminUser: env.ADMIN_USER || 'admin' },
         };
-        if (!hasDB) return json({ ...base, config: DEFAULT_CONFIG, cases: seedCases(), meets: seedMeets(), logs: seedLogs(), board: seedBoard(), cal: seedCal() });
+        if (!hasDB) return json({ ...base, config: DEFAULT_CONFIG, cases: seedCases(), meets: seedMeets(), logs: seedLogs(), board: seedBoard(), cal: seedCal(), contacts: seedContacts() });
         const at = new Date().toISOString();
-        const [config, cases, meets, logs, board, cal, revC, revB, archCount, epoch] = await Promise.all([
+        const [config, cases, meets, logs, board, cal, revC, revB, archCount, epoch, contacts, revK] = await Promise.all([
           getConfig(env), loadCases(env), loadMeets(env), loadLogs(env, 500), loadBoard(env), loadCal(env),
-          kvRead(env, 'rev_cases'), kvRead(env, 'rev_board'), kvRead(env, 'arch_count'), kvRead(env, 'cases_epoch'),
+          kvRead(env, 'rev_cases'), kvRead(env, 'rev_board'), kvRead(env, 'arch_count'), kvRead(env, 'cases_epoch'), loadContacts(env), kvRead(env, 'rev_contacts'),
         ]);
-        return json({ ...base, config, cases, meets, logs, board, cal, serverAt: at, revCases: revC || 0, revBoard: revB || 0, archCount: archCount || 0, epoch: epoch || '' });
+        return json({ ...base, config, cases, meets, logs, board, cal, contacts, serverAt: at, revCases: revC || 0, revBoard: revB || 0, revContacts: Number(revK || 0), archCount: archCount || 0, epoch: epoch || '' });
       }
 
       if (p === '/api/default' && m === 'GET') return json(DEFAULT_CONFIG);
@@ -827,10 +1142,10 @@ export default {
         return json(await loadCases(env, url.searchParams.get('archived') ? 'archived' : 'active'));
       }
       if (p === '/api/cases-meta' && m === 'GET') {
-        if (!hasDB) return json({ rev: 0, revBoard: 0, epoch: '' });
-        const rows = await q(env, "SELECT k, v FROM kv WHERE k IN ('rev_cases','rev_board','cases_epoch')");
+        if (!hasDB) return json({ rev: 0, revBoard: 0, revContacts: 0, epoch: '' });
+        const rows = await q(env, "SELECT k, v FROM kv WHERE k IN ('rev_cases','rev_board','cases_epoch','rev_contacts')");
         const g = (k) => { const r = rows.find((x) => x.k === k); return r ? JSON.parse(r.v) : null; };
-        return json({ rev: Number(g('rev_cases') || 0), revBoard: Number(g('rev_board') || 0), epoch: g('cases_epoch') || '' });
+        return json({ rev: Number(g('rev_cases') || 0), revBoard: Number(g('rev_board') || 0), revContacts: Number(g('rev_contacts') || 0), epoch: g('cases_epoch') || '' });
       }
       if (p.startsWith('/api/cases/')) {
         const e = needDB(); if (e) return e;
@@ -880,16 +1195,91 @@ export default {
       }
 
       // 🤝 面会記録
+      if (p === '/api/meets' && m === 'GET') { if (!hasDB) return json([]); return json(await loadMeets(env)); }
       if (p === '/api/meets' && m === 'POST') {
         const e = needDB(); if (e) return e;
         const b = await req.json();
         if (b.op === 'add') {
           const x = b.meet || {};
           if (!x.partner || !x.date) return json({ ok: false, error: '施設と日付は必須です' }, 400);
-          await run(env, 'INSERT INTO meets(id, partner, date, by_user, memo, at) VALUES(?,?,?,?,?,?)', 'm' + Date.now().toString(36) + randHex(2), x.partner, x.date, x.by || me.userId || '', String(x.memo || '').slice(0, 500), new Date().toISOString());
+          await run(env, 'INSERT INTO meets(id, partner, date, by_user, memo, at, contact) VALUES(?,?,?,?,?,?,?)', 'm' + Date.now().toString(36) + randHex(2), x.partner, x.date, x.by || me.userId || '', String(x.memo || '').slice(0, 500), new Date().toISOString(), x.contact || null);
         } else if (b.op === 'del') await run(env, 'DELETE FROM meets WHERE id=?', b.id);
         else return json({ ok: false, error: 'bad op' }, 400);
         return json({ ok: true, list: await loadMeets(env) });
+      }
+
+      // 📇 担当者（名刺）
+      if (p === '/api/contacts' && m === 'GET') { if (!hasDB) return json([]); return json(await loadContacts(env)); }
+      if (p === '/api/contacts' && m === 'POST') {
+        const e = needDB(); if (e) return e;
+        const b = await req.json();
+        if (b.op === 'save') {
+          const c = b.contact || {};
+          if (c.status !== 'pending' && !c.partner) return json({ ok: false, error: '施設を選んでください' }, 400);
+          if (c.status !== 'pending' && !String(c.name || '').trim()) return json({ ok: false, error: '氏名を入れてください' }, 400);
+          const id = await saveContact(env, c, me.userId || me.login);
+          return json({ ok: true, id, list: await loadContacts(env) });
+        }
+        if (b.op === 'del') { await deleteContact(env, b.id); return json({ ok: true, list: await loadContacts(env) }); }
+        if (b.op === 'import') {
+          // Excel/CSV からまとめて登録（画面で施設を照合済みの行が来る）
+          const rows = (Array.isArray(b.list) ? b.list : []).slice(0, 2000);
+          const now = new Date().toISOString();
+          const by = me.userId || me.login;
+          const recs = rows.map((c, i) => contactRow({ ...c, id: 'k' + Date.now().toString(36) + i.toString(36) + randHex(1), status: c.partner ? (c.status === 'moved' ? 'moved' : 'active') : 'pending', source: 'import', createdAt: now, createdBy: by }, by, ''));
+          await env.RENKEI_DB.batch([...bulkStmts(env, 'contacts', CONTACT_COLS, recs), bumpStmt(env, 'rev_contacts')]);
+          return json({ ok: true, count: recs.length, list: await loadContacts(env) });
+        }
+        return json({ ok: false, error: 'bad op' }, 400);
+      }
+      // 📷 名刺の画像（R2）。表示・PCからの登録・削除
+      if (p === '/api/contact-image') {
+        const e = needDB(); if (e) return e;
+        const id = url.searchParams.get('id') || '';
+        const c = await q1(env, 'SELECT image FROM contacts WHERE id=?', id);
+        if (!c) return json({ ok: false, error: 'not found' }, 404);
+        if (m === 'GET') {
+          if (!env.RENKEI_R2 || !c.image) return new Response('no image', { status: 404 });
+          const o = await env.RENKEI_R2.get(c.image);
+          if (!o) return new Response('no image', { status: 404 });
+          return new Response(o.body, { headers: { 'content-type': (o.httpMetadata && o.httpMetadata.contentType) || 'image/jpeg', 'cache-control': 'private, max-age=600' } });
+        }
+        if (!env.RENKEI_R2) return json({ ok: false, error: 'R2（RENKEI_R2）が未設定のため画像は保存できません' }, 400);
+        if (m === 'PUT') {
+          const mime = (req.headers.get('content-type') || 'image/jpeg').split(';')[0];
+          if (!/^image\/(jpeg|png|webp)$/.test(mime)) return json({ ok: false, error: '画像（JPEG・PNG・WebP）だけ登録できます' }, 400);
+          const len = Number(req.headers.get('content-length') || 0);
+          if (len > 8 * 1024 * 1024) return json({ ok: false, error: '画像は8MBまでです' }, 400);
+          const key = `cards/${id}.${mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg'}`;
+          if (c.image && c.image !== key) { try { await env.RENKEI_R2.delete(c.image); } catch (err) { /* OK */ } }
+          await env.RENKEI_R2.put(key, req.body, { httpMetadata: { contentType: mime } });
+          await env.RENKEI_DB.batch([st(env, 'UPDATE contacts SET image=?, updated_at=? WHERE id=?', key, new Date().toISOString(), id), bumpStmt(env, 'rev_contacts')]);
+          return json({ ok: true, list: await loadContacts(env) });
+        }
+        if (m === 'DELETE') {
+          if (c.image) { try { await env.RENKEI_R2.delete(c.image); } catch (err) { /* OK */ } }
+          await env.RENKEI_DB.batch([st(env, "UPDATE contacts SET image='' WHERE id=?", id), bumpStmt(env, 'rev_contacts')]);
+          return json({ ok: true, list: await loadContacts(env) });
+        }
+      }
+      // 🔍 保存済みの名刺画像を読み取る（結果は返すだけ。保存は画面で確認してから）
+      if (p === '/api/contact-ocr' && m === 'POST') {
+        const e = needDB(); if (e) return e;
+        const b = await req.json();
+        const c = await q1(env, 'SELECT image FROM contacts WHERE id=?', b.id || '');
+        if (!c || !c.image) return json({ ok: false, error: '名刺の画像がありません' }, 400);
+        const img = await readR2Bytes(env, c.image);
+        if (!img) return json({ ok: false, error: '画像を読めませんでした' }, 400);
+        let res;
+        try { res = await ocrCard(env, img.bytes, img.mime); } catch (err) { res = { ok: false, reason: String(err.message || err).slice(0, 120) }; }
+        if (!res.ok) return json({ ok: false, error: res.reason }, 400);
+        return json({ ok: true, fields: res.fields, partner: matchPartner(await getConfig(env), res.fields.org) });
+      }
+      // 💬 LINE WORKS の接続テスト（トークン取得だけ試す）
+      if (p === '/api/lw-test' && m === 'POST') {
+        const e = needAdmin(); if (e) return e;
+        if (!LW_REQUIRED.every((k) => env[k])) return json({ ok: false, error: 'LINE WORKS の環境変数が足りません' }, 400);
+        try { await lwToken(env, true); return json({ ok: true }); } catch (err) { return json({ ok: false, error: String(err.message || err) }, 400); }
       }
 
       // 📜 連携ログ（追記のみ）
@@ -1085,7 +1475,7 @@ export default {
         if (hasDB) {
           await makeBackup(env, 'prerestore', me.login); // 初期化前にも保存
           const b = await req.json().catch(() => ({}));
-          await env.RENKEI_DB.batch(['cases', 'case_tombstones', 'meets', 'logs', 'board', 'board_reads', 'cal'].map((t) => st(env, `DELETE FROM ${t}`))
+          await env.RENKEI_DB.batch(['cases', 'case_tombstones', 'meets', 'logs', 'board', 'board_reads', 'cal', 'contacts'].map((t) => st(env, `DELETE FROM ${t}`))
             .concat(st(env, b.empty ? "DELETE FROM kv WHERE k IN ('seeded','arch_count')" : "DELETE FROM kv WHERE k IN ('config','seeded','arch_count')"), bumpStmt(env, 'rev_cases'), bumpStmt(env, 'rev_board'), epochStmt(env)));
           if (b.empty) await kvWrite(env, 'seeded', 'empty:' + new Date().toISOString()); // 空で本番開始（設定・アカウントは残す）
           else await seedDB(env);
@@ -1414,11 +1804,27 @@ const MANUAL_HTML = `
   <li>📜 連携ログ：<b>だれが・いつ・何をしたか</b> が全部残る。Excelにも出せる</li>
 </ul>
 
+<h2 id="m-card">📇 担当者（名刺）</h2>
+<ul>
+  <li>🏨 連携施設で施設を選ぶと <b>👥 担当者</b> が並ぶよ。<b>➕ 担当者を追加</b> で登録、✏️ で直す</li>
+  <li>異動・退職した人は <b>消さずに「🔁 異動・退職した」にチェック</b>。前任の人との面会記録も残るからね</li>
+  <li>🤝 面会を記録するとき「👤 相手」を選べる → 担当者ごとに「最終面会」が出る</li>
+  <li>📄 書類の宛名は「👥 担当者から選ぶ」で一発（医師なら「先生」、それ以外は「様」）</li>
+  <li>📇 <b>担当者を取り込む</b>：Excel／CSV（1行目に 施設名・氏名・部署・役職・TEL・直通・メール など）。施設マスタと合わない行は 📥仮登録 になる</li>
+</ul>
+<h3>💬 LINE WORKSから名刺を送る</h3>
+<ol>
+  <li>名刺登録Botとの<b>1対1トーク</b>に名刺の写真を送る（1枚ずつ）</li>
+  <li>AIが文字を読み取って「🏨 施設・👤 氏名…」を返してくる → 合ってたら <b>✅ この内容で登録</b></li>
+  <li>続けて <b>🤝 面会を記録する</b> を押せば、今日の面会として記録される（加算の面会回数にも入る）</li>
+</ol>
+<div class="mtip">🔍 AIの読み取りは<b>まちがえることがある</b>よ。読めなかったときや施設が見つからないときは <b>📥 名刺の仮登録</b> に入るので、院内PCで写真を見ながら直して「✅ 確定」してね。</div>
+
 <h2 id="m-line">💬 LINE WORKS</h2>
 <ul>
   <li>💬 <b>LINE送信</b>：地域連携室・各病棟・各チームのグループに「いまの状況まとめ」を送れる（本文に氏名は入らないよ）</li>
   <li>保存や打診などのタイミングで自動通知も（⚙️設定でON/OFF・送り先を選べる）</li>
-  <li>🤖 Botができるまでは「送ったことにする」練習モードだよ</li>
+  <li>🤖 LINE WORKSの設定（環境変数）が入るまでは「送ったことにする」練習モードだよ</li>
 </ul>
 
 <h2 id="m-excel">📥 Excel出力</h2>
@@ -1631,6 +2037,23 @@ table.mini select,table.mini input{border:1px solid #d1d5db;border-radius:8px;pa
 .dfield{border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:8px}
 .dfield.filled{border-color:#f9a8d4;background:#fffafd}
 .dfield.noprint{background:#f9fafb;opacity:.75}
+.tab .pend{font-style:normal;margin-left:6px;background:#ec4899;color:#fff;border-radius:999px;padding:0 7px;font-size:11px}
+.ctlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.ctc{border:1px solid #fbcfe8;border-radius:10px;padding:7px 10px;background:#fff}.ctc.moved{background:#f9fafb;border-color:#e5e7eb;opacity:.8}
+.ctn b{font-size:14px}.ctn small{margin-left:6px;color:#9ca3af}.ctn .mv{margin-left:6px;font-size:11px;color:#6b7280}
+.ctd{font-size:12px;margin:3px 0;word-break:break-all}.ctf{display:flex;gap:4px;align-items:center}
+details.moved{margin-top:8px}details.moved summary{cursor:pointer;font-size:12px;color:#6b7280}
+.sec h4{display:flex;align-items:center;gap:6px}
+.ctgrid{display:grid;grid-template-columns:320px 1fr;gap:16px}
+.ctimg img{width:100%;border-radius:10px;border:1px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.ctimg .sbtn{margin:6px 4px 0 0}.noimg{height:180px;border:2px dashed #e5e7eb;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#9ca3af}
+.noimg.sm{height:60px;width:90px;font-size:22px}
+.ctf2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.ocrhint{margin-left:6px;font-size:11px;background:#fdf2f8;color:#be185d;border-radius:6px;padding:0 5px;cursor:pointer;text-decoration:none}
+.inbox{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.inb{display:flex;gap:10px;border:1px solid #fbcfe8;border-radius:10px;padding:8px;cursor:pointer;background:#fff}.inb:hover{background:#fdf2f8}
+.inb img{width:110px;height:68px;object-fit:cover;border-radius:6px;border:1px solid #e5e7eb}
+@media (max-width:800px){.ctgrid{grid-template-columns:1fr}}
 .dfield .lab{display:flex;gap:6px;align-items:center;margin-bottom:4px}
 .dfield .lab b{color:#be185d}
 .dfield .lab input{flex:1;border:1px solid #d1d5db;border-radius:6px;padding:3px 6px;font-weight:700;color:#be185d}
@@ -1767,7 +2190,7 @@ function clientApp() {
   const clone = (o) => JSON.parse(JSON.stringify(o));
 
   const S = {
-    config: null, cases: [], meets: [], logs: [], persist: false, idDigits: 8, lw: { ready: false, mswChannel: false }, names: new Map(),
+    config: null, cases: [], meets: [], logs: [], contacts: [], cards: { r2: false, ai: false }, ct: null, inbox: false, persist: false, idDigits: 8, lw: { ready: false, mswChannel: false }, names: new Map(),
     tab: 'back', view: 'board', filter: { ward: '', team: '', assignee: '', q: '', showDone: false, special: '' },
     me: lsGet('renkei_me'), stab: 'hospital', tplSel: 0,
     draft: null, draftNew: false, handoffFrom: '', touch: [], newInqPartner: '', doc: null, line: null, envList: null,
@@ -1846,6 +2269,7 @@ function clientApp() {
   async function load() {
     const j = await (await fetch('/api/state')).json();
     S.config = j.config; S.cases = j.cases; S.meets = j.meets; S.logs = j.logs; S.board = j.board || []; S.calShared = j.cal || [];
+    S.contacts = j.contacts || []; S.revContacts = j.revContacts || 0; S.cards = j.cards || S.cards;
     S.persist = j.persist; S.idDigits = j.idDigits || 8; S.lw = j.lw || S.lw; S.auth = j.auth || S.auth; S.kvLegacy = !!j.kvLegacy;
     S.serverAt = j.serverAt || ''; S.epoch = j.epoch || ''; S.revCases = j.revCases || 0; S.revBoard = j.revBoard || 0; S.archCount = j.archCount || 0; S.archLoaded = false;
     if (S.auth.userId) S.me = S.auth.userId; // 個人アカウントなら操作者は自動で決まる
@@ -1856,7 +2280,7 @@ function clientApp() {
         const ls = JSON.parse(localStorage.getItem('renkei_demo_v2') || 'null');
         if (ls) {
           S.cases = ls.cases || S.cases; S.config = ls.config || S.config; S.meets = ls.meets || S.meets; S.logs = ls.logs || S.logs;
-          S.board = ls.board || S.board; S.calShared = ls.cal || S.calShared;
+          S.board = ls.board || S.board; S.calShared = ls.cal || S.calShared; S.contacts = ls.contacts || S.contacts;
         }
       } catch (e) {}
     }
@@ -1866,7 +2290,7 @@ function clientApp() {
     route();
   }
   function saveLocal() {
-    try { localStorage.setItem('renkei_demo_v2', JSON.stringify({ cases: S.cases, config: S.config, meets: S.meets, logs: S.logs.slice(0, 1000), board: S.board, cal: S.calShared })); } catch (e) {}
+    try { localStorage.setItem('renkei_demo_v2', JSON.stringify({ cases: S.cases, config: S.config, meets: S.meets, logs: S.logs.slice(0, 1000), board: S.board, cal: S.calShared, contacts: S.contacts })); } catch (e) {}
   }
   // 案件は1件ずつ保存（_v=版番号。ほかの人が先に更新していたら409で止まる）
   async function saveCase(c) {
@@ -2088,7 +2512,7 @@ function clientApp() {
     const tabs = `<div class="tabs">
       <button class="tab ${S.tab === 'back' ? 'on' : ''}" data-act="tab" data-k="back">🔙 後方支援<small>退院・転院</small><b>${active('back')}</b></button>
       <button class="tab ${S.tab === 'front' ? 'on' : ''}" data-act="tab" data-k="front">🔜 前方支援<small>紹介・入院前</small><b>${active('front')}</b></button>
-      <button class="tab sub ${S.tab === 'partners' ? 'on' : ''}" data-act="tab" data-k="partners">🏨 連携施設<b>${S.config.partners.length}</b></button>
+      ${partnersTabHtml()}
       <button class="tab sub ${S.tab === 'logs' ? 'on' : ''}" data-act="tab" data-k="logs">📜 連携ログ</button>
       <button class="tab sub ${S.tab === 'calendar' ? 'on' : ''}" data-act="tab" data-k="calendar">📅 カレンダー</button>
       ${boardTabHtml()}
@@ -2250,17 +2674,183 @@ function clientApp() {
     S.cases.forEach((c) => (c.docs || []).forEach((d) => { if (d.toId === p.id) docs.push({ c, d }); }));
     return { refs, inqs, ok, ng, wait, transfers, avg, meets, docs };
   }
+  // ===== 📇 担当者（名刺）ここから =====
+  const contactsOf = (pid, st = 'active') => S.contacts.filter((c) => c.partner === pid && (!st || c.status === st));
+  const pendingCards = () => S.contacts.filter((c) => c.status === 'pending');
+  const contactName = (id) => { const c = S.contacts.find((x) => x.id === id); return c ? c.name : ''; };
+  const contactLabel = (c) => [c.dept, c.title].filter(Boolean).join(' ');
+  function partnersTabHtml() {
+    const n = pendingCards().length;
+    return `<button id="tabPartners" class="tab sub ${S.tab === 'partners' ? 'on' : ''}" data-act="tab" data-k="partners">🏨 連携施設<b>${S.config.partners.length}</b>${n ? `<i class="pend" title="名刺の仮登録">📥${n}</i>` : ''}</button>`;
+  }
+  function lastMeetWith(cid) {
+    const ms = S.meets.filter((m) => m.contact === cid).map((m) => m.date).sort();
+    return ms.length ? ms[ms.length - 1] : '';
+  }
+  function contactCardHtml(c) {
+    const lm = lastMeetWith(c.id);
+    return `<div class="ctc ${c.status}">
+      <div class="ctn"><b>${esc(c.name || '（氏名なし）')}</b>${c.kana ? `<small>${esc(c.kana)}</small>` : ''}${c.status === 'moved' ? '<span class="mv">🔁 異動・退職</span>' : ''}</div>
+      ${contactLabel(c) ? `<div class="note">🏷️ ${esc(contactLabel(c))}</div>` : ''}
+      <div class="ctd">${c.direct ? `📞 直通 ${esc(c.direct)}　` : ''}${c.tel ? `☎️ ${esc(c.tel)}　` : ''}${c.mobile ? `📱 ${esc(c.mobile)}　` : ''}${c.email ? `✉️ ${esc(c.email)}` : ''}</div>
+      <div class="ctf"><span class="note">${lm ? '🤝 最終面会 ' + fmtFull(lm) : '🤝 面会記録なし'}</span><span class="spacer"></span>
+        ${c.image ? `<button class="sbtn sm" data-act="ct-img" data-k="${esc(c.id)}">🖼️ 名刺</button>` : ''}
+        <button class="sbtn sm" data-act="ct-edit" data-k="${esc(c.id)}">✏️ 編集</button></div></div>`;
+  }
+  async function contactOp(body) {
+    if (!S.persist) {
+      if (body.op === 'save') {
+        const c = { ...body.contact };
+        if (!c.id) { c.id = 'k' + Date.now().toString(36); c.createdAt = new Date().toISOString(); c.createdBy = S.me; c.source = c.source || 'web'; }
+        c.updatedAt = new Date().toISOString(); c.updatedBy = S.me;
+        const i = S.contacts.findIndex((x) => x.id === c.id);
+        if (i >= 0) S.contacts[i] = { ...S.contacts[i], ...c }; else S.contacts.push(c);
+      } else if (body.op === 'del') { S.contacts = S.contacts.filter((x) => x.id !== body.id); S.meets.forEach((m) => { if (m.contact === body.id) m.contact = ''; }); }
+      else if (body.op === 'import') body.list.forEach((c, i) => S.contacts.push({ ...c, id: 'k' + Date.now().toString(36) + i, status: c.partner ? c.status || 'active' : 'pending', source: 'import', createdAt: new Date().toISOString(), createdBy: S.me }));
+      saveLocal(); return { ok: true };
+    }
+    const r = await fetch('/api/contacts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { toast('❌ ' + esc(j.error || '保存に失敗'), 'err'); return null; }
+    S.contacts = j.list || S.contacts;
+    return j;
+  }
+  const CT_FIELDS = [
+    ['name', '👤 氏名', '例：田中 美和'], ['kana', '🔤 ふりがな', 'たなか みわ'], ['dept', '🏢 部署', '医療福祉相談室'], ['title', '🏷️ 役職・職種', 'MSW（社会福祉士）'],
+    ['tel', '☎️ 代表電話', ''], ['direct', '📞 直通', ''], ['mobile', '📱 携帯', ''], ['fax', '📠 FAX', ''], ['email', '✉️ メール', ''],
+  ];
+  function openContact(id, partner) {
+    const c = id ? S.contacts.find((x) => x.id === id) : null;
+    S.ct = { c: c ? { ...c } : { id: '', partner: partner || '', org: '', status: 'active', name: '', kana: '', dept: '', title: '', tel: '', direct: '', mobile: '', fax: '', email: '', memo: '', image: 0 }, fromInbox: !!(c && c.status === 'pending'), ocr: null, busy: false };
+    renderModal();
+  }
+  function contactModal() {
+    const X = S.ct;
+    const c = X.c;
+    const p = partner(c.partner);
+    const isNew = !c.id;
+    const img = c.id && c.image && S.persist ? `/api/contact-image?id=${encodeURIComponent(c.id)}&v=${encodeURIComponent(c.updatedAt || '')}` : '';
+    const field = ([k, lab, ph]) => `<div class="fld"><label>${lab}${X.ocr && X.ocr[k] && X.ocr[k] !== c[k] ? ` <a class="ocrhint" data-act="ct-ocr-use" data-k="${k}" title="読み取り結果を使う">🔍 ${esc(X.ocr[k])}</a>` : ''}</label><input data-ct="${k}" value="${esc(c[k] || '')}" placeholder="${esc(ph)}"></div>`;
+    $('#modal').innerHTML = `<div class="back" data-act="ct-close-bg"><div class="box wide" style="--c:#ec4899">
+      <div class="head"><h2>📇 ${isNew ? '担当者を追加' : c.status === 'pending' ? '名刺の仮登録を確定' : '担当者を編集'}</h2>
+        <button class="sbtn" data-act="ct-close">✖ 閉じる</button></div>
+      <div class="body"><div class="ctgrid">
+        <div class="ctimg">
+          ${img ? `<a href="${img}" target="_blank" rel="noopener"><img src="${img}" alt="名刺の画像"></a>` : '<div class="noimg">🖼️ 名刺の画像なし</div>'}
+          ${S.persist && S.cards.r2 && c.id ? `<label class="sbtn sm">📷 画像を${c.image ? '差し替え' : '登録'}<input type="file" id="ctImage" accept="image/jpeg,image/png,image/webp" hidden></label>
+            ${c.image ? '<button class="sbtn sm red" data-act="ct-img-del">🗑️ 画像を消す</button>' : ''}` : ''}
+          ${S.persist && S.cards.r2 && !c.id ? '<p class="note">📷 画像は保存したあとに登録できます</p>' : ''}
+          ${S.persist && !S.cards.r2 ? '<p class="note">📷 画像の保存には R2（RENKEI_R2）の設定が要ります</p>' : ''}
+          ${c.image && S.cards.ai ? `<button class="sbtn sm pink" data-act="ct-ocr" ${X.busy ? 'disabled' : ''}>${X.busy ? '⏳ 読み取り中…' : '🔍 AIで文字を読み取る（β）'}</button>
+            <p class="note">読み取った文字は各欄の横に🔍で出ます。押すと入ります（自動では上書きしません）</p>` : ''}
+          ${c.org ? `<p class="note">🏷️ 名刺の施設名：<b>${esc(c.org)}</b></p>` : ''}
+        </div>
+        <div>
+          <div class="fld"><label>🏨 施設 ${c.status === 'pending' ? '<span class="note">（確定するときに必須）</span>' : ''}</label>
+            <select data-ct="partner"><option value="">（未選択）</option>${opt(S.config.partners, c.partner, (x) => x.name, (x) => x.id)}</select>
+            ${!c.partner && c.org ? '<p class="note">⚠️ 施設マスタに無い施設なら、⚙️設定 → 🏷️マスタ で先に施設を追加してね</p>' : ''}</div>
+          <div class="ctf2">${CT_FIELDS.map(field).join('')}</div>
+          <div class="fld"><label>📝 メモ</label><textarea data-ct="memo" style="min-height:44px">${esc(c.memo || '')}</textarea></div>
+          ${c.status !== 'pending' ? `<label class="note"><input type="checkbox" data-ct-moved ${c.status === 'moved' ? 'checked' : ''}> 🔁 異動・退職した（消さずに履歴として残す）</label>` : ''}
+          <p class="note">💡 名刺は業務上の連絡先として保存します（患者さんの情報は入れないでね）</p>
+        </div></div></div>
+      <div class="foot">${c.id ? '<button class="sbtn red" data-act="ct-del">🗑️ 削除</button>' : ''}<span class="spacer"></span>
+        ${c.status === 'pending' ? '<button class="sbtn" data-act="ct-save" data-k="pending">💾 仮登録のまま保存</button><button class="sbtn green" data-act="ct-save" data-k="confirm">✅ 確定して登録</button>'
+          : '<button class="sbtn green" data-act="ct-save">💾 保存</button>'}</div>
+    </div></div>`;
+  }
+  function inboxModal() {
+    const list = pendingCards();
+    $('#modal').innerHTML = `<div class="back" data-act="inbox-close-bg"><div class="box" style="--c:#ec4899">
+      <div class="head"><h2>📥 名刺の仮登録（${list.length}件）</h2><button class="sbtn" data-act="inbox-close">✖ 閉じる</button></div>
+      <div class="body">
+        <p class="note">💬 LINE WORKSの名刺登録Botで届いた名刺や、施設が決まらなかった取り込み分です。開いて内容を確かめ「✅ 確定」してね。</p>
+        ${list.length ? `<div class="inbox">${list.map((c) => `<div class="inb" data-act="ct-edit" data-k="${esc(c.id)}">
+          ${c.image && S.persist ? `<img src="/api/contact-image?id=${encodeURIComponent(c.id)}&v=${encodeURIComponent(c.updatedAt || '')}" alt="">` : '<div class="noimg sm">🖼️</div>'}
+          <div><b>${esc(c.name || '（氏名未入力）')}</b><div class="note">🏨 ${esc(c.partner ? pName(c.partner) : c.org || '施設未確定')}</div>
+          <div class="note">📅 ${fmtFull((c.createdAt || '').slice(0, 10))} ${esc(userName(c.createdBy) || '')}${c.source === 'lw' ? ' 💬LINE WORKS' : c.source === 'import' ? ' 📥取り込み' : ''}</div></div></div>`).join('')}</div>`
+          : '<div class="empty">✨ 仮登録はありません</div>'}
+      </div></div></div>`;
+  }
+  async function saveContactModal(mode) {
+    const X = S.ct;
+    const c = { ...X.c };
+    if (mode === 'confirm' || c.status !== 'pending') {
+      if (!c.partner) { toast('⚠️ 施設を選んでね', 'err'); return; }
+      if (!String(c.name || '').trim()) { toast('⚠️ 氏名を入れてね', 'err'); return; }
+    }
+    if (mode === 'confirm') c.status = 'active';
+    const wasNew = !c.id;
+    const r = await contactOp({ op: 'save', contact: c });
+    if (!r) return;
+    const label = `${pShort(c.partner) || c.org || '施設未確定'}：${c.name || '（氏名なし）'}${contactLabel(c) ? '（' + contactLabel(c) + '）' : ''}`;
+    audit(mode === 'confirm' ? '📇 名刺を確定' : wasNew ? '📇 担当者を追加' : c.status === 'moved' && (S.contacts.find((x) => x.id === c.id) || {}).status !== 'moved' ? '🔁 担当者の異動' : '📇 担当者を更新', null, label, c.partner);
+    if (wasNew && r.id) { S.ct.c.id = r.id; S.ct.c.image = 0; toast('💾 保存しました。名刺の画像も登録できます 📷', 'ok'); renderModal(); renderMain(); return; }
+    toast(mode === 'confirm' ? '✅ 確定しました' : '💾 保存しました', 'ok');
+    S.ct = null;
+    renderModal(); renderMain();
+  }
+  async function importContacts(file) {
+    let rows = [];
+    if (/\.csv$/i.test(file.name)) rows = csvToRows(decodeAuto(await file.arrayBuffer())); // CSVはSheetJSなしで読む（Shift_JIS／UTF-8）
+    else {
+      try {
+        const X = await loadXLSX();
+        const wb = X.read(await file.arrayBuffer(), { type: 'array' });
+        rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      } catch (e) { toast('❌ Excelを読めませんでした。CSVで保存して取り込んでみてね', 'err', 6000); return; }
+    }
+    // 見出しの言い回しのゆれを吸収
+    const COLS = { partner: ['施設', '施設名', '会社', '会社名', '病院名', '所属'], name: ['氏名', '名前', '担当者', '担当者名'], kana: ['ふりがな', 'フリガナ', 'よみ', 'カナ'], dept: ['部署', '所属部署', '部門'], title: ['役職', '職種', '肩書'], tel: ['TEL', '電話', '代表電話', '電話番号'], direct: ['直通', '直通電話'], mobile: ['携帯', '携帯電話'], fax: ['FAX', 'ファックス'], email: ['メール', 'メールアドレス', 'Email', 'E-mail'], memo: ['メモ', '備考'] };
+    const pick = (r, keys) => { for (const k of Object.keys(r)) if (keys.some((x) => k.replace(/\s/g, '').toLowerCase() === x.toLowerCase())) return String(r[k]).trim(); return ''; };
+    const norm = (x) => String(x || '').replace(/[\s　・（）()]/g, '').replace(/医療法人|社会福祉法人|株式会社|有限会社/g, '');
+    const findP = (org) => { const o = norm(org); if (!o) return ''; const hit = S.config.partners.filter((p) => { const a = norm(p.name); const b = norm(p.short); return (a && (o.includes(a) || a.includes(o))) || (b && o === b); }); return hit.length === 1 ? hit[0].id : ''; };
+    const list = rows.map((r) => { const org = pick(r, COLS.partner); const c = { org, partner: findP(org) }; Object.keys(COLS).filter((k) => k !== 'partner').forEach((k) => { c[k] = pick(r, COLS[k]); }); return c; }).filter((c) => c.name || c.org);
+    if (!list.length) { toast('⚠️ 取り込める行がありません（1行目に「施設名」「氏名」などの見出しが要ります）', 'err', 6000); return; }
+    const ok = list.filter((c) => c.partner).length;
+    if (!confirm(`📥 ${list.length}件を取り込みます。\n・施設マスタと一致：${ok}件 → そのまま登録\n・一致しない：${list.length - ok}件 → 📥仮登録（あとで施設を選んで確定）\nよろしい？`)) return;
+    const r = await contactOp({ op: 'import', list });
+    if (!r) return;
+    audit('📥 担当者を取り込み', null, `${list.length}件（一致${ok}件）`);
+    toast(`📥 取り込みました（登録 ${ok}件・仮登録 ${list.length - ok}件）`, 'ok', 5000);
+    renderMain();
+  }
+  // CSV → 見出しつきの行（"..." 内のカンマ・改行にも対応）
+  function csvToRows(text) {
+    const recs = [];
+    let row = [];
+    let cell = '';
+    let q = false;
+    const t = String(text).replace(/^\uFEFF/, '');
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i];
+      if (q) { if (ch === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+      if (ch === '"') q = true;
+      else if (ch === ',') { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i + 1] === '\n') i++; row.push(cell); cell = ''; if (row.some((x) => x.trim())) recs.push(row); row = []; }
+      else cell += ch;
+    }
+    row.push(cell); if (row.some((x) => x.trim())) recs.push(row);
+    if (!recs.length) return [];
+    const head = recs[0].map((h) => h.trim());
+    return recs.slice(1).map((r) => Object.fromEntries(head.map((h, i) => [h, (r[i] || '').trim()])));
+  }
+  const contactRowsX = () => S.contacts.map((c) => ({ 施設: c.partner ? pName(c.partner) : '', 名刺の施設名: c.org, 氏名: c.name, ふりがな: c.kana, 部署: c.dept, 役職: c.title, TEL: c.tel, 直通: c.direct, 携帯: c.mobile, FAX: c.fax, メール: c.email, 状態: { active: '在籍', moved: '異動・退職', pending: '仮登録' }[c.status] || c.status, 最終面会: lastMeetWith(c.id), メモ: c.memo, 登録元: { lw: 'LINE WORKS', import: '取り込み', web: '画面', seed: 'デモ' }[c.source] || c.source }));
+  // ===== 📇 担当者（名刺）ここまで =====
+
   function partnersHtml() {
     const pf = S.pFilter;
     const list = S.config.partners
       .filter((p) => !pf.type || p.type === pf.type)
-      .filter((p) => !pf.q || (p.name + p.short + p.contact).includes(pf.q));
+      .filter((p) => !pf.q || (p.name + p.short + p.contact + S.contacts.filter((c) => c.partner === p.id).map((c) => c.name + c.kana + c.dept).join('')).includes(pf.q));
     const rows = list.map((p) => ({ p, s: partnerStats(p) }));
     const sel = S.config.partners.find((p) => p.id === S.pSel);
     return `<div class="tbar filters">
         <select data-pfilter="type"><option value="">🏷️ 全種別</option>${opt(S.config.partnerTypes, pf.type)}</select>
         <input type="search" data-pfilter="q" placeholder="🔎 施設名・担当者" value="${esc(pf.q)}">
+        <button class="sbtn ${pendingCards().length ? 'pink' : ''}" data-act="inbox-open">📥 名刺の仮登録 <b>${pendingCards().length}</b></button>
         <span class="spacer"></span>
+        <label class="sbtn" title="1行目に 施設名・氏名・部署・役職・TEL・直通・メール などの見出し">📇 担当者を取り込む<input type="file" id="ctImport" accept=".xlsx,.xls,.csv" hidden></label>
         <button class="sbtn" data-act="xls-partners">📥 連携施設をExcel</button>
         <a class="sbtn" href="#settings" data-act="goto-partners-master" style="text-decoration:none">⚙️ 施設マスタを編集</a>
       </div>
@@ -2295,21 +2885,27 @@ function clientApp() {
       if (q.answer === 'ok' && c.planned && ['scheduled', 'done'].includes(c.status)) ev.push({ d: c.planned, t: `🚐 転院${c.status === 'done' ? '' : '予定'} ${nmOr(c.pid)}` });
     });
     s.docs.forEach(({ c, d }) => ev.push({ d: d.date, t: `📄 ${esc(d.title)} ${nmOr(c.pid)}（${esc(userName(d.by))}）` }));
-    S.meets.filter((m) => m.partner === p.id).forEach((m) => ev.push({ d: m.date, t: `🤝 面会（${esc(userName(m.by))}）${m.memo ? '：' + esc(m.memo) : ''} <button class="sbtn sm red" data-act="meet-del" data-k="${esc(m.id)}">🗑️</button>` }));
+    S.meets.filter((m) => m.partner === p.id).forEach((m) => ev.push({ d: m.date, t: `🤝 面会（${esc(userName(m.by))}${m.contact && contactName(m.contact) ? ' → ' + esc(contactName(m.contact)) + 'さん' : ''}）${m.memo ? '：' + esc(m.memo) : ''} <button class="sbtn sm red" data-act="meet-del" data-k="${esc(m.id)}">🗑️</button>` }));
     ev.sort((a, b) => String(b.d).localeCompare(String(a.d)));
     const pct = Math.min(100, Math.round((s.meets.length / 3) * 100));
     return `<h3>🏨 ${esc(p.name)}</h3>
       <div class="kv">
         <span>🏷️ 種別</span><span>${esc(p.type)}</span>
-        <span>🙋 担当者</span><span>${esc(p.contact || '—')}</span>
+        <span>🙋 窓口</span><span>${esc(p.contact || '—')}</span>
         <span>☎️ TEL</span><span>${esc(p.tel || '—')}</span>
         <span>📠 FAX</span><span>${esc(p.fax || '—')}</span>
         <span>📧 メール</span><span>${esc(p.email || '—')}</span>
         <span>🤝 今年度面会</span><span>${s.meets.length}回 ${s.meets.length >= 3 ? '✅' : '⚠️ あと' + (3 - s.meets.length) + '回'}<div class="meetbar"><div style="width:${pct}%"></div></div></span>
       </div>
+      <div class="sec"><h4>👥 担当者（名刺） <span class="note">${contactsOf(p.id).length}人</span><span class="spacer"></span>
+          <button class="sbtn sm green" data-act="ct-new" data-k="${esc(p.id)}">➕ 担当者を追加</button></h4>
+        ${contactsOf(p.id).length ? `<div class="ctlist">${contactsOf(p.id).map(contactCardHtml).join('')}</div>` : '<div class="empty sm">まだ登録がありません（📇 名刺はLINE WORKSのBotからも送れます）</div>'}
+        ${contactsOf(p.id, 'moved').length ? `<details class="moved"><summary>🔁 異動・退職した人（${contactsOf(p.id, 'moved').length}人）</summary><div class="ctlist">${contactsOf(p.id, 'moved').map(contactCardHtml).join('')}</div></details>` : ''}
+      </div>
       <div class="sec"><h4>🤝 面会を記録</h4>
-        <div class="grid" style="grid-template-columns:140px 1fr">
+        <div class="grid" style="grid-template-columns:140px 180px 1fr">
           <input type="date" id="meetDate" value="${todayStr()}" style="border:1px solid #d1d5db;border-radius:8px;padding:6px">
+          <select id="meetContact" style="border:1px solid #d1d5db;border-radius:8px;padding:6px"><option value="">👤 相手（任意）</option>${contactsOf(p.id).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.title ? '（' + esc(c.title) + '）' : ''}</option>`).join('')}</select>
           <input id="meetMemo" placeholder="📝 メモ（例：定期訪問・空床状況の確認）" style="border:1px solid #d1d5db;border-radius:8px;padding:6px">
         </div>
         <div style="margin-top:6px;display:flex;gap:6px;align-items:center"><span class="note">対応者：${esc(S.me ? userName(S.me) : '👤 未選択')}</span><span class="spacer"></span>
@@ -2547,6 +3143,7 @@ function clientApp() {
         try {
           const st0 = await (await fetch('/api/state')).json();
           S.cases = st0.cases.map(normCase); S.meets = st0.meets; S.board = st0.board; S.calShared = st0.cal; S.config = normConfig(st0.config);
+          S.contacts = st0.contacts || []; S.revContacts = st0.revContacts || 0;
           S.serverAt = st0.serverAt; S.epoch = st0.epoch || ''; S.revCases = st0.revCases; S.revBoard = st0.revBoard; S.archLoaded = false;
           route();
           toast('🔄 データが入れ替わったので読み直しました（復元・初期化）', '', 4000);
@@ -2572,6 +3169,19 @@ function clientApp() {
           }
         } catch (e) {}
       }
+    }
+    // 📇 担当者（名刺）・面会：LINE WORKSから届いた名刺や面会記録を取り込む
+    if (meta.revContacts !== undefined && meta.revContacts !== S.revContacts && !S.ct) {
+      try {
+        const beforePending = S.contacts.filter((c) => c.status === 'pending').length;
+        const [cs, ms] = await Promise.all([(await fetch('/api/contacts')).json(), (await fetch('/api/meets')).json()]);
+        S.contacts = cs; S.meets = ms; S.revContacts = meta.revContacts;
+        const nowPending = S.contacts.filter((c) => c.status === 'pending').length;
+        if (!S.inbox && !S.draft && !S.doc && location.hash !== '#settings' && ['partners', 'back', 'front'].includes(S.tab)) renderMain();
+        else if (S.inbox) renderModal();
+        const tb = $('#tabPartners'); if (tb) tb.outerHTML = partnersTabHtml();
+        if (nowPending > beforePending) toast(`📇 名刺が届きました（仮登録 ${nowPending}件）`, 'line', 5000);
+      } catch (e) {}
     }
     // 📢 掲示板
     if (meta.revBoard !== S.revBoard) {
@@ -2768,13 +3378,15 @@ function clientApp() {
     renderModal();
   }
   function renderModal() {
+    if (S.ct) return contactModal();
+    if (S.inbox) return inboxModal();
     if (S.manual) return manualModal();
     if (S.line) return lineModal();
     if (S.doc) return docModal();
     if (S.draft) return caseModal();
     $('#modal').innerHTML = '';
   }
-  function closeModal() { $('#modal').innerHTML = ''; S.draft = null; S.doc = null; S.line = null; S.manual = false; S.handoffFrom = ''; }
+  function closeModal() { $('#modal').innerHTML = ''; S.draft = null; S.doc = null; S.line = null; S.manual = false; S.handoffFrom = ''; S.ct = null; S.inbox = false; }
 
   function caseModal() {
     const c = S.draft;
@@ -3112,7 +3724,8 @@ function clientApp() {
         <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
           <div class="fld"><label>📄 書類タイトル</label><input data-doc="title" value="${esc(d.title)}" placeholder="${tpl.free ? '例：退院前カンファレンスのご案内' : ''}"></div>
           <div class="fld"><label>🏨 宛先（施設）</label><select data-doc="toId"><option value="">（施設以外・手書き）</option>${opt(S.config.partners, d.toId, (p) => p.name, (p) => p.id)}</select></div>
-          <div class="fld"><label>🙋 宛名（担当者・先生）</label><input data-doc="toPerson" value="${esc(d.toPerson)}"></div>
+          <div class="fld"><label>🙋 宛名（担当者・先生）</label><input data-doc="toPerson" value="${esc(d.toPerson)}">
+            ${d.toId && contactsOf(d.toId).length ? `<select data-doc-contact="1" style="margin-top:4px"><option value="">👥 担当者から選ぶ…</option>${contactsOf(d.toId).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${contactLabel(c) ? '（' + esc(contactLabel(c)) + '）' : ''}</option>`).join('')}</select>` : ''}</div>
         </div>
         <div class="fld" style="margin-top:8px"><label>✉️ 前文（定型文・編集OK）</label><textarea data-doc="greeting" style="min-height:44px">${esc(d.greeting)}</textarea></div>
         <div class="fld" style="margin-top:8px"><label>🗒️ 備考・連絡事項（印刷すると書類の空いたところに入る。空なら手書き用の罫線欄になる）</label><textarea data-doc="memo" style="min-height:44px" placeholder="例：ご家族は平日午後なら面談可能です">${esc(d.memo || '')}</textarea></div>
@@ -3465,7 +4078,7 @@ function clientApp() {
         受入可: s.ok.length, 受入不可: s.ng.length, 回答待ち: s.wait.length, 転院実績: s.transfers.length, 回答平均日数: s.avg, 今年度面会: s.meets.length };
     });
   }
-  const meetRows = () => S.meets.map((m) => ({ 日付: m.date, 施設: pName(m.partner), 対応者: userName(m.by), メモ: m.memo }));
+  const meetRows = () => S.meets.map((m) => ({ 日付: m.date, 施設: pName(m.partner), 相手: m.contact ? contactName(m.contact) : '', 対応者: userName(m.by), メモ: m.memo }));
   const logRows = () => S.logs.map((l) => ({ 日時: fmtAt(l.at), 誰が: l.byName, 何を: l.action, 患者ID: l.pid, 氏名: nameOf(l.pid) || '', 施設: pName(l.partner), 内容: l.detail }));
 
   // ---- 設定画面 ----
@@ -3648,7 +4261,11 @@ function clientApp() {
           : `ON（案件 ${ps.cases}件すべて暗号化済み ✅）`)
         : 'OFF（PID_KEY 未設定・患者IDは平文で保存）'}
       <div class="note">⚠️ PID_KEY をなくす・変えると、保存済みの患者IDとバックアップは読めなくなります。キーは院内の安全な場所に控えてね</div></div>`;
-    return pidBox + S.envList.map((e) => `<div class="envrow"><span>${e.set ? '✅' : '⬜'}</span><code>${esc(e.name)}</code><span class="note">${esc(e.kind)}</span><span>${esc(e.desc)}</span></div>`).join('');
+    const lwBox = S.lw && S.lw.ready ? `<div class="pidbox ${S.lw.bot ? 'ok' : 'warn'}"><b>💬 LINE WORKS</b>：${S.lw.bot ? '送信・名刺登録Botとも使える設定です' : '送信は使えます（名刺登録Botには LW_BOT_SECRET が要ります）'}
+      <button class="sbtn sm" data-act="lw-test">🔌 接続テスト</button>
+      <div class="note">📇 名刺の画像：${S.cards.r2 ? '✅ R2あり' : '⬜ R2なし（画像は保存しない）'}　🔍 文字の読み取り：${S.cards.ai ? '✅ Workers AIあり（β）' : '⬜ AIなし（PCで入力）'}　
+      ／ Callback URL は <code>https://（このシステムのドメイン）/lw/callback</code>（WAFでこのパスだけ院外からも通す）</div></div>` : '';
+    return pidBox + lwBox + S.envList.map((e) => `<div class="envrow"><span>${e.set ? '✅' : '⬜'}</span><code>${esc(e.name)}</code><span class="note">${esc(e.kind)}</span><span>${esc(e.desc)}</span></div>`).join('');
   }
   async function loadEnv() {
     try { S.envList = await (await fetch('/api/env')).json(); } catch (e) { S.envList = []; }
@@ -3815,7 +4432,7 @@ function clientApp() {
         break;
       }
       case 'xls-main': exportBook('地域連携', { 後方支援: backRows(), 前方支援: frontRows(), 打診履歴: inquiryRows(), その他予定: eventRows(), 書類履歴: docRows(), 連携施設: partnerRows() }); break;
-      case 'xls-partners': exportBook('連携施設', { 連携施設: partnerRows(), 面会記録: meetRows(), 打診履歴: inquiryRows() }); break;
+      case 'xls-partners': exportBook('連携施設', { 連携施設: partnerRows(), 担当者: contactRowsX(), 面会記録: meetRows(), 打診履歴: inquiryRows() }); break;
       case 'xls-logs': exportBook('連携ログ', { 連携ログ: logRows() }); break;
       case 'xls-masters': exportBook('マスタ', {
         ユーザー: S.config.users.map((u) => ({ ID: u.id, 氏名: u.name, 職種: u.role, チーム: u.team, 直通番号: u.direct || '', LINEWORKSユーザーID: u.lwUserId })),
@@ -3908,8 +4525,9 @@ function clientApp() {
         if (!needMe()) return;
         const date = $('#meetDate').value || todayStr();
         const memo = $('#meetMemo').value.trim();
-        if (!(await meetOp({ op: 'add', meet: { partner: k, date, by: S.me, memo } }))) return;
-        audit('🤝 面会記録', null, `${pShort(k)}：${memo || '（メモなし）'}`, k); renderMain(); toast('🤝 面会を記録しました', 'ok'); break;
+        const contact = ($('#meetContact') || {}).value || '';
+        if (!(await meetOp({ op: 'add', meet: { partner: k, date, by: S.me, memo, contact } }))) return;
+        audit('🤝 面会記録', null, `${pShort(k)}${contact ? '・' + contactName(contact) + 'さん' : ''}：${memo || '（メモなし）'}`, k); renderMain(); toast('🤝 面会を記録しました', 'ok'); break;
       }
       case 'meet-del': {
         if (!needMe() || !confirm('🗑️ この面会記録を削除する？')) return;
@@ -3918,6 +4536,48 @@ function clientApp() {
         audit('🗑️ 面会記録削除', null, `${pShort(m.partner)} ${m.date}`, m.partner); renderMain(); break;
       }
       case 'goto-partners-master': S.stab = 'partners'; break;
+      // 📇 担当者（名刺）
+      case 'ct-new': if (!needMe()) return; openContact('', k); break;
+      case 'ct-edit': if (!needMe()) return; openContact(k); break;
+      case 'ct-close': S.ct = null; renderModal(); break;
+      case 'ct-close-bg': if (e.target === el) { S.ct = null; renderModal(); } break;
+      case 'ct-save': if (!needMe()) return; await saveContactModal(k || ''); break;
+      case 'ct-del': {
+        const c = S.ct.c;
+        if (!confirm(`🗑️ ${c.name || 'この名刺'} を削除する？\n（異動・退職なら、削除せず「🔁 異動・退職した」にチェックするのがおすすめ）`)) return;
+        if (!(await contactOp({ op: 'del', id: c.id }))) return;
+        audit('🗑️ 担当者を削除', null, `${pShort(c.partner) || c.org}：${c.name}`, c.partner);
+        S.ct = null; renderModal(); renderMain(); toast('🗑️ 削除しました', 'ok'); break;
+      }
+      case 'ct-img': window.open(`/api/contact-image?id=${encodeURIComponent(k)}`, '_blank', 'noopener'); break;
+      case 'ct-img-del': {
+        if (!confirm('🗑️ 名刺の画像を消す？（担当者の情報は残ります）')) return;
+        const r = await fetch('/api/contact-image?id=' + encodeURIComponent(S.ct.c.id), { method: 'DELETE' });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) { toast('❌ ' + esc(j.error || '失敗しました'), 'err'); return; }
+        S.contacts = j.list; S.ct.c.image = 0; renderModal(); break;
+      }
+      case 'ct-ocr': {
+        S.ct.busy = true; renderModal();
+        try {
+          const r = await fetch('/api/contact-ocr', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: S.ct.c.id }) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) { toast('😢 読み取れませんでした：' + esc(j.error || r.status), 'err', 6000); }
+          else {
+            S.ct.ocr = j.fields;
+            if (!S.ct.c.partner && j.partner) S.ct.c.partner = j.partner;
+            if (!S.ct.c.org && j.fields.org) S.ct.c.org = j.fields.org;
+            CT_FIELDS.forEach(([f]) => { if (!S.ct.c[f] && j.fields[f]) S.ct.c[f] = j.fields[f]; }); // 空欄にだけ入れる
+            toast('🔍 読み取りました。空欄に入れたので、ちがうところは直してね（🔍の候補もあり）', 'ok', 6000);
+          }
+        } catch (err) { toast('😢 通信エラー', 'err'); }
+        if (S.ct) { S.ct.busy = false; renderModal(); }
+        break;
+      }
+      case 'ct-ocr-use': S.ct.c[k] = S.ct.ocr[k]; renderModal(); break;
+      case 'inbox-open': S.inbox = true; renderModal(); break;
+      case 'inbox-close': S.inbox = false; renderModal(); break;
+      case 'inbox-close-bg': if (e.target === el) { S.inbox = false; renderModal(); } break;
       // ファイル
       case 'csv': $('#csvFile').click(); break;
       case 'csv-sample': downloadSampleCsv(); break;
@@ -3927,6 +4587,12 @@ function clientApp() {
       case 'tpl-add':
         S.config.docTemplates.push({ key: 'tpl' + Date.now().toString(36), emoji: '📄', title: '新しい書類', kinds: 'both', to: 'select', record: 'doc', sign: false, greeting: '', fields: [{ label: '内容', from: '内容' }] });
         S.tplSel = S.config.docTemplates.length - 1; renderSettings(); break;
+      case 'lw-test': {
+        const r = await fetch('/api/lw-test', { method: 'POST' });
+        const j = await r.json().catch(() => ({}));
+        toast(r.ok ? '🔌 LINE WORKS につながりました（トークン取得OK）' : '❌ ' + esc(j.error || '接続できませんでした'), r.ok ? 'ok' : 'err', 7000);
+        break;
+      }
       case 'pid-encrypt': {
         toast('🔐 暗号化中…', '', 2000);
         try {
@@ -4006,6 +4672,7 @@ function clientApp() {
     if (el.dataset.pfilter) { S.pFilter[el.dataset.pfilter] = el.value; S._focus = el.type === 'search' ? `[data-pfilter="${el.dataset.pfilter}"]` : ''; renderMain(); return; }
     if (el.dataset.lfilter) { S.lFilter[el.dataset.lfilter] = el.value; S._focus = el.type === 'search' ? `[data-lfilter="${el.dataset.lfilter}"]` : ''; renderMain(); return; }
     if (el.dataset.d && S.draft) { setPath(S.draft, el.dataset.d, el.value); return; }
+    if (el.dataset.ct && S.ct && el.tagName !== 'SELECT') { S.ct.c[el.dataset.ct] = el.value; return; }
     if (el.dataset.doc && S.doc) {
       if (el.dataset.doc !== 'toId') setPath(S.doc, el.dataset.doc, el.value);
       if (/^(fields|others)\./.test(el.dataset.doc)) S.doc.edited = true;
@@ -4031,7 +4698,7 @@ function clientApp() {
       toast(`📋 ${esc(sl.label)}：${sl.types.map(esc).join(' ＋ ') || '形式不明'} として振り分けました`, 'ok');
     }, 0);
   });
-  document.addEventListener('change', (e) => {
+  document.addEventListener('change', async (e) => {
     if (e.target.dataset && e.target.dataset.docMerge && S.doc) {
       S.doc.merge = e.target.value;
       try { localStorage.setItem('renkei_doc_merge', S.doc.merge); } catch (err) { /* 保存できなくてもOK */ }
@@ -4074,6 +4741,13 @@ function clientApp() {
     }
     if (el.dataset.d && S.draft && (el.type === 'date' || el.tagName === 'SELECT')) { renderModal(); return; }
     if (el.dataset.doc === 'toId' && S.doc) { S.doc.toId = el.value; S.doc.toPerson = defaultPerson(tplOf(S.doc.key), el.value); renderModal(); return; }
+    if (el.dataset.docContact && S.doc && el.value) {
+      const c = S.contacts.find((x) => x.id === el.value);
+      // 医師あて（院長・医師・Dr）なら「先生 御侍史」、それ以外は「様」
+      const isDr = /医師|院長|理事長|Dr|ドクター|先生/i.test(c.title || '');
+      if (c) S.doc.toPerson = `${c.dept ? c.dept + ' ' : ''}${c.name} ${isDr ? (tplOf(S.doc.key).sign ? '先生 御侍史' : '先生') : '様'}`;
+      renderModal(); return;
+    }
     if (el.dataset.lineTgt && S.line) {
       const key = el.dataset.lineTgt;
       S.line.targets = el.checked ? S.line.targets.concat(key) : S.line.targets.filter((x) => x !== key);
@@ -4082,6 +4756,23 @@ function clientApp() {
     if (el.dataset.lineFree !== undefined && S.line) { renderModal(); return; }
     if (el.dataset.bind && el.tagName === 'SELECT' && /^docTemplates\.\d+\.(kinds|to|record)$/.test(el.dataset.bind)) return;
     if (el.id === 'csvFile' && el.files[0]) { loadCsv(el.files[0]); el.value = ''; return; }
+    if (el.dataset.ct === 'partner' && S.ct) { S.ct.c.partner = el.value; renderModal(); return; }
+    if (el.dataset.ctMoved !== undefined && S.ct) { S.ct.c.status = el.checked ? 'moved' : 'active'; return; }
+    if (el.id === 'ctImport' && el.files[0]) { if (needMe()) importContacts(el.files[0]); el.value = ''; return; }
+    if (el.id === 'ctImage' && el.files[0] && S.ct) {
+      const f = el.files[0];
+      el.value = '';
+      if (f.size > 8 * 1024 * 1024) { toast('⚠️ 画像は8MBまでです', 'err'); return; }
+      toast('📷 画像を登録中…', '', 2000);
+      const r = await fetch('/api/contact-image?id=' + encodeURIComponent(S.ct.c.id), { method: 'PUT', headers: { 'content-type': f.type || 'image/jpeg' }, body: f });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { toast('❌ ' + esc(j.error || '画像を登録できませんでした'), 'err'); return; }
+      S.contacts = j.list;
+      const cur = S.contacts.find((x) => x.id === S.ct.c.id);
+      if (cur) { S.ct.c.image = 1; S.ct.c.updatedAt = cur.updatedAt; }
+      audit('📷 名刺の画像を登録', null, `${pShort(S.ct.c.partner) || S.ct.c.org}：${S.ct.c.name}`, S.ct.c.partner);
+      renderModal(); return;
+    }
     if (el.id === 'jsonFile' && el.files[0]) {
       el.files[0].text().then((t) => {
         try { S.config = normConfig(JSON.parse(t)); toast('⬆️ config.json を読み込みました（💾保存で確定）', 'ok'); renderSettings(); }
@@ -4092,7 +4783,9 @@ function clientApp() {
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (S.manual) { S.manual = false; renderModal(); }
+    if (S.ct) { S.ct = null; renderModal(); }
+    else if (S.inbox) { S.inbox = false; renderModal(); }
+    else if (S.manual) { S.manual = false; renderModal(); }
     else if (S.line) { S.line = null; renderModal(); }
     else if (S.doc) { S.doc = null; renderModal(); }
     else if (S.draft) closeModal();
