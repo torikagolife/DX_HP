@@ -1,5 +1,5 @@
 /* =====================================================================
- *  💓地域連携マネージャー📒  v0.9.0（試作）— Cloudflare Worker（1ファイル完結）
+ *  💓地域連携マネージャー📒  v0.9.1（試作）— Cloudflare Worker（1ファイル完結）
  *  仕様の詳細は「地域連携マネージャー簡易仕様書.docx」を参照
  * ---------------------------------------------------------------------
  *  ・Workersのダッシュボードエディタにこのまま貼ってデプロイすれば動く
@@ -56,7 +56,7 @@
  * ===================================================================== */
 
 // ===== 定数（ここから） =====
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.9.1';
 const APP_TITLE = '💓地域連携マネージャー📒';
 const TAB_TITLE = '地域連携マネージャー📒'; // ファビコンが💓なのでタブ名には💓を付けない
 const FAVICON_SVG =
@@ -897,7 +897,7 @@ async function lwToken(env, force = false) {
   const sig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(head + '.' + body)));
   const form = new URLSearchParams({
     assertion: head + '.' + body + '.' + b64u(sig), grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-    client_id: env.LW_CLIENT_ID, client_secret: env.LW_CLIENT_SECRET, scope: env.LW_SCOPE || 'bot bot.message',
+    client_id: env.LW_CLIENT_ID, client_secret: env.LW_CLIENT_SECRET, scope: env.LW_SCOPE || 'bot',
   });
   const r = await fetch('https://auth.worksmobile.com/oauth2/v2.0/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form });
   const j = await r.json().catch(() => ({}));
@@ -1066,7 +1066,11 @@ async function lwCallback(req, env, ctx) {
     if (src.channelId) return; // グループのトークは使わない（1対1トークだけ）
     const cfg = await getConfig(env);
     const user = (cfg.users || []).find((u) => u.lwUserId && u.lwUserId === src.userId);
-    if (!user) { await lwText(env, src.userId, '⚠️ このBotは地域連携マネージャーのユーザーマスタに登録された人だけ使えます。管理者に「LINE WORKS ユーザーID」の登録を頼んでね。'); return; }
+    if (!user) {
+      // 初回設定がしやすいように、本人のユーザーIDを本人にだけ返す（ほかの情報は返さない）
+      await lwText(env, src.userId, '⚠️ このBotは地域連携マネージャーのユーザーマスタに登録された人だけ使えます。\n管理者に、次の「LINE WORKS ユーザーID」をユーザーマスタへ登録してもらってね。\n\n' + src.userId);
+      return;
+    }
     if (ev.type === 'postback') return lwHandlePostback(env, user, ev.data);
     if (ev.type === 'message') {
       const ct = ev.content || {};
