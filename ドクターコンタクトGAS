@@ -1,0 +1,2662 @@
+/**
+ * ドクタースケジュール申請Bot
+ *   トークのやり取りだけで休み申請 → 承認者へ通知 → 承認/却下 → 「休日スケジュール」へ書き込み
+ *
+ * ・スタンドアロンのGAS。Dr. Contactと同じスプレッドシートを SPREADSHEET_ID で開く
+ * ・Dr. Contactのコードは触らない。Dr. Contactは「休日スケジュール」のA列(日付)とD列(医師名)を読むので、
+ *   承認されたらそこに1日1行で書き込む → Dr. Contact側にも自動で【休】が付く
+ * ・appsscript.json の timeZone は "Asia/Tokyo" にすること
+ * ・Webアプリとしてデプロイし、そのURLをBotのCallback URLにする
+ * ・同じURLをブラウザで開くと管理画面（admin.html）。パスワードはスクリプトプロパティ ADMIN_PW
+ * ・承認済みの休みの取消ルールは handleCancel_ の上のコメント参照
+ *
+ * スクリプトプロパティ（秘密・環境の情報）
+ *   SPREADSHEET_ID / BOT_ID / CLIENT_ID / CLIENT_SECRET / SERVICE_ACCOUNT / PRIVATE_KEY / ADMIN_PW
+ *   （ADMIN_SECRET は管理画面のログイン用に自動で作られる）
+ * 業務ルール（承認者・通知先など）は「設定」シートのF〜H列で管理する（setupSheets() で項目が入る）
+ */
+
+// ===== シート名・列定義 =====
+const SHEET = {
+  MASTER: 'ドクターマスタ',
+  SETTINGS: '設定',
+  KINMU: 'M_勤務種類',
+  BASE: '基本スケジュール',
+  REQ: '申請履歴',
+  HOLIDAY: '休日スケジュール',
+};
+
+const REQ_HEAD = ['申請ID', '申請日時', 'ドクターID', '表示名', '申請者アカウント', '開始日', '終了日', '時間帯',
+  '勤務コード', '勤務名', '外来・手術', '代診', '代診医師', '不在中の連絡', 'コメント', 'ステータス',
+  '承認者候補', '処理者', '処理日時', '休日スケジュール反映', '手配状況',
+  '取消申請日時', '取消処理者'];   // ★追加：取消の記録（右端に追加。setupSheets() で見出しが足される）
+const COL = {};
+REQ_HEAD.forEach((h, i) => { COL[h] = i + 1; });
+
+const ST = { PENDING: '申請中', OK: '承認', NG: '却下', CANCEL: '取消', CXL_PENDING: '取消申請中' };   // ★追加：取消申請中
+
+// 「設定」シート F〜H列（キー / 値 / 説明）。Dr. ContactはA〜D列しか読まないので干渉しない
+const SETTING_DEFAULTS = [
+  ['DEFAULT_APPROVER', '', '既定の承認者アカウント（例 xxx@fff01）。カンマ区切りで複数可。ドクターマスタK列が空の先生はここに回る'],
+  ['ADMIN_ACCOUNTS', '', '管理者アカウント。どの申請も承認・却下できる'],
+  ['SUBSTITUTE_STAFF', '', '代診を「業者に手配依頼」で承認されたときの通知先アカウント'],
+  ['OUTPATIENT_NOTIFY', '', '外来ありで「休診」が承認されたときの通知先アカウント（外来受付など）'],
+  ['REQUEST_LEAD_DAYS', '0', '何日後の分から申請できるか（0＝当日分から）'],
+  ['MAX_RANGE_DAYS', '31', '1回の申請で選べる最大日数'],
+  ['CANCEL_APPROVER', '', '承認済みの休みの取消を承認する人（医局秘書）。空ならDEFAULT_APPROVER'],
+  ['CLOSED_UNTIL', '', '給与を締めた月（例 2026/10）。この月以前の申請はBotから取り消せない'],
+  ['PAY_OUT_ITEM', '外来コマ数', '給与CSVの「外来コマ数」の列名（午前・午後で1コマずつ）。空にするとCSVに出さない'],
+  ['PAY_DAYS_ITEM', '勤務日数', '給与CSVの「勤務日数」の列名（外来・手術など・当番が1つでもある日。半日休みの日は0.5）。空にするとCSVに出さない'],
+  ['PAY_OFF_ITEM', '公休日数', '給与CSVの「公休日数」の列名（勤務も休みも無い日）。勤務＋休み＋公休＝月の日数。空にするとCSVに出さない'],
+];
+
+const CLINIC_CODES = ['GA', 'FW'];   // 外来扱い（外来・ふりわけ）
+const SURGERY_CODES = ['OP'];        // 手術
+const DOW = ['日', '月', '火', '水', '木', '金', '土'];
+const TZ = 'Asia/Tokyo';
+
+
+// ===== 初回セットアップ（エディタから1回だけ実行） =====
+function setupSheets() {
+  const ss = ss_();
+
+  // 申請履歴シート
+  let sh = ss.getSheetByName(SHEET.REQ);
+  if (!sh) sh = ss.insertSheet(SHEET.REQ);
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, sh.getMaxRows(), REQ_HEAD.length).setNumberFormat('@'); // 日付ズレ防止で全部文字列
+    sh.setFrozenRows(1);
+  }
+  ensureReqHeader_();   // ★変更：列が増えたときも見出しを足す
+
+  // 設定シート F〜H列
+  const st = ss.getSheetByName(SHEET.SETTINGS);
+  if (!st) throw new Error('「設定」シートがありません');
+  if (String(st.getRange(1, 6).getValue()) === '') {
+    st.getRange(1, 6, 1, 3).setValues([['設定キー', '値', '説明']]).setFontWeight('bold');
+  }
+  const fVals = st.getRange(1, 6, st.getMaxRows(), 1).getValues().map(r => String(r[0]).trim());
+  let lastF = 0;
+  fVals.forEach((v, i) => { if (v) lastF = i + 1; });
+  const add = SETTING_DEFAULTS.filter(r => fVals.indexOf(r[0]) === -1);
+  if (add.length) {
+    st.getRange(lastF + 1, 7, add.length, 1).setNumberFormat('@');
+    st.getRange(lastF + 1, 6, add.length, 3).setValues(add);
+  }
+
+  // 休日スケジュールのE列に申請IDの見出し（Dr. ContactはA・D列しか読まない）
+  const hs = ss.getSheetByName(SHEET.HOLIDAY);
+  if (hs && String(hs.getRange(1, 5).getValue()) === '') hs.getRange(1, 5).setValue('申請ID');
+
+
+  Logger.log('セットアップ完了。設定シートのF〜G列に承認者などを入れてください。');
+}
+
+
+// ★追加：申請履歴の見出し行を REQ_HEAD に合わせる（右端に列が増えたとき用）
+function ensureReqHeader_() {
+  const sh = ss_().getSheetByName(SHEET.REQ);
+  if (!sh) return;
+  const cur = sh.getRange(1, 1, 1, REQ_HEAD.length).getDisplayValues()[0];
+  if (cur.join('|') === REQ_HEAD.join('|')) return;
+  sh.getRange(1, 1, sh.getMaxRows(), REQ_HEAD.length).setNumberFormat('@');
+  sh.getRange(1, 1, 1, REQ_HEAD.length).setValues([REQ_HEAD])
+    .setFontWeight('bold').setBackground('#1F4E78').setFontColor('#ffffff');
+}
+
+
+// ===== Webhook（LINE WORKS Bot） =====
+// フォームは使わず、トークのやり取りだけで申請を完結させる（日程調整さんBotと同じ方式）
+// 入力途中の状態は CacheService に 'draft_<userId>' で1時間保存する
+function doPost(e) {
+  if (!e || !e.postData || !e.postData.contents) return ContentService.createTextOutput('OK');
+  let userId = null;
+  try {
+    // 届いたwebhookを保存（debugCheck() で「そもそも届いているか」を確認するため）
+    PropertiesService.getScriptProperties().setProperty('LAST_WEBHOOK', e.postData.contents.slice(0, 2000));
+    const json = JSON.parse(e.postData.contents);
+    userId = json.source && json.source.userId ? json.source.userId : null;
+    if (!userId) return ContentService.createTextOutput('OK');
+
+    const text = (json.content && json.content.type === 'text') ? String(json.content.text || '').trim() : '';
+    const postback = String((json.content && json.content.postback) || json.data || '');
+    if (!text && !postback) return ContentService.createTextOutput('OK');
+
+    // --- 承認・却下・取消（申請の途中でも割り込みOK） ---
+    if (postback.indexOf('APPROVE:') === 0) { handleDecision_(userId, postback.substring(8), true); return ok_(); }
+    if (postback.indexOf('REJECT:') === 0) { handleDecision_(userId, postback.substring(7), false); return ok_(); }
+    if (postback.indexOf('CANCEL:') === 0) { handleCancel_(userId, postback.substring(7)); return ok_(); }
+    if (postback.indexOf('CXL_OK:') === 0) { handleCxlDecision_(userId, postback.substring(7), true); return ok_(); }   // ★追加
+    if (postback.indexOf('CXL_NG:') === 0) { handleCxlDecision_(userId, postback.substring(7), false); return ok_(); }  // ★追加
+    if (postback === 'MY_REQ' || text === '申請一覧') { sendToUser_(userId, myRequestsMessage_(userId)); return ok_(); }
+    if (postback === 'APPROVAL_LIST' || text === '承認待ち') { sendToUser_(userId, approvalListMessage_(userId)); return ok_(); }
+    // ★追加：全体スケジュール・外来一覧のPDF（誰でも使える）
+    if (postback === 'PDF_MENU' || PDF_WORDS.indexOf(text) !== -1) { sendToUser_(userId, pdfMenuMessage_()); return ok_(); }
+    if (postback.indexOf('PDF:') === 0) { handlePdf_(userId, postback); return ok_(); }
+
+    // --- 申請ウィザード ---
+    if (postback === 'W:CANCEL' || text === 'キャンセル' || text === 'やめる') {
+      clearDraft_(userId);
+      sendToUser_(userId, textMsg_('❌ 申請を中止しました。'));
+      return ok_();
+    }
+    if (postback === 'START_REQ' || postback === 'W:RESTART' || text === '休み申請' || text === '申請') {
+      startWizard_(userId);
+      return ok_();
+    }
+    const draft = getDraft_(userId);
+    if (draft) {
+      handleWizard_(userId, draft, text, postback);
+      return ok_();
+    }
+
+    sendToUser_(userId, menuMessage_(userId));
+  } catch (err) {
+    console.error('doPost error: ' + err.stack);
+    if (userId) {
+      try { sendToUser_(userId, textMsg_('⚠️ エラーが発生しました。\n' + err.message)); } catch (e2) { /* 握りつぶす */ }
+    }
+  }
+  return ok_();
+}
+const ok_ = () => ContentService.createTextOutput('OK');
+
+// ★変更：ブラウザで開くと管理画面（admin.html）を返す
+// ★追加：?pdf=SCHED|OUT&ym=2026/11&key=… のときは、Dr. Contact Bot向けにPDFを返す（pdfApi_ を参照）
+function doGet(e) {
+  if (e && e.parameter && e.parameter.pdf) return pdfApi_(e.parameter);
+  return HtmlService.createHtmlOutputFromFile('admin')
+    .setTitle('ドクタースケジュール管理')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+
+// ===== 申請ウィザード =====
+// 種別 → 開始日 → 終了日 → 時間帯 →（外来があれば）代診 →（院内なら）代診医師 → 不在中の連絡 → コメント → 確認
+function getDraft_(userId) {
+  const raw = CacheService.getScriptCache().get('draft_' + userId);
+  return raw ? JSON.parse(raw) : null;
+}
+function saveDraft_(userId, d) { CacheService.getScriptCache().put('draft_' + userId, JSON.stringify(d), 3600); }
+function clearDraft_(userId) { CacheService.getScriptCache().remove('draft_' + userId); }
+
+function startWizard_(userId) {
+  const me = whoAmI_(userId);
+  if (!me.doctor) { sendToUser_(userId, textMsg_('ドクターマスタにアカウントが登録されていません。情報システムに連絡してください。')); return; }
+  const d = { step: 'CODE' };
+  saveDraft_(userId, d);
+  sendToUser_(userId, askMessage_(d, me));
+}
+
+function handleWizard_(userId, d, text, postback) {
+  const me = whoAmI_(userId);
+  if (!me.doctor) { clearDraft_(userId); sendToUser_(userId, textMsg_('ドクターマスタにアカウントが登録されていません。')); return; }
+  const settings = getSettings_();
+  const pb = postback.indexOf('W:') === 0 ? postback.split(':') : [];   // 例 W:CODE:YK
+  const val = pb.length >= 3 && pb[1] === d.step ? pb.slice(2).join(':') : '';
+  const minD = addDays_(today_(), Number(settings.REQUEST_LEAD_DAYS || 0));
+  const say = t => sendToUser_(userId, textMsg_(t));
+
+  switch (d.step) {
+    case 'CODE': {
+      const k = getRequestableKinmu_().find(x => x.code === val || x.name === text || x.code === text.toUpperCase());
+      if (!k) { say('⚠️ 種別をボタンから選んでください'); break; }
+      d.code = k.code; d.codeName = k.name; d.step = 'FROM';
+      break;
+    }
+    case 'FROM': {
+      const day = val ? parseYmd_(val) : parseUserDate_(text);
+      if (!day) { say('⚠️ 日付が読み取れませんでした。ボタンから選ぶか「1120」「11/20」のように送ってください'); break; }
+      if (day < minD) { say('⚠️ ' + mdw_(minD) + ' 以降の日付を選んでください'); break; }
+      d.from = ymd_(day); d.step = 'TO';
+      break;
+    }
+    case 'TO': {
+      const from = parseYmd_(d.from);
+      const day = val ? parseYmd_(val) : (text === '1日だけ' ? from : parseUserDate_(text));
+      if (!day) { say('⚠️ 日付が読み取れませんでした。ボタンから選ぶか「1122」のように送ってください'); break; }
+      if (day < from) { say('⚠️ 終了日は開始日（' + mdw_(from) + '）以降にしてください'); break; }
+      const span = Math.round((day - from) / 86400000) + 1;
+      const max = Number(settings.MAX_RANGE_DAYS || 31);
+      if (span > max) { say('⚠️ 1回で申請できるのは' + max + '日までです'); break; }
+      d.to = ymd_(day); d.step = 'AMPM';
+      break;
+    }
+    case 'AMPM': {
+      const a = val || text.toUpperCase().replace('午前', 'AM').replace('午後', 'PM');
+      if (['終日', 'AM', 'PM'].indexOf(a) === -1) { say('⚠️ 終日・AM・PM から選んでください'); break; }
+      d.ampm = a;
+      const sl = collectSlots_(me.doctor.id, d);
+      d.slots = sl.texts; d.hasClinic = sl.hasClinic;
+      d.step = d.hasClinic ? 'SUB' : 'CONTACT';
+      break;
+    }
+    case 'SUB': {
+      const opts = ['休診', '院内で手配済み', '業者に手配依頼', '未定'];
+      const s = val || opts.find(o => o === text);
+      if (!s) { say('⚠️ 代診をボタンから選んでください'); break; }
+      d.sub = s; d.step = s === '院内で手配済み' ? 'SUBDOC' : 'CONTACT';
+      break;
+    }
+    case 'SUBDOC': {
+      const master = loadMaster_().filter(x => x.active && x.id !== me.doctor.id);
+      let hit = val ? master.filter(x => x.id === val) : findDoctorsByName_(master, text);
+      if (hit.length !== 1 || (!val && text.replace(/[\s　]/g, '').length < 2)) {   // 1文字だけなら候補から選んでもらう
+        sendToUser_(userId, hit.length >= 1 ? pickDoctorMessage_(hit.slice(0, 8))
+          : textMsg_('⚠️ 「' + text + '」先生が見つかりませんでした。名字で送ってください（例：山浦）'));
+        return;   // 質問の再送はしない（候補ボタン or エラー文だけ）
+      }
+      d.subDoctor = hit[0].disp; d.step = 'CONTACT';
+      break;
+    }
+    case 'CONTACT': {
+      const c = val || (text.indexOf('不可') !== -1 ? '不可' : (text.indexOf('可') !== -1 ? '可' : ''));
+      if (!c) { say('⚠️ 連絡可・連絡不可から選んでください'); break; }
+      d.contact = c; d.step = 'COMMENT';
+      break;
+    }
+    case 'COMMENT': {
+      d.comment = (val === 'NONE' || text === 'なし' || text === 'コメントなし') ? '' : text.slice(0, 500);
+      d.step = 'CONFIRM';
+      break;
+    }
+    case 'CONFIRM': {
+      if (val !== 'SUBMIT' && text !== '申請する') { say('⚠️ 「申請する」「最初から」「キャンセル」から選んでください'); break; }
+      const row = createRequest_(me, {
+        from: d.from, to: d.to, ampm: d.ampm, code: d.code, sub: d.hasClinic ? (d.sub || '未定') : '',
+        subDoctor: d.subDoctor || '', contact: d.contact, comment: d.comment,
+      });
+      clearDraft_(userId);
+      sendToUser_(userId, textMsg_('📨 申請しました（' + row['申請ID'] + '）\n' + periodLabel_(row) + ' ' + row['勤務名'] +
+        '\n承認されたらお知らせします。'));
+      return;
+    }
+    default:
+      clearDraft_(userId);
+      sendToUser_(userId, menuMessage_(userId));
+      return;
+  }
+  saveDraft_(userId, d);
+  sendToUser_(userId, askMessage_(d, me));
+}
+
+// 今のステップの質問メッセージ
+function askMessage_(d, me) {
+  const settings = getSettings_();
+  const btn = (label, step, value, style) => ({
+    type: 'button', style: style || 'primary', height: 'sm', margin: 'sm',
+    action: { type: 'message', label: label, text: label, postback: 'W:' + step + ':' + value },
+  });
+  const cancelBtn = { type: 'button', style: 'link', height: 'sm', margin: 'sm', color: '#c0392b',
+    action: { type: 'message', label: '❌ キャンセル', text: 'キャンセル', postback: 'W:CANCEL' } };
+  const bubble = (title, sub, buttons) => flex_(title, { type: 'bubble', body: { type: 'box', layout: 'vertical', contents: [
+    { type: 'text', text: title, weight: 'bold', size: 'md', wrap: true },
+  ].concat(sub ? [{ type: 'text', text: sub, size: 'xs', color: '#7f8c8d', wrap: true, margin: 'sm' }] : [])
+    .concat([{ type: 'separator', margin: 'md' }]).concat(buttons).concat([cancelBtn]) } });
+
+  switch (d.step) {
+    case 'CODE':
+      return bubble('📝 休み申請（1/7）種別', (me.doctor.full || me.doctor.disp) + ' 先生',
+        getRequestableKinmu_().map(k => btn(k.name, 'CODE', k.code)));
+    case 'FROM': {
+      const minD = addDays_(today_(), Number(settings.REQUEST_LEAD_DAYS || 0));
+      return dateCarousel_('📅（2/7）開始日', minD, 35, 'W:FROM:', '先の日付は「1225」「12/25」のように送ってもOK');
+    }
+    case 'TO':
+      return dateCarousel_('📅（3/7）終了日', parseYmd_(d.from), 21, 'W:TO:', '1日だけなら一番上の日付。先の日付は「1225」のように送ってもOK');
+    case 'AMPM':
+      return bubble('🕘（4/7）時間帯', periodText_(d) + (d.from !== d.to ? '\n※期間すべてに同じ時間帯が付きます' : ''),
+        [btn('終日', 'AMPM', '終日'), btn('AM', 'AMPM', 'AM', 'secondary'), btn('PM', 'AMPM', 'PM', 'secondary')]);
+    case 'SUB':
+      return bubble('🏥（5/7）外来の代診', '⚠️ この期間に外来があります\n' + d.slots.filter(s => s.indexOf('外来') !== -1).slice(0, 12).join('\n'),
+        [btn('休診にする', 'SUB', '休診'), btn('院内の先生で手配済み', 'SUB', '院内で手配済み', 'secondary'),
+          btn('業者に手配を依頼', 'SUB', '業者に手配依頼', 'secondary'), btn('未定', 'SUB', '未定', 'secondary')]);
+    case 'SUBDOC':
+      return textMsg_('👤 代診の先生の名字を送ってください（例：山浦）\nやめる場合は「キャンセル」');
+    case 'CONTACT':
+      return bubble('📞（6/7）不在中の連絡', null, [btn('連絡可', 'CONTACT', '可'), btn('連絡不可', 'CONTACT', '不可', 'secondary')]);
+    case 'COMMENT':
+      return bubble('💬（7/7）コメント', '学会名や引き継ぎ事項があれば、そのままトークで送ってください', [btn('コメントなし', 'COMMENT', 'NONE', 'secondary')]);
+    case 'CONFIRM':
+      return confirmMessage_(d, me);
+  }
+  return menuMessage_(me.userId);
+}
+
+function confirmMessage_(d, me) {
+  const line = (k, v) => ({ type: 'box', layout: 'baseline', spacing: 'sm', margin: 'sm', contents: [
+    { type: 'text', text: k, size: 'xs', color: '#7f8c8d', flex: 2 },
+    { type: 'text', text: String(v || '−'), size: 'sm', wrap: true, flex: 5 } ] });
+  const body = [
+    { type: 'text', text: '✅ この内容で申請しますか？', weight: 'bold', size: 'md' },
+    { type: 'separator', margin: 'md' },
+    line('申請者', (me.doctor.full || me.doctor.disp) + ' 先生'),
+    line('期間', periodText_(d) + ' ' + d.ampm),
+    line('種別', d.codeName),
+    line('外来・手術', d.slots.length ? d.slots.slice(0, 12).join('\n') + (d.slots.length > 12 ? '\n…ほか' + (d.slots.length - 12) + '件' : '') : 'なし'),
+  ];
+  if (d.hasClinic) body.push(line('代診', d.sub + (d.subDoctor ? '（' + d.subDoctor + '）' : '')));
+  body.push(line('不在中', '連絡' + d.contact));
+  if (d.comment) body.push(line('コメント', d.comment));
+  return flex_('申請内容の確認', { type: 'bubble', size: 'mega',
+    body: { type: 'box', layout: 'vertical', contents: body },
+    footer: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [
+      { type: 'button', style: 'primary', color: '#27ae60', height: 'sm', action: { type: 'message', label: '📨 申請する', text: '申請する', postback: 'W:CONFIRM:SUBMIT' } },
+      { type: 'box', layout: 'horizontal', spacing: 'sm', contents: [
+        { type: 'button', style: 'secondary', height: 'sm', action: { type: 'message', label: '最初から', text: '最初から', postback: 'W:RESTART' } },
+        { type: 'button', style: 'link', height: 'sm', color: '#c0392b', action: { type: 'message', label: 'キャンセル', text: 'キャンセル', postback: 'W:CANCEL' } } ] } ] } });
+}
+
+// 日付ボタンのカルーセル（1枚7日・最大5枚）
+function dateCarousel_(title, start, count, prefix, hint) {
+  const bubbles = [];
+  const per = 7;
+  for (let b = 0; b < Math.ceil(count / per) && b < 10; b++) {
+    const contents = [{ type: 'text', text: title + (b ? '（続き）' : ''), weight: 'bold', size: 'sm', wrap: true }];
+    if (b === 0 && hint) contents.push({ type: 'text', text: hint, size: 'xxs', color: '#888888', wrap: true, margin: 'sm' });
+    contents.push({ type: 'separator', margin: 'md' });
+    for (let i = 0; i < per; i++) {
+      const idx = b * per + i;
+      if (idx >= count) break;
+      const d = addDays_(start, idx);
+      const wk = d.getDay() === 0 || d.getDay() === 6;
+      contents.push({ type: 'button', style: wk ? 'secondary' : 'primary', height: 'sm', margin: 'sm',
+        action: { type: 'message', label: mdw_(d), text: mdw_(d), postback: prefix + ymd_(d) } });
+    }
+    bubbles.push({ type: 'bubble', size: 'kilo', body: { type: 'box', layout: 'vertical', contents: contents } });
+  }
+  return { type: 'flex', altText: title, contents: { type: 'carousel', contents: bubbles } };
+}
+
+function pickDoctorMessage_(list) {
+  return flex_('代診の先生を選択', { type: 'bubble', body: { type: 'box', layout: 'vertical', contents: [
+    { type: 'text', text: '👤 どの先生ですか？', weight: 'bold', size: 'md' }, { type: 'separator', margin: 'md' },
+  ].concat(list.map(x => ({ type: 'button', style: 'secondary', height: 'sm', margin: 'sm',
+    action: { type: 'message', label: (x.full || x.disp).slice(0, 20), text: x.disp, postback: 'W:SUBDOC:' + x.id } }))) } });
+}
+
+function findDoctorsByName_(master, text) {
+  const n = s => String(s || '').replace(/[\s　]/g, '').replace(/[齋斎齊]/g, '斉').replace(/[澤]/g, '沢').replace(/[髙]/g, '高').replace(/[﨑]/g, '崎').replace(/[邊邉]/g, '辺').replace(/先生$/, '');
+  const k = n(text);
+  if (!k) return [];
+  const exact = master.filter(x => n(x.disp) === k || n(x.full) === k);
+  if (exact.length) return exact;
+  return master.filter(x => n(x.disp).indexOf(k) === 0 || n(x.full).indexOf(k) === 0);
+}
+
+// 「1120」「11/20」「11月20日」「2026/11/20」を日付に。過ぎた月日なら来年扱い
+function parseUserDate_(text) {
+  const t = String(text || '').replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0)).replace(/\(.\)$/, '').trim();
+  let y = null, m, dd;
+  let r = t.match(/^(\d{4})[\/\-年](\d{1,2})[\/\-月](\d{1,2})日?$/);
+  if (r) { y = +r[1]; m = +r[2]; dd = +r[3]; }
+  else if ((r = t.match(/^(\d{1,2})[\/月](\d{1,2})日?$/))) { m = +r[1]; dd = +r[2]; }
+  else if ((r = t.match(/^(\d{2})(\d{2})$/))) { m = +r[1]; dd = +r[2]; }
+  else return null;
+  const today = today_();
+  if (y === null) {
+    y = today.getFullYear();
+    if (new Date(y, m - 1, dd) < addDays_(today, -7)) y++;
+  }
+  const d = new Date(y, m - 1, dd);
+  return (d.getMonth() === m - 1 && d.getDate() === dd) ? d : null;
+}
+
+function periodText_(d) {
+  const a = parseYmd_(d.from), b = parseYmd_(d.to || d.from);
+  return ymd_(a) === ymd_(b) ? mdw_(a) : mdw_(a) + '〜' + mdw_(b);
+}
+
+function collectSlots_(doctorId, d) {
+  const base = loadBase_(doctorId);
+  const texts = [];
+  for (let x = parseYmd_(d.from); x <= parseYmd_(d.to); x = addDays_(x, 1)) {
+    slotsOn_(base, x, d.ampm).forEach(s => texts.push(mdw_(x) + ' ' + slotLabel_(s)));
+  }
+  return { texts: texts, hasClinic: texts.some(s => s.indexOf('外来') !== -1) };
+}
+
+// 申請を登録して承認者に通知（重複チェック込み）。登録した行を返す
+function createRequest_(me, f) {
+  const settings = getSettings_();
+  const kinmu = getRequestableKinmu_().find(k => k.code === f.code);
+  if (!kinmu) throw new Error('種別が見つかりません');
+  const approvers = resolveApprovers_(me.doctor, settings, me.email);
+  if (!approvers.length) throw new Error('承認者が設定されていません。情報システムに連絡してください。');
+  const slots = collectSlots_(me.doctor.id, f);
+
+  const id = 'R' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss') + Math.floor(Math.random() * 90 + 10);
+  const row = {
+    '申請ID': id, '申請日時': Utilities.formatDate(new Date(), TZ, 'yyyy/MM/dd HH:mm:ss'),
+    'ドクターID': me.doctor.id, '表示名': me.doctor.disp, '申請者アカウント': me.email,
+    '開始日': f.from, '終了日': f.to, '時間帯': f.ampm, '勤務コード': kinmu.code, '勤務名': kinmu.name,
+    '外来・手術': slots.texts.join(' / ') || 'なし', '代診': f.sub || '', '代診医師': f.subDoctor || '',
+    '不在中の連絡': f.contact || '', 'コメント': String(f.comment || '').slice(0, 500),
+    'ステータス': ST.PENDING, '承認者候補': approvers.join(','), '処理者': '', '処理日時': '',
+    '休日スケジュール反映': '', '手配状況': '',
+  };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const dup = loadRequests_().find(r => r['ドクターID'] === me.doctor.id &&
+      (r['ステータス'] === ST.PENDING || r['ステータス'] === ST.OK) &&
+      !(r['終了日'] < row['開始日'] || r['開始日'] > row['終了日']) &&
+      (r['時間帯'] === '終日' || row['時間帯'] === '終日' || r['時間帯'] === row['時間帯']));
+    if (dup) throw new Error('同じ期間にすでに申請があります（' + dup['申請ID'] + '・' + dup['ステータス'] + '）\n「最初から」でやり直すか「キャンセル」してください');
+    const sh = ss_().getSheetByName(SHEET.REQ);
+    const r = sh.getLastRow() + 1;
+    sh.getRange(r, 1, 1, REQ_HEAD.length).setNumberFormat('@').setValues([REQ_HEAD.map(h => row[h])]);
+  } finally {
+    lock.releaseLock();
+  }
+  approvers.forEach(a => safeSend_(a, approvalCard_(row)));
+  return row;
+}
+
+
+// ===== 承認・却下・取消 =====
+// Bot（handle〜_）と管理画面（admin〜）のどちらからも同じ「核」の関数（〜Core_）を呼ぶ。
+// 核の関数はロックの中で状態を確認して書き込み、通知はロックの外で行う。
+
+const nowStr_ = () => Utilities.formatDate(new Date(), TZ, 'yyyy/MM/dd HH:mm:ss');
+
+function saveReq_(found, req) {
+  found.sheet.getRange(found.row, 1, 1, REQ_HEAD.length).setNumberFormat('@').setValues([REQ_HEAD.map(h => req[h] || '')]);
+}
+
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+// --- 承認・却下 ---
+// check(req) が文字列を返したら、それをエラーとして中止する（権限チェック用）
+function decideCore_(id, approve, actor, check) {
+  const r = withLock_(() => {
+    const found = findRequest_(id);
+    if (!found) return { error: 'その申請は見つかりませんでした（' + id + '）' };
+    const req = found.req;
+    const err = check ? check(req) : '';
+    if (err) return { error: err };
+    if (req['ステータス'] !== ST.PENDING) {
+      return { error: 'この申請はすでに「' + req['ステータス'] + '」になっています（' + (req['処理者'] || '') + '）' };
+    }
+    req['ステータス'] = approve ? ST.OK : ST.NG;
+    req['処理者'] = actor;
+    req['処理日時'] = nowStr_();
+    if (approve) {
+      const n = writeHoliday_(req);
+      req['休日スケジュール反映'] = '済（' + n + '日）';
+      if (req['代診'] === '業者に手配依頼') req['手配状況'] = '依頼中';
+    }
+    saveReq_(found, req);
+    return { req: req };
+  });
+  if (r.req) notifyDecision_(r.req, approve);
+  return r;
+}
+
+function notifyDecision_(req, approve) {
+  const settings = getSettings_();
+  const head = periodLabel_(req) + ' ' + req['勤務名'];
+  safeSend_(req['申請者アカウント'], textMsg_(approve
+    ? '✅ 申請が承認されました（' + req['申請ID'] + '）\n' + head
+    : '↩️ 申請が却下されました（' + req['申請ID'] + '）\n' + head + '\n詳しくは承認者に確認してください。'));
+  if (!approve) return;
+  if (req['代診'] === '業者に手配依頼') {
+    splitIds_(settings.SUBSTITUTE_STAFF).forEach(a => safeSend_(a, textMsg_(
+      '🔔 代診の手配依頼\n' + req['表示名'] + ' 先生　' + head + '\n' + req['外来・手術'] +
+      (req['コメント'] ? '\nコメント：' + req['コメント'] : ''))));
+  }
+  if (req['代診'] === '休診') {
+    splitIds_(settings.OUTPATIENT_NOTIFY).forEach(a => safeSend_(a, textMsg_(
+      '📢 休診のお知らせ\n' + req['表示名'] + ' 先生　' + head + '\n' + req['外来・手術'])));
+  }
+}
+
+function handleDecision_(userId, id, approve) {
+  const actor = getUserEmail_(userId);
+  const admins = splitIds_(getSettings_().ADMIN_ACCOUNTS);
+  const isAdmin = admins.indexOf(actor) !== -1;
+  const r = decideCore_(id, approve, actor, req => {
+    if (!isAdmin && splitIds_(req['承認者候補']).indexOf(actor) === -1) return 'この申請を承認する権限がありません。';
+    if (!isAdmin && actor === String(req['申請者アカウント']).toLowerCase()) return '自分の申請は承認できません。';
+    return '';
+  });
+  if (r.error) { sendToUser_(userId, textMsg_(r.error)); return; }
+  sendToUser_(userId, textMsg_((approve ? '✅ 承認しました' : '↩️ 却下しました') + '\n' + r.req['表示名'] + ' 先生　' +
+    periodLabel_(r.req) + ' ' + r.req['勤務名']));
+}
+
+// --- 取消 ---
+// 取消のルール（医局秘書と合意済み）
+//   申請中                         → 本人がすぐ取消
+//   承認済み・外来に影響なし（代診欄が空） → 本人がすぐ取消。休日スケジュールの行も消し、医局秘書に知らせるだけ
+//   承認済み・外来あり（代診欄あり）   → 「取消申請中」にして医局秘書が承認。承認で取消・関係先に通知
+//   過去の日付を含む／給与締め済み     → Botでは不可。管理画面から医局秘書が処理
+function cancelApprovers_(settings) {
+  let a = splitIds_(settings.CANCEL_APPROVER);
+  if (!a.length) a = splitIds_(settings.DEFAULT_APPROVER);
+  if (!a.length) a = splitIds_(settings.ADMIN_ACCOUNTS);
+  return a;
+}
+
+function isLockedForBot_(req, settings) {
+  const from = parseYmd_(req['開始日']);
+  if (from < today_()) return '過去の日付を含む申請はBotでは取り消せません。医局秘書に連絡してください。';
+  const closed = String(settings.CLOSED_UNTIL || '').trim();         // 例 2026/10
+  if (closed && req['開始日'].slice(0, 7) <= closed.replace('-', '/').slice(0, 7)) {
+    return '給与を締めた月の申請はBotでは取り消せません。医局秘書に連絡してください。';
+  }
+  return '';
+}
+
+function handleCancel_(userId, id) {
+  const actor = getUserEmail_(userId);
+  const settings = getSettings_();
+  let mode = '';
+  const r = withLock_(() => {
+    const found = findRequest_(id);
+    if (!found) return { error: 'その申請は見つかりませんでした。' };
+    const req = found.req;
+    if (String(req['申請者アカウント']).toLowerCase() !== actor) return { error: '自分の申請だけ取り消せます。' };
+    if (req['ステータス'] === ST.PENDING) {
+      mode = 'pending';
+      req['ステータス'] = ST.CANCEL; req['処理者'] = actor; req['処理日時'] = nowStr_();
+    } else if (req['ステータス'] === ST.OK) {
+      const lockMsg = isLockedForBot_(req, settings);
+      if (lockMsg) return { error: lockMsg };
+      req['取消申請日時'] = nowStr_();
+      if (req['代診']) {                       // 外来あり → 医局秘書の承認待ち
+        mode = 'request';
+        req['ステータス'] = ST.CXL_PENDING;
+      } else {                                 // 外来に影響なし → すぐ取消
+        mode = 'approved_direct';
+        removeHoliday_(req['申請ID']);
+        req['ステータス'] = ST.CANCEL; req['取消処理者'] = actor + '（本人）';
+        req['休日スケジュール反映'] = '取消済';
+      }
+    } else if (req['ステータス'] === ST.CXL_PENDING) {
+      return { error: 'この申請はすでに取消を申請中です。医局秘書の確認を待ってください。' };
+    } else {
+      return { error: 'この申請はすでに「' + req['ステータス'] + '」です。' };
+    }
+    saveReq_(found, req);
+    return { req: req };
+  });
+  if (r.error) { sendToUser_(userId, textMsg_(r.error)); return; }
+  const req = r.req;
+  const head = req['表示名'] + ' 先生　' + periodLabel_(req) + ' ' + req['勤務名'];
+
+  if (mode === 'pending') {
+    sendToUser_(userId, textMsg_('🗑️ 取り消しました（' + id + '）'));
+    splitIds_(req['承認者候補']).forEach(a => safeSend_(a, textMsg_('🗑️ 申請が取り消されました\n' + head)));
+  } else if (mode === 'approved_direct') {
+    sendToUser_(userId, textMsg_('🗑️ 承認済みの休みを取り消しました（' + id + '）\n休日スケジュールからも外しました。'));
+    cancelApprovers_(settings).forEach(a => safeSend_(a, textMsg_(
+      'ℹ️ 承認済みの休みが本人により取り消されました（外来への影響なし）\n' + head)));
+  } else {
+    sendToUser_(userId, textMsg_('📨 取消を申請しました（' + id + '）\n外来に関わるため、医局秘書の確認後に取消になります。'));
+    cancelApprovers_(settings).forEach(a => safeSend_(a, cancelCard_(req)));
+  }
+}
+
+// 取消申請の承認・差戻し
+function cxlDecideCore_(id, approve, actor, check) {
+  const r = withLock_(() => {
+    const found = findRequest_(id);
+    if (!found) return { error: 'その申請は見つかりませんでした（' + id + '）' };
+    const req = found.req;
+    const err = check ? check(req) : '';
+    if (err) return { error: err };
+    if (req['ステータス'] !== ST.CXL_PENDING) return { error: 'この申請は取消申請中ではありません（今は「' + req['ステータス'] + '」）' };
+    if (approve) {
+      removeHoliday_(req['申請ID']);
+      req['ステータス'] = ST.CANCEL;
+      req['休日スケジュール反映'] = '取消済';
+      if (req['手配状況']) req['手配状況'] = '取消';
+    } else {
+      req['ステータス'] = ST.OK;   // 差戻し＝休みはそのまま
+    }
+    req['取消処理者'] = actor;
+    saveReq_(found, req);
+    return { req: req };
+  });
+  if (r.req) {
+    const head = periodLabel_(r.req) + ' ' + r.req['勤務名'];
+    if (approve) {
+      safeSend_(r.req['申請者アカウント'], textMsg_('✅ 取消が承認されました（' + id + '）\n' + head + '\n休日スケジュールからも外しました。'));
+      notifyCancelToParties_(r.req);
+    } else {
+      safeSend_(r.req['申請者アカウント'], textMsg_('↩️ 取消は差し戻されました（' + id + '）\n' + head + '\n休みはそのまま残っています。医局秘書に確認してください。'));
+    }
+  }
+  return r;
+}
+
+// 取消が確定したとき、代診・休診の関係先に知らせる
+function notifyCancelToParties_(req) {
+  const settings = getSettings_();
+  const head = req['表示名'] + ' 先生　' + periodLabel_(req) + ' ' + req['勤務名'];
+  if (req['代診'] === '業者に手配依頼') {
+    splitIds_(settings.SUBSTITUTE_STAFF).forEach(a => safeSend_(a, textMsg_(
+      '🔔 代診手配の取消\n' + head + '\n休みが取り消されたため、代診は不要になりました。業者への連絡をお願いします。')));
+  }
+  if (req['代診'] === '休診') {
+    splitIds_(settings.OUTPATIENT_NOTIFY).forEach(a => safeSend_(a, textMsg_(
+      '📢 休診の取消\n' + head + '\n休みが取り消され、外来は通常どおりになりました。\n' + req['外来・手術'])));
+  }
+  if (req['代診'] === '院内で手配済み' && req['代診医師']) {
+    const sub = loadMaster_().find(d => d.disp === req['代診医師'] && d.account);
+    if (sub) safeSend_(sub.account, textMsg_('🔔 代診が不要になりました\n' + head + '\n休みが取り消されたため、代診の予定はなくなりました。'));
+  }
+}
+
+function handleCxlDecision_(userId, id, approve) {
+  const actor = getUserEmail_(userId);
+  const settings = getSettings_();
+  const ok = cancelApprovers_(settings).indexOf(actor) !== -1 || splitIds_(settings.ADMIN_ACCOUNTS).indexOf(actor) !== -1;
+  const r = cxlDecideCore_(id, approve, actor, () => ok ? '' : '取消を承認する権限がありません。');
+  if (r.error) { sendToUser_(userId, textMsg_(r.error)); return; }
+  sendToUser_(userId, textMsg_((approve ? '✅ 取消を承認しました' : '↩️ 取消を差し戻しました') + '\n' + r.req['表示名'] + ' 先生　' +
+    periodLabel_(r.req) + ' ' + r.req['勤務名']));
+}
+
+// 管理画面からの取消（過去日・締め済みも含めて、申請中／承認／取消申請中を取消にできる）
+function adminCancelCore_(id, actor) {
+  let wasApproved = false;
+  const r = withLock_(() => {
+    const found = findRequest_(id);
+    if (!found) return { error: 'その申請は見つかりませんでした（' + id + '）' };
+    const req = found.req;
+    if ([ST.PENDING, ST.OK, ST.CXL_PENDING].indexOf(req['ステータス']) === -1) {
+      return { error: 'この申請はすでに「' + req['ステータス'] + '」です。' };
+    }
+    wasApproved = req['ステータス'] !== ST.PENDING;
+    if (wasApproved) {
+      removeHoliday_(req['申請ID']);
+      req['休日スケジュール反映'] = '取消済';
+      if (req['手配状況']) req['手配状況'] = '取消';
+      req['取消処理者'] = actor;
+      if (!req['取消申請日時']) req['取消申請日時'] = nowStr_();
+    } else {
+      req['処理者'] = actor; req['処理日時'] = nowStr_();
+    }
+    req['ステータス'] = ST.CANCEL;
+    saveReq_(found, req);
+    return { req: req };
+  });
+  if (r.req) {
+    safeSend_(r.req['申請者アカウント'], textMsg_('🗑️ 医局で申請を取り消しました（' + id + '）\n' + periodLabel_(r.req) + ' ' + r.req['勤務名']));
+    if (wasApproved) notifyCancelToParties_(r.req);
+  }
+  return r;
+}
+
+// 承認された申請を「休日スケジュール」に1日1行で書く（A日付 / B拠点 / C種類 / D医師名 / E申請ID）
+// ★変更：C列は「休日」「学会」の2種類に統一（Dr. Contactが【休】【学会】を出し分ける）。半日は「休日_AM」のように付ける
+// ★変更：日付は文字列で書く。Dateで書くとスプレッドシートのタイムゾーンが東京以外のとき前日にずれる（11/19→11/18 になった件）
+const HOLIDAY_LABEL = { GK: '学会' };   // それ以外の種別はすべて「休日」
+function holidayLabel_(code) { return HOLIDAY_LABEL[code] || '休日'; }
+
+function writeHoliday_(req) {
+  pdfBump_();   // ★追加：PDFを作り直す合図
+  const sh = ss_().getSheetByName(SHEET.HOLIDAY);
+  const from = parseYmd_(req['開始日']), to = parseYmd_(req['終了日']);
+  const role = holidayLabel_(req['勤務コード']) + (req['時間帯'] !== '終日' ? '_' + req['時間帯'] : '');
+  const rows = [];
+  for (let d = new Date(from); d <= to; d = addDays_(d, 1)) {
+    rows.push([ymd_(d), '全体', role, req['表示名'], req['申請ID']]);
+  }
+  if (rows.length) {
+    const r = sh.getLastRow() + 1;
+    sh.getRange(r, 1, rows.length, 5).setValues(rows);
+    sh.getRange(r, 1, rows.length, 1).setNumberFormat('yyyy/mm/dd');
+  }
+  return rows.length;
+}
+
+// ★追加：取消になった申請の行を「休日スケジュール」から消す（E列の申請IDで探す。下の行から消す）
+function removeHoliday_(id) {
+  pdfBump_();   // ★追加
+  const sh = ss_().getSheetByName(SHEET.HOLIDAY);
+  const last = sh.getLastRow();
+  if (last < 2 || !id) return 0;
+  const ids = sh.getRange(2, 5, last - 1, 1).getDisplayValues();
+  let n = 0;
+  for (let i = ids.length - 1; i >= 0; i--) {
+    if (String(ids[i][0]).trim() === id) { sh.deleteRow(i + 2); n++; }
+  }
+  return n;
+}
+
+
+// ===== メッセージ組み立て =====
+function menuMessage_(userId) {
+  const me = whoAmI_(userId);
+  const contents = [
+    { type: 'text', text: '🗓️ スケジュール申請', weight: 'bold', size: 'lg', color: '#2c3e50' },
+  ];
+  if (!me.doctor && !me.isApprover) {
+    // ★変更：未登録の人も全体スケジュール・外来一覧は見られる
+    contents.push({ type: 'text', text: '休み申請はドクターマスタに登録された先生だけ使えます。', size: 'xs', color: '#7f8c8d', wrap: true, margin: 'md' });
+  }
+  if (me.doctor) {
+    contents.push({ type: 'text', text: (me.doctor.full || me.doctor.disp) + ' 先生', size: 'sm', color: '#7f8c8d', margin: 'sm' });
+    contents.push({ type: 'separator', margin: 'md' });
+    contents.push(button_('📝 休み申請', { type: 'message', label: '📝 休み申請', text: '休み申請', postback: 'START_REQ' }, '#2980b9'));
+    contents.push(button_('📋 自分の申請・取消', { type: 'message', label: '📋 自分の申請・取消', text: '申請一覧', postback: 'MY_REQ' }, '#7f8c8d'));
+  }
+  if (me.isApprover) {
+    const n = pendingFor_(me.email, me.isAdmin).length + cxlPendingFor_(me.email, me.isAdmin).length;   // ★変更：取消申請も数える
+    contents.push(button_('✅ 承認待ち', { type: 'message', label: '✅ 承認待ち（' + n + '件）', text: '承認待ち', postback: 'APPROVAL_LIST' }, '#27ae60'));
+  }
+  // ★追加：全体スケジュール・外来一覧（PDF）。誰でも使える
+  contents.push({ type: 'separator', margin: 'md' });
+  contents.push(button_('🗓️ 全体スケジュール・外来表', { type: 'message', label: '🗓️ 全体スケジュール・外来表', text: '外来表', postback: 'PDF_MENU' }, '#e67e22'));
+  return flex_('スケジュール申請メニュー', { type: 'bubble', body: { type: 'box', layout: 'vertical', contents: contents } });
+}
+
+function button_(_, action, color) {
+  return { type: 'button', style: 'primary', color: color, height: 'sm', margin: 'sm', action: action };
+}
+
+function reqLines_(req) {
+  const line = (k, v) => ({
+    type: 'box', layout: 'baseline', spacing: 'sm', margin: 'sm', contents: [
+      { type: 'text', text: k, size: 'xs', color: '#7f8c8d', flex: 2 },
+      { type: 'text', text: String(v || '−'), size: 'sm', wrap: true, flex: 5 },
+    ],
+  });
+  const body = [
+    line('申請者', req['表示名'] + ' 先生'),
+    line('期間', periodLabel_(req)),
+    line('種別', req['勤務名']),
+    line('外来・手術', req['外来・手術']),
+  ];
+  if (req['代診']) body.push(line('代診', req['代診'] + (req['代診医師'] ? '（' + req['代診医師'] + '）' : '')));
+  if (req['不在中の連絡']) body.push(line('不在中', '連絡' + req['不在中の連絡']));
+  if (req['コメント']) body.push(line('コメント', req['コメント']));
+  return body;
+}
+
+function approvalCard_(req) {
+  const body = [
+    { type: 'text', text: '🗓️ 休み申請', weight: 'bold', size: 'lg', color: '#2980b9' },
+    { type: 'text', text: req['申請ID'], size: 'xxs', color: '#9BAAB8' },
+    { type: 'separator', margin: 'md' },
+  ].concat(reqLines_(req));
+  return flex_(req['表示名'] + '先生の休み申請', {
+    type: 'bubble', size: 'mega',
+    body: { type: 'box', layout: 'vertical', contents: body },
+    footer: {
+      type: 'box', layout: 'horizontal', spacing: 'sm', contents: [
+        { type: 'button', style: 'primary', color: '#27ae60', height: 'sm',
+          action: { type: 'message', label: '承認', text: '承認します', postback: 'APPROVE:' + req['申請ID'] } },
+        { type: 'button', style: 'secondary', height: 'sm',
+          action: { type: 'message', label: '却下', text: '却下します', postback: 'REJECT:' + req['申請ID'] } },
+      ],
+    },
+  });
+}
+
+// ★追加：取消申請のカード（医局秘書向け）
+function cancelCard_(req) {
+  const body = [
+    { type: 'text', text: '🗑️ 休みの取消申請', weight: 'bold', size: 'lg', color: '#8e44ad' },
+    { type: 'text', text: req['申請ID'] + '　承認済みの休みを取り消したいという申請です', size: 'xxs', color: '#9BAAB8', wrap: true },
+    { type: 'separator', margin: 'md' },
+  ].concat(reqLines_(req));
+  if (req['手配状況']) body.push({ type: 'text', text: '⚠️ 代診の手配状況：' + req['手配状況'], size: 'xs', color: '#e67e22', wrap: true, margin: 'md' });
+  return flex_(req['表示名'] + '先生の取消申請', {
+    type: 'bubble', size: 'mega',
+    body: { type: 'box', layout: 'vertical', contents: body },
+    footer: {
+      type: 'box', layout: 'horizontal', spacing: 'sm', contents: [
+        { type: 'button', style: 'primary', color: '#8e44ad', height: 'sm',
+          action: { type: 'message', label: '取消を承認', text: '取消を承認します', postback: 'CXL_OK:' + req['申請ID'] } },
+        { type: 'button', style: 'secondary', height: 'sm',
+          action: { type: 'message', label: '差し戻す', text: '取消を差し戻します', postback: 'CXL_NG:' + req['申請ID'] } },
+      ],
+    },
+  });
+}
+
+function myRequestsMessage_(userId) {
+  const me = whoAmI_(userId);
+  if (!me.doctor) return textMsg_('ドクターマスタにアカウントが登録されていません。');
+  const list = loadRequests_().filter(r => r['ドクターID'] === me.doctor.id).slice(-10).reverse();
+  if (!list.length) return textMsg_('申請はまだありません。');
+  const color = { '申請中': '#e67e22', '承認': '#27ae60', '却下': '#c0392b', '取消': '#9BAAB8', '取消申請中': '#8e44ad' };
+  const todayYmd = ymd_(today_());
+  const contents = [
+    { type: 'text', text: '📋 自分の申請（新しい順・10件）', weight: 'bold', size: 'md' },
+    { type: 'text', text: '内容を変えたいときは、取消してから出し直してください', size: 'xxs', color: '#9BAAB8', wrap: true, margin: 'sm' },
+    { type: 'separator', margin: 'md' },
+  ];
+  list.forEach(r => {
+    const row = {
+      type: 'box', layout: 'horizontal', margin: 'md', spacing: 'sm', contents: [
+        { type: 'text', text: r['ステータス'], size: 'xs', weight: 'bold', color: color[r['ステータス']] || '#333333', flex: 3, gravity: 'center', wrap: true },
+        { type: 'text', text: periodLabel_(r) + '\n' + r['勤務名'], size: 'xs', wrap: true, flex: 6, gravity: 'center' },
+      ],
+    };
+    // ★変更：承認済みでも、開始日が今日以降なら取消ボタンを出す（ルールは handleCancel_ 側）
+    const canCancel = r['ステータス'] === ST.PENDING || (r['ステータス'] === ST.OK && r['開始日'] >= todayYmd);
+    if (canCancel) {
+      row.contents.push({ type: 'button', style: 'link', height: 'sm', flex: 3,
+        action: { type: 'message', label: '取消', text: '取り消します', postback: 'CANCEL:' + r['申請ID'] } });
+    } else {
+      row.contents.push({ type: 'text', text: ' ', flex: 3 });
+    }
+    contents.push(row);
+  });
+  return flex_('自分の申請', { type: 'bubble', size: 'mega', body: { type: 'box', layout: 'vertical', contents: contents } });
+}
+
+function approvalListMessage_(userId) {
+  const me = whoAmI_(userId);
+  if (!me.isApprover) return textMsg_('承認者として登録されていません。');
+  // ★変更：取消申請のカードも一緒に並べる（取消申請を先に）
+  const cards = cxlPendingFor_(me.email, me.isAdmin).map(r => cancelCard_(r).contents)
+    .concat(pendingFor_(me.email, me.isAdmin).map(r => approvalCard_(r).contents)).slice(0, 10);
+  if (!cards.length) return textMsg_('承認待ちの申請はありません。');
+  return { type: 'flex', altText: '承認待ち ' + cards.length + '件', contents: { type: 'carousel', contents: cards } };
+}
+
+function pendingFor_(email, isAdmin) {
+  return loadRequests_().filter(r => r['ステータス'] === ST.PENDING &&
+    (isAdmin || splitIds_(r['承認者候補']).indexOf(email) !== -1));
+}
+
+function cxlPendingFor_(email, isAdmin) {
+  const ok = isAdmin || cancelApprovers_(getSettings_()).indexOf(email) !== -1;
+  return ok ? loadRequests_().filter(r => r['ステータス'] === ST.CXL_PENDING) : [];
+}
+
+const textMsg_ = t => ({ type: 'text', text: t });
+const flex_ = (alt, contents) => ({ type: 'flex', altText: alt, contents: contents });
+
+
+// ===== 管理画面（Webアプリ） =====
+// ・doGet で admin.html を返す。パスワードはスクリプトプロパティ ADMIN_PW
+// ・ログインすると8時間有効の合言葉（トークン）を返し、以降の操作はそれで確認する
+// ・ブラウザから呼ぶ関数は名前の最後に _ を付けない（付けると google.script.run から呼べない）
+const ADMIN_TOKEN_HOURS = 8;
+
+function adminSecret_() {
+  const p = PropertiesService.getScriptProperties();
+  let s = p.getProperty('ADMIN_SECRET');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('ADMIN_SECRET', s); }
+  return s;
+}
+function adminSign_(s) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(s, adminSecret_())).replace(/=+$/, '');
+}
+function adminCheck_(token) {
+  const m = String(token || '').match(/^(\d+)\.(.+)$/);
+  if (!m || Date.now() > Number(m[1]) || adminSign_('adm.' + m[1]) !== m[2]) {
+    throw new Error('ログインの有効期限が切れました。もう一度ログインしてください。');
+  }
+}
+
+function adminLogin(pw) {
+  const cache = CacheService.getScriptCache();
+  const fails = Number(cache.get('ADMIN_FAILS') || 0);
+  if (fails >= 5) throw new Error('パスワードを続けて間違えたため、10分間ログインできません。');
+  const real = prop_('ADMIN_PW');
+  if (!real) throw new Error('スクリプトプロパティ ADMIN_PW が設定されていません。');
+  if (String(pw || '') !== real) {
+    cache.put('ADMIN_FAILS', String(fails + 1), 600);
+    throw new Error('パスワードが違います。');
+  }
+  cache.remove('ADMIN_FAILS');
+  const exp = Date.now() + ADMIN_TOKEN_HOURS * 3600000;
+  return { token: exp + '.' + adminSign_('adm.' + exp) };
+}
+
+function adminGetData(token) {
+  adminCheck_(token);
+  ensureReqHeader_();
+  const reqs = loadRequests_().reverse().slice(0, 500);   // 新しい順に最大500件
+  const today = today_(), tomorrow = addDays_(today, 1);
+  const abs = absencesFor_([ymd_(today), ymd_(tomorrow)]);
+  return {
+    now: Utilities.formatDate(new Date(), TZ, 'yyyy/MM/dd HH:mm'),
+    today: mdw_(today), tomorrow: mdw_(tomorrow),
+    stats: {
+      pending: reqs.filter(r => r['ステータス'] === ST.PENDING).length,
+      cxl: reqs.filter(r => r['ステータス'] === ST.CXL_PENDING).length,
+      arranging: reqs.filter(r => r['手配状況'] === '依頼中' && r['ステータス'] === ST.OK).length,
+      todayAbs: (abs[ymd_(today)] || []).length,
+    },
+    requests: reqs,
+    absToday: abs[ymd_(today)] || [],
+    absTomorrow: abs[ymd_(tomorrow)] || [],
+    // ★追加：代理登録のフォーム用
+    doctors: loadMaster_().filter(d => d.active).map(d => ({ id: d.id, name: d.disp })),
+    kinmu: getRequestableKinmu_(),
+  };
+}
+
+function adminAction(token, id, action) {
+  adminCheck_(token);
+  const actor = '管理画面';
+  let r;
+  if (action === 'approve') r = decideCore_(id, true, actor);
+  else if (action === 'reject') r = decideCore_(id, false, actor);
+  else if (action === 'cxl_ok') r = cxlDecideCore_(id, true, actor);
+  else if (action === 'cxl_ng') r = cxlDecideCore_(id, false, actor);
+  else if (action === 'cancel') r = adminCancelCore_(id, actor);
+  else if (action === 'arranged') {
+    r = withLock_(() => {
+      const found = findRequest_(id);
+      if (!found) return { error: 'その申請は見つかりませんでした' };
+      found.req['手配状況'] = '手配済み';
+      saveReq_(found, found.req);
+      return { req: found.req };
+    });
+  } else throw new Error('不明な操作です: ' + action);
+  if (r.error) throw new Error(r.error);
+  const label = { approve: '✅ 承認しました', reject: '↩️ 却下しました', cxl_ok: '✅ 取消を承認しました', cxl_ng: '↩️ 取消を差し戻しました',
+    cancel: '🗑️ 取り消しました', arranged: '🚑 手配済みにしました' }[action];
+  return { msg: label + '（' + r.req['表示名'] + ' 先生 ' + periodLabel_(r.req) + '）' };
+}
+
+// 休日スケジュールから指定日の不在を取る（Dr. Contactと同じ判定：「学」を含めば学会、それ以外は休み）
+function absencesFor_(ymdList) {
+  const out = {};
+  const sh = ss_().getSheetByName(SHEET.HOLIDAY);
+  if (!sh || sh.getLastRow() < 2) return out;
+  const want = {};
+  ymdList.forEach(k => { want[k] = true; });
+  sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(r => {
+    if (!r[0] || !r[3]) return;
+    const key = cellYmd_(r[0]);   // ★変更：シートのタイムゾーンで日付にする
+    if (!key || !want[key]) return;
+    const role = String(r[2] || '');
+    const half = /_AM$/.test(role) ? 'AM' : (/_PM$/.test(role) ? 'PM' : '');
+    (out[key] = out[key] || []).push({ name: String(r[3]).trim(), kind: role.indexOf('学') !== -1 ? '学会' : '休み', half: half, id: String(r[4] || '') });
+  });
+  return out;
+}
+
+
+// ===== 管理画面：月の表（ドクタースケジュール／外来一覧） =====
+// データの出どころ
+//   外来   ：Dr. Contactの「スケジュール船橋／西船／市川」シート（毎月の確定版）。その月のデータが無い施設は
+//            「基本スケジュール」から自動で組み立てる（画面に「基本から自動」と表示）
+//   手術など：基本スケジュール（手術・回復期・ふりわけ以外の業務）
+//   当番   ：スケジュール船橋の「当直_当直」「当直_残り番」「回復/救急_〜」
+//   不在   ：休日スケジュール（「学」を含めば学会、それ以外は休み。_AM/_PMは半日）
+const OUT_LOCS = ['船橋', '西船', '市川'];
+const WORK_SHORT = { OP: '手', KF: '回', SW: '衝', FE: 'フ', OT: '他' };   // 外来以外の業務の略字
+// ★追加：ドクタースケジュールの表に出さない業務（手術は日によってしたりしなかったりするので表記しない）
+//   ※勤務日数の数え方（workCount_）には今まで通り入る
+const GRID_HIDE = ['OP'];
+
+// シートの日付セルを "yyyy/MM/dd" に（シートのタイムゾーンで読む＝日付がずれない）
+// ★修正：xlsxから変換したスプレッドシートはタイムゾーンが取れない（null）ことがあり、
+//         formatDate が「引数が無効です: timeZone」で落ちていた。取れないときは東京にする
+let _ssTz = null;
+function ssTz_() {
+  if (_ssTz) return _ssTz;
+  let t = '';
+  try { t = ss_().getSpreadsheetTimeZone(); } catch (e) { t = ''; }
+  _ssTz = (t && String(t)) || TZ;
+  return _ssTz;
+}
+function cellYmd_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, ssTz_(), 'yyyy/MM/dd');
+  const d = parseYmd_(v);
+  return d ? ymd_(d) : '';
+}
+
+// 名前のゆれ吸収（Dr. Contactと同じ置き換え＋時間の書き込みを外す）
+const TIME_RE_ = '[0-9]{1,2}(?:[:：][0-9]{2})?(?:時(?:半|[0-9]{1,2}分?)?)?';
+function normName_(s) {
+  return String(s || '')
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(new RegExp(TIME_RE_ + '\\s*[〜～~?？]', 'g'), '')            // 「16時〜」「16時?」
+    .replace(new RegExp('[〜～~]\\s*' + TIME_RE_ + '(?:まで)?', 'g'), '')  // 「〜18時」
+    .replace(new RegExp(TIME_RE_ + 'まで', 'g'), '')                      // 「17時30分まで」
+    .replace(/[\s　]/g, '').replace(/^Dr\.?/, '').replace(/先生$/, '')
+    .replace(/[齋斎齊]/g, '斉').replace(/澤/g, '沢').replace(/髙/g, '高').replace(/﨑/g, '崎').replace(/[邊邉]/g, '辺').replace(/國/g, '国');
+}
+
+function nameMatcher_(master) {
+  const list = master.map(d => ({ id: d.id, k: normName_(d.disp), f: normName_(d.full) }));
+  const memo = {};
+  return raw => {
+    const k = normName_(raw);
+    if (!k) return '';
+    if (memo[k] !== undefined) return memo[k];
+    let hit = list.filter(x => x.k === k || x.f === k);
+    if (hit.length !== 1 && k.length >= 2) {
+      hit = list.filter(x => (x.k && (x.k.indexOf(k) === 0 || k.indexOf(x.k) === 0)) || (x.f && x.f.indexOf(k) === 0));
+    }
+    return (memo[k] = hit.length === 1 ? hit[0].id : '');
+  };
+}
+
+// ★変更：月の「外来・当番・基本スケジュール・不在」を組み立てる部分を monthCore_ に分けた
+//         （ドクタースケジュール表と勤務集計で同じ数え方を使うため）
+function monthCore_(ym) {
+  const m = String(ym || '').match(/^(\d{4})[\/-](\d{1,2})$/);
+  const base0 = m ? new Date(+m[1], +m[2] - 1, 1) : new Date(today_().getFullYear(), today_().getMonth(), 1);
+  const y = base0.getFullYear(), mo = base0.getMonth();
+  const ymKey = y + '/' + pad2_(mo + 1);
+  const nDays = new Date(y, mo + 1, 0).getDate();
+  const days = [];
+  for (let d = 1; d <= nDays; d++) {
+    const dt = new Date(y, mo, d);
+    days.push({ d: d, dow: dt.getDay(), ymd: ymd_(dt) });
+  }
+
+  const master = loadMaster_().filter(d => d.active);
+  const match = nameMatcher_(master);
+  const ss = ss_();
+
+  // --- 外来（シート優先、無ければ基本スケジュール） ---
+  const out = {};   // loc -> { src, rows:[{d, ap, room, name, did}] }
+  const duty = {};  // d -> { 当直:[], 残り番:[], 救急AM:[], 救急PM:[] }
+  OUT_LOCS.forEach(loc => { out[loc] = { src: 'base', rows: [] }; });
+  OUT_LOCS.forEach(loc => {
+    const sh = ss.getSheetByName('スケジュール' + loc);
+    if (!sh || sh.getLastRow() < 2) return;
+    sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach(r => {
+      const key = cellYmd_(r[0]);
+      if (!key || key.slice(0, 7) !== ymKey || !r[3]) return;
+      const d = +key.slice(8, 10);
+      const role = String(r[2] || ''), name = String(r[3]).trim();
+      const parts = role.split('_'), cat = parts[0], det = parts[1] || '';
+      if (cat === '外来午前' || cat === '外来午後') {
+        out[loc].src = 'sheet';
+        out[loc].rows.push({ d: d, ap: cat === '外来午前' ? 'AM' : 'PM', room: det.replace('診', ''), name: name, did: match(name) });
+      } else if (cat === '当直' || cat === '回復/救急') {
+        const slot = cat === '当直' ? (det.indexOf('残り番') !== -1 ? '残り番' : '当直') : (det.indexOf('後') !== -1 ? '救急PM' : '救急AM');
+        const o = (duty[d] = duty[d] || { 当直: [], 残り番: [], 救急AM: [], 救急PM: [] });
+        o[slot].push({ name: name, did: match(name) });
+      }
+    });
+  });
+
+  // --- 基本スケジュール（全員分を1回で読む） ---
+  const baseByDid = {};
+  const bsh = ss.getSheetByName(SHEET.BASE);
+  if (bsh && bsh.getLastRow() > 1) {
+    bsh.getRange(2, 1, bsh.getLastRow() - 1, 14).getValues().forEach(r => {
+      if (!r[1]) return;
+      (baseByDid[r[1]] = baseByDid[r[1]] || []).push({
+        day: String(r[3]), ap: String(r[4]), weeks: String(r[5]), code: String(r[6]),
+        fac: String(r[8] || ''), room: r[9], from: toDate_(r[12]), to: toDate_(r[13]),
+      });
+    });
+  }
+  const baseOn = (did, dt) => {
+    const nth = Math.ceil(dt.getDate() / 7), dow = DOW[dt.getDay()];
+    return (baseByDid[did] || []).filter(b => b.day === dow && weekOk_(b.weeks, nth) &&
+      (!b.from || b.from <= dt) && (!b.to || dt <= b.to));
+  };
+  OUT_LOCS.forEach(loc => {
+    if (out[loc].src !== 'base') return;
+    days.forEach(day => {
+      const dt = new Date(y, mo, day.d);
+      master.forEach(doc => baseOn(doc.id, dt).forEach(b => {
+        if (b.fac === loc && CLINIC_CODES.indexOf(b.code) !== -1) {
+          out[loc].rows.push({ d: day.d, ap: b.ap, room: String(b.room || ''), name: doc.disp, did: doc.id });
+        }
+      }));
+    });
+  });
+
+  // --- 不在 ---
+  // 休日スケジュールには、土日祝に全員分の「休」が入っている（VBAの書き出し分）。
+  // その一斉休みは個人の休みとしては扱わず、日付の列の色で表す。土曜でも外来がある日は休診日にしない。
+  const raw = [];
+  const offCount = {}, namesInMonth = {};
+  const hsh = ss.getSheetByName(SHEET.HOLIDAY);
+  if (hsh && hsh.getLastRow() > 1) {
+    hsh.getRange(2, 1, hsh.getLastRow() - 1, 5).getValues().forEach(r => {
+      const key = cellYmd_(r[0]);
+      if (!key || key.slice(0, 7) !== ymKey || !r[3]) return;
+      const d = +key.slice(8, 10), role = String(r[2] || '');
+      const x = { d: d, name: String(r[3]).trim(), k: role.indexOf('学') !== -1 ? '学' : '休',
+        half: /_AM$/.test(role) ? 'AM' : (/_PM$/.test(role) ? 'PM' : ''), req: String(r[4] || '') };
+      raw.push(x);
+      if (x.k === '休' && !x.req) offCount[d] = (offCount[d] || 0) + 1;
+      namesInMonth[x.name] = true;
+    });
+  }
+  const nNames = Object.keys(namesInMonth).length;
+  const hasOut = {};
+  OUT_LOCS.forEach(loc => out[loc].rows.forEach(r => { hasOut[r.d] = true; }));
+  days.forEach(day => {
+    day.mass = (offCount[day.d] || 0) >= Math.max(5, nNames * 0.5);   // 一斉休みの日（土日祝）
+    day.off = day.mass && !hasOut[day.d];                               // 外来も無い＝休診日
+  });
+  const abs = {};   // "did|d" -> { k:'休'|'学', half }
+  raw.forEach(x => {
+    if (x.k === '休' && !x.req && days[x.d - 1].mass) return;   // 一斉休みは個人の休みにしない
+    const did = match(x.name);
+    if (did) abs[did + '|' + x.d] = { k: x.k, half: x.half };
+  });
+
+  return { y: y, mo: mo, ymKey: ymKey, days: days, master: master, match: match, ss: ss,
+    out: out, duty: duty, baseOn: baseOn, abs: abs };
+}
+
+// その先生がその日のAM/PMに不在か（終日の休み・学会、または同じ半日の休み）
+function isAbsent_(abs, did, d, ap) {
+  const a = abs[did + '|' + d];
+  return !!a && (!a.half || a.half === ap);
+}
+
+function adminMonthView(token, ym) {
+  adminCheck_(token);
+  return monthView_(ym);
+}
+
+// ★変更：管理画面の月の表の中身（BotのPDFでも同じものを使うので、ログイン確認と分けた）
+function monthView_(ym) {
+  const c = monthCore_(ym);
+  const y = c.y, mo = c.mo, ymKey = c.ymKey, days = c.days, master = c.master, ss = c.ss;
+  const out = c.out, duty = c.duty, baseOn = c.baseOn, abs = c.abs;
+
+  // --- 医師×日×AM/PM のセル ---
+  const cells = {};   // "did|d|AM" -> [{t, c}]   c=色分けのクラス名
+  const push = (did, d, ap, t, c) => {
+    const key = did + '|' + d + '|' + ap;
+    const list = (cells[key] = cells[key] || []);
+    if (!list.some(x => x.t === t)) list.push({ t: t, c: c });
+  };
+  const LOC_SHORT = { 船橋: '船', 西船: '西', 市川: '市' };
+  OUT_LOCS.forEach(loc => out[loc].rows.forEach(r => {
+    if (r.did) push(r.did, r.d, r.ap, LOC_SHORT[loc] + (r.room || ''), 'loc-' + loc);
+  }));
+  days.forEach(day => {
+    const dt = new Date(y, mo, day.d);
+    master.forEach(doc => baseOn(doc.id, dt).forEach(b => {
+      if (WORK_SHORT[b.code] && GRID_HIDE.indexOf(b.code) === -1) push(doc.id, day.d, b.ap, WORK_SHORT[b.code], 'work');   // ★変更：手術は出さない
+    }));
+    const du = duty[day.d];
+    if (du) {
+      du.救急AM.forEach(x => x.did && push(x.did, day.d, 'AM', '救', 'duty'));
+      du.救急PM.forEach(x => x.did && push(x.did, day.d, 'PM', '救', 'duty'));
+      du.残り番.forEach(x => x.did && push(x.did, day.d, 'PM', '残', 'duty'));
+      du.当直.forEach(x => x.did && push(x.did, day.d, 'PM', '当', 'night'));
+    }
+  });
+
+  // 表に出す医師：今月なにか予定がある人（ドクターマスタの並び順のまま）
+  const used = {};
+  Object.keys(cells).forEach(k => { used[k.split('|')[0]] = true; });
+  Object.keys(abs).forEach(k => { if (abs[k].k === '学' || !days[+k.split('|')[1] - 1].off) used[k.split('|')[0]] = true; });
+  // ★変更：雇用区分も返す（画面で「常勤のみ／全員」を切り替える）
+  const doctors = master.filter(d => used[d.id]).map(d => ({ id: d.id, name: d.disp, team: d.team || '', employ: d.employ || '' }));
+
+  // 外来一覧用：施設ごとの診察室（M_施設の並び＋実データにある番号）
+  const roomOrder = {};
+  const fsh = ss.getSheetByName('M_施設');
+  if (fsh && fsh.getLastRow() > 1) {
+    fsh.getRange(2, 1, fsh.getLastRow() - 1, 3).getDisplayValues().forEach(r => {
+      roomOrder[r[0]] = String(r[2] || '').split(/[,、\s]+/).filter(Boolean);
+    });
+  }
+  const outView = {};
+  OUT_LOCS.forEach(loc => {
+    const seen = {};
+    out[loc].rows.forEach(r => { if (r.room) seen[r.room] = true; });
+    let rooms = (roomOrder[loc] || []).filter(x => seen[x]);
+    Object.keys(seen).forEach(x => { if (rooms.indexOf(x) === -1) rooms.push(x); });
+    rooms.sort((a, b) => (parseFloat(a) || 99) - (parseFloat(b) || 99));
+    const grid = {};
+    out[loc].rows.forEach(r => {
+      const key = r.d + '|' + r.ap + '|' + r.room;
+      (grid[key] = grid[key] || []).push({ name: r.name, did: r.did });
+    });
+    outView[loc] = { src: out[loc].src, rooms: rooms, grid: grid };
+  });
+
+  return {
+    ym: ymKey, title: y + '年' + (mo + 1) + '月', days: days, doctors: doctors, cells: cells, abs: abs,
+    duty: duty, out: outView,
+    allNames: master.map(d => d.disp),   // ★追加：外来一覧の編集で名前の候補に使う
+    printedAt: Utilities.formatDate(new Date(), TZ, 'yyyy/MM/dd HH:mm'),
+  };
+}
+
+
+// ===== 管理画面：マスタ管理（ドクター／基本スケジュール／勤務種類／施設／設定） =====
+// ・どのシートも1行目の見出し名で列を探す（列の並びが変わっても壊れにくい）
+// ・保存の前に「その行のキー（ドクターID・行IDなど）が画面で開いたときと同じか」を確かめる。
+//   誰かが行を足したり消したりしてずれていたら、書き込まずにエラーにする
+// ・行は消さずに「有効＝FALSE」「適用終了日」で止めるのが基本（基本スケジュールだけ、入力ミス用に削除も可）
+const MASTER_DEF = {
+  doctors:  { sheet: 'ドクターマスタ', key: 'ドクターID', readonly: ['ドクターID', 'グループ(週間予定表)', '出典'], text: ['社員番号', '内線番号'] },
+  kinmu:    { sheet: 'M_勤務種類',     key: 'コード',     readonly: [], text: ['コード'] },
+  facility: { sheet: 'M_施設',         key: '施設コード', readonly: [], text: ['施設コード', '診察室番号'] },
+};
+const BASE_HEAD = ['行ID', 'ドクターID', '表示名', '曜日', '時間帯', '週パターン', '勤務コード', '勤務名', '施設', '診察室',
+  '開始時刻', '終了時刻', '適用開始日', '適用終了日', '出典', '要確認', '備考'];
+
+function sheetTable_(name) {
+  const sh = ss_().getSheetByName(name);
+  if (!sh) throw new Error('「' + name + '」シートがありません');
+  const lastCol = sh.getLastColumn(), lastRow = sh.getLastRow();
+  const head = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map(h => String(h).trim());
+  const rows = lastRow > 1 ? sh.getRange(2, 1, lastRow - 1, lastCol).getDisplayValues() : [];
+  return { sh: sh, head: head, rows: rows };
+}
+const colOf_ = (head, name) => {
+  const i = head.indexOf(name);
+  if (i === -1) throw new Error('見出し「' + name + '」が見つかりません');
+  return i + 1;
+};
+
+// --- 読み込み（画面に出す一式） ---
+function adminMasterGet(token) {
+  adminCheck_(token);
+  const out = {};
+  Object.keys(MASTER_DEF).forEach(kind => {
+    const def = MASTER_DEF[kind];
+    const t = sheetTable_(def.sheet);
+    const keyCol = t.head.indexOf(def.key);
+    out[kind] = {
+      head: t.head, key: def.key, readonly: def.readonly,
+      rows: t.rows.map((r, i) => ({ row: i + 2, v: r })).filter(x => keyCol === -1 || x.v[keyCol] !== '' || x.v.some(c => c !== '')),
+    };
+  });
+  // 設定（F〜H列）
+  const st = ss_().getSheetByName(SHEET.SETTINGS);
+  const sv = st.getLastRow() > 1 ? st.getRange(2, 6, st.getLastRow() - 1, 3).getDisplayValues() : [];
+  out.settings = sv.map((r, i) => ({ row: i + 2, key: r[0], value: r[1], note: r[2] })).filter(x => x.key);
+  // チーム名（設定シートA列：Dr. Contactのチーム一覧）
+  const av = st.getLastRow() > 1 ? st.getRange(2, 1, st.getLastRow() - 1, 1).getDisplayValues() : [];
+  out.teams = av.map(r => String(r[0]).trim()).filter(Boolean);
+  // ★追加：チーム一覧（A〜D列：センター名・絵文字・外来表示・アドレス表示）を編集用に
+  const tv = st.getLastRow() > 1 ? st.getRange(2, 1, st.getLastRow() - 1, 4).getDisplayValues() : [];
+  out.teamRows = tv.map((r, i) => ({ row: i + 2, name: r[0], emoji: r[1], gairai: r[2], address: r[3] })).filter(x => String(x.name).trim());
+  // 基本スケジュール
+  const b = sheetTable_(SHEET.BASE);
+  out.base = { head: b.head, rows: b.rows.map((r, i) => ({ row: i + 2, v: r })).filter(x => x.v[0]) };
+  out.today = ymd_(today_());
+  return out;
+}
+
+// --- ドクター・勤務種類・施設の保存（row が空なら新規） ---
+function adminMasterSave(token, kind, row, keyValue, values) {
+  adminCheck_(token);
+  const def = MASTER_DEF[kind];
+  if (!def) throw new Error('不明なマスタです: ' + kind);
+  return withLock_(() => {
+    const t = sheetTable_(def.sheet);
+    const keyCol = colOf_(t.head, def.key);
+    let r = Number(row) || 0;
+    if (r) {
+      const cur = t.sh.getRange(r, keyCol).getDisplayValue();
+      if (cur !== String(keyValue)) throw new Error('シートの行がずれています。画面を更新してからやり直してください。');
+    } else {
+      // 新規：キーを決める
+      if (kind === 'doctors') {
+        const nums = t.rows.map(x => x[keyCol - 1]).filter(x => /^D\d+$/.test(x)).map(x => +x.slice(1));
+        keyValue = 'D' + String((nums.length ? Math.max.apply(null, nums) : 0) + 1).padStart(3, '0');
+        if (values['有効'] === undefined || values['有効'] === '') values['有効'] = 'TRUE';
+      } else {
+        keyValue = String(values[def.key] || '').trim();
+        if (!keyValue) throw new Error(def.key + 'を入れてください');
+      }
+      if (t.rows.some(x => x[keyCol - 1] === keyValue)) throw new Error(def.key + '「' + keyValue + '」はもう使われています');
+      r = t.sh.getLastRow() + 1;
+      t.sh.getRange(r, keyCol).setNumberFormat('@').setValue(keyValue);
+    }
+    if (kind === 'doctors' && !String(values['表示名'] === undefined ? 'x' : values['表示名']).trim()) throw new Error('表示名を入れてください');
+    Object.keys(values).forEach(name => {
+      if (name === def.key || def.readonly.indexOf(name) !== -1) return;
+      const c = t.head.indexOf(name);
+      if (c === -1) return;
+      const cell = t.sh.getRange(r, c + 1);
+      if (def.text.indexOf(name) !== -1) cell.setNumberFormat('@');
+      cell.setValue(String(values[name] == null ? '' : values[name]).trim());
+    });
+    return { msg: (row ? '💾 保存しました' : '✨ 追加しました') + '（' + keyValue + '）', key: keyValue };
+  });
+}
+
+// --- 設定（F〜H列の値だけ） ---
+function adminSettingSave(token, row, key, value) {
+  adminCheck_(token);
+  return withLock_(() => {
+    const st = ss_().getSheetByName(SHEET.SETTINGS);
+    if (st.getRange(row, 6).getDisplayValue() !== key) throw new Error('設定シートの行がずれています。画面を更新してください。');
+    st.getRange(row, 7).setNumberFormat('@').setValue(String(value || '').trim());
+    return { msg: '💾 ' + key + ' を保存しました' };
+  });
+}
+
+// --- 基本スケジュール ---
+function baseRowValues_(r, o) {
+  const fx = (col, f) => f.replace(/\{r\}/g, r);
+  return [
+    o['行ID'], o['ドクターID'],
+    fx(3, '=IFERROR(INDEX(ドクターマスタ!$A:$A,MATCH(B{r},ドクターマスタ!$F:$F,0)),"")'),
+    o['曜日'], o['時間帯'], o['週パターン'] || '毎週', o['勤務コード'],
+    fx(8, '=IFERROR(INDEX(M_勤務種類!$B:$B,MATCH(G{r},M_勤務種類!$A:$A,0)),"")'),
+    o['施設'] || '', o['診察室'] || '', o['開始時刻'] || '', o['終了時刻'] || '',
+    o['適用開始日'] || '', o['適用終了日'] || '', o['出典'] || '管理画面', '', o['備考'] || '',
+  ];
+}
+
+function checkBase_(o) {
+  if (!o['ドクターID']) throw new Error('先生を選んでください');
+  if (DOW.indexOf(o['曜日']) === -1) throw new Error('曜日を選んでください');
+  if (['AM', 'PM', '終日'].indexOf(o['時間帯']) === -1) throw new Error('時間帯を選んでください');
+  if (!o['勤務コード']) throw new Error('勤務を選んでください');
+  if (o['週パターン'] && o['週パターン'] !== '毎週' && !/^[1-5](,[1-5])*$/.test(o['週パターン'])) throw new Error('週パターンが正しくありません');
+  ['適用開始日', '適用終了日'].forEach(k => {
+    if (!o[k]) return;
+    const d = parseYmd_(o[k]);
+    const m = String(o[k]).match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+    if (!d || !m || d.getMonth() + 1 !== +m[2] || d.getDate() !== +m[3]) throw new Error(k + 'が正しい日付になっていません');   // 13月・31日のない月などを弾く
+    o[k] = ymd_(d);
+  });
+  if (!o['適用開始日']) throw new Error('適用開始日を入れてください');
+  if (o['適用終了日'] && o['適用終了日'] < o['適用開始日']) throw new Error('適用終了日が開始日より前です');
+  ['開始時刻', '終了時刻'].forEach(k => {
+    if (o[k] && !/^\d{1,2}:\d{2}$/.test(o[k])) throw new Error(k + 'は 9:30 のように入れてください');
+  });
+}
+
+function writeBaseRow_(sh, r, o) {
+  pdfBump_();   // ★追加
+  sh.getRange(r, 1, 1, 2).setNumberFormat('@');
+  sh.getRange(r, 11, 1, 2).setNumberFormat('@');
+  sh.getRange(r, 1, 1, BASE_HEAD.length).setValues([baseRowValues_(r, o)]);
+  sh.getRange(r, 13, 1, 2).setNumberFormat('yyyy/mm/dd');
+}
+
+function nextBaseId_(rows) {
+  const nums = rows.map(x => x[0]).filter(x => /^S\d+$/.test(x)).map(x => +x.slice(1));
+  return 'S' + String((nums.length ? Math.max.apply(null, nums) : 0) + 1).padStart(4, '0');
+}
+
+// mode: 'save'（新規・上書き） / 'switch'（○日から切り替え：旧行を前日で終了＋新しい行を追加） / 'end'（終了日だけ入れる） / 'delete'
+function adminBaseSave(token, mode, row, rowId, o, switchDate) {
+  adminCheck_(token);
+  return withLock_(() => {
+    const t = sheetTable_(SHEET.BASE);
+    if (t.head.slice(0, BASE_HEAD.length).join('|') !== BASE_HEAD.join('|')) throw new Error('基本スケジュールの見出しが想定と違います');
+    const sh = t.sh;
+    const r = Number(row) || 0;
+    if (r && sh.getRange(r, 1).getDisplayValue() !== rowId) throw new Error('シートの行がずれています。画面を更新してからやり直してください。');
+
+    pdfBump_();   // ★追加
+    if (mode === 'delete') {
+      sh.deleteRow(r);
+      return { msg: '🗑️ 削除しました（' + rowId + '）' };
+    }
+    if (mode === 'end') {
+      const d = parseYmd_(o['適用終了日']);
+      if (!d) throw new Error('適用終了日を入れてください');
+      sh.getRange(r, 14).setValue(ymd_(d));
+      sh.getRange(r, 14).setNumberFormat('yyyy/mm/dd');
+      return { msg: '⏹️ ' + ymd_(d) + ' で終了にしました（' + rowId + '）' };
+    }
+    checkBase_(o);
+    if (mode === 'switch') {
+      const sd = parseYmd_(switchDate);
+      if (!sd) throw new Error('切り替える日を入れてください');
+      const oldStart = parseYmd_(sh.getRange(r, 13).getDisplayValue());
+      if (oldStart && sd <= oldStart) throw new Error('切り替える日は、今の行の適用開始日より後にしてください');
+      sh.getRange(r, 14).setValue(ymd_(addDays_(sd, -1)));
+      sh.getRange(r, 14).setNumberFormat('yyyy/mm/dd');
+      o['行ID'] = nextBaseId_(t.rows);
+      o['適用開始日'] = ymd_(sd);
+      const nr = sh.getLastRow() + 1;
+      writeBaseRow_(sh, nr, o);
+      return { msg: '🔁 ' + mdw_(sd) + ' から切り替えました（' + rowId + ' → ' + o['行ID'] + '）' };
+    }
+    // save
+    if (r) {
+      o['行ID'] = rowId;
+      o['出典'] = sh.getRange(r, 15).getDisplayValue() || '管理画面';
+      writeBaseRow_(sh, r, o);
+      return { msg: '💾 保存しました（' + rowId + '）' };
+    }
+    o['行ID'] = nextBaseId_(t.rows);
+    writeBaseRow_(sh, sh.getLastRow() + 1, o);
+    return { msg: '✨ 追加しました（' + o['行ID'] + '）' };
+  });
+}
+
+
+// ===== 管理画面：外来一覧の編集・当番の入力（ローカルExcelの代わり） =====
+// 書き込み先は Dr. Contact が読んでいる「スケジュール船橋／西船／市川」シート（A日付 B拠点 C役割 D医師名）。
+// 役割の書き方は今のExcel取り込みと同じ：外来午前_3診 ／ 外来午後_3診 ／ 回復/救急_午前 ／ 回復/救急_午後 ／ 当直_当直 ／ 当直_残り番
+// シートの中身をまるごと読み、変えた分だけ差し替えて書き戻す（行を1行ずつ消すより速く、途中で止まっても半端にならない）
+const DUTY_ROLE = { 救急AM: '回復/救急_午前', 救急PM: '回復/救急_午後', 残り番: '当直_残り番', 当直: '当直_当直' };
+
+function outRole_(kind, ap, room) {
+  if (kind === 'duty') {
+    if (!DUTY_ROLE[ap]) throw new Error('当番の種類が不明です');
+    return DUTY_ROLE[ap];
+  }
+  if (['AM', 'PM'].indexOf(ap) === -1 || !room) throw new Error('時間帯と診察室を指定してください');
+  return (ap === 'AM' ? '外来午前_' : '外来午後_') + String(room).replace('診', '') + '診';
+}
+
+function outSheet_(loc) {
+  if (OUT_LOCS.indexOf(loc) === -1) throw new Error('施設が不明です: ' + loc);
+  const ss = ss_();
+  let sh = ss.getSheetByName('スケジュール' + loc);
+  if (!sh) { sh = ss.insertSheet('スケジュール' + loc); sh.appendRow(['日付', '拠点', '役割', '医師名']); }
+  return sh;
+}
+
+// filterFn(row, ymd) が false の行を消し、addRows を足して書き戻す
+function rewriteOut_(sh, filterFn, addRows) {
+  pdfBump_();   // ★追加
+  const last = sh.getLastRow();
+  const cur = last > 1 ? sh.getRange(2, 1, last - 1, 4).getValues() : [];
+  const keep = cur.filter(r => r[0] === '' || filterFn(r, cellYmd_(r[0])));
+  const rows = keep.concat(addRows.map(r => [r[0], r[1], r[2], r[3]]));
+  if (last > 1) sh.getRange(2, 1, last - 1, 4).clearContent();
+  if (rows.length) {
+    sh.getRange(2, 1, rows.length, 4).setValues(rows);
+    sh.getRange(2, 1, rows.length, 1).setNumberFormat('yyyy/mm/dd');
+  }
+  return { removed: cur.length - keep.length, added: addRows.length };
+}
+
+// 1マス（1日×1枠）の医師を差し替える。names が空ならそのマスを空にする
+function adminOutSetCell(token, loc, ymd, kind, ap, room, names) {
+  adminCheck_(token);
+  const d = parseYmd_(ymd);
+  if (!d) throw new Error('日付が不正です');
+  const key = ymd_(d);
+  const role = outRole_(kind, ap, room);
+  const list = (names || []).map(n => String(n || '').trim()).filter(Boolean);
+  return withLock_(() => {
+    const sh = outSheet_(kind === 'duty' ? '船橋' : loc);
+    const place = kind === 'duty' ? '船橋' : loc;
+    rewriteOut_(sh, (r, k) => !(k === key && String(r[2]) === role), list.map(n => [key, place, role, n]));
+    return { msg: '💾 ' + mdw_(d) + ' ' + role.replace('_', ' ') + ' を' + (list.length ? '「' + list.join('・') + '」に' : '空に') + 'しました' };
+  });
+}
+
+// その日の外来をまとめて消す（祝日・臨時休診）。当番は残す
+function adminOutClearDay(token, loc, ymd) {
+  adminCheck_(token);
+  const d = parseYmd_(ymd);
+  if (!d) throw new Error('日付が不正です');
+  const key = ymd_(d);
+  return withLock_(() => {
+    const r = rewriteOut_(outSheet_(loc), (row, k) => !(k === key && /^外来午[前後]_/.test(String(row[2]))), []);
+    return { msg: '🧹 ' + mdw_(d) + ' の' + loc + 'の外来を' + r.removed + '件消しました' };
+  });
+}
+
+// 基本スケジュールから、その月の外来の下書きを作る（overwrite=true なら今の月の外来を消して作り直す。当番は残す）
+function adminOutDraft(token, loc, ym, overwrite) {
+  adminCheck_(token);
+  const m = String(ym || '').match(/^(\d{4})\/(\d{2})$/);
+  if (!m) throw new Error('年月が不正です');
+  const y = +m[1], mo = +m[2] - 1, ymKey = ym;
+  return withLock_(() => {
+    const sh = outSheet_(loc);
+    const last = sh.getLastRow();
+    const cur = last > 1 ? sh.getRange(2, 1, last - 1, 4).getValues() : [];
+    const exists = cur.some(r => r[0] !== '' && cellYmd_(r[0]).slice(0, 7) === ymKey && /^外来午[前後]_/.test(String(r[2])));
+    if (exists && !overwrite) throw new Error(loc + 'の' + ym + 'はもう外来が入っています。作り直すときは「上書きして作り直す」を選んでください。');
+    // 基本スケジュール（全員）
+    const master = loadMaster_().filter(d => d.active);
+    const nameOf = {};
+    master.forEach(d => { nameOf[d.id] = d.disp; });
+    const bsh = ss_().getSheetByName(SHEET.BASE);
+    const base = bsh.getLastRow() > 1 ? bsh.getRange(2, 1, bsh.getLastRow() - 1, 14).getValues() : [];
+    const add = [];
+    const nDays = new Date(y, mo + 1, 0).getDate();
+    for (let dd = 1; dd <= nDays; dd++) {
+      const dt = new Date(y, mo, dd), nth = Math.ceil(dd / 7), dow = DOW[dt.getDay()];
+      base.forEach(r => {
+        if (!nameOf[r[1]] || String(r[8]) !== loc || CLINIC_CODES.indexOf(String(r[6])) === -1 || !r[9]) return;
+        if (String(r[3]) !== dow || !weekOk_(String(r[5]), nth)) return;
+        const from = toDate_(r[12]), to = toDate_(r[13]);
+        if ((from && dt < from) || (to && dt > to)) return;
+        const aps = String(r[4]) === '終日' ? ['AM', 'PM'] : [String(r[4])];
+        // 時刻つきのコマは名前に時刻を添える（今の表の「石井〜18時」と同じ書き方）
+        const st = r[10] ? fmtTime_(r[10]) : '', en = r[11] ? fmtTime_(r[11]) : '';
+        const t = st && en ? st + '〜' + en : (st ? st + '〜' : (en ? '〜' + en : ''));
+        const label = nameOf[r[1]] + t;
+        aps.forEach(ap => add.push([ymd_(dt), loc, outRole_('out', ap, r[9]), label]));
+      });
+    }
+    const res = rewriteOut_(sh, (row, k) => !(k.slice(0, 7) === ymKey && /^外来午[前後]_/.test(String(row[2]))), add);
+    return { msg: '🪄 ' + loc + ' ' + ym + ' の外来を基本スケジュールから' + res.added + '件作りました' + (res.removed ? '（前の' + res.removed + '件は置き換え）' : '') +
+      '。祝日・臨時休診の日は「この日の外来を消す」で消してください。' };
+  });
+}
+function fmtTime_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, ssTz_(), 'H:mm');
+  return String(v).replace(/^0/, '');
+}
+
+
+// ===== 管理画面：休みの代理登録（電話で受けた休みなど。承認済みとして登録） =====
+function adminProxyLeave(token, f) {
+  adminCheck_(token);
+  const doctor = loadMaster_().find(d => d.id === f.did && d.active);
+  if (!doctor) throw new Error('先生を選んでください');
+  const from = parseYmd_(f.from), to = parseYmd_(f.to || f.from);
+  if (!from || !to || from > to) throw new Error('期間が正しくありません');
+  if (['終日', 'AM', 'PM'].indexOf(f.ampm) === -1) throw new Error('時間帯を選んでください');
+  const kinmu = getRequestableKinmu_().find(k => k.code === f.code);
+  if (!kinmu) throw new Error('種別を選んでください');
+  const fr = { from: ymd_(from), to: ymd_(to), ampm: f.ampm };
+  const slots = collectSlots_(doctor.id, fr);
+  const id = 'R' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss') + Math.floor(Math.random() * 90 + 10);
+  const row = {
+    '申請ID': id, '申請日時': nowStr_(), 'ドクターID': doctor.id, '表示名': doctor.disp, '申請者アカウント': doctor.account || '',
+    '開始日': fr.from, '終了日': fr.to, '時間帯': f.ampm, '勤務コード': kinmu.code, '勤務名': kinmu.name,
+    '外来・手術': slots.texts.join(' / ') || 'なし', '代診': slots.hasClinic ? (f.sub || '未定') : '', '代診医師': f.subDoctor || '',
+    '不在中の連絡': '', 'コメント': '【代理登録】' + String(f.comment || '').slice(0, 480), 'ステータス': ST.PENDING,
+    '承認者候補': '管理画面', '処理者': '', '処理日時': '', '休日スケジュール反映': '', '手配状況': '', '取消申請日時': '', '取消処理者': '',
+  };
+  withLock_(() => {
+    const dup = loadRequests_().find(r => r['ドクターID'] === doctor.id && (r['ステータス'] === ST.PENDING || r['ステータス'] === ST.OK || r['ステータス'] === ST.CXL_PENDING) &&
+      !(r['終了日'] < row['開始日'] || r['開始日'] > row['終了日']) &&
+      (r['時間帯'] === '終日' || row['時間帯'] === '終日' || r['時間帯'] === row['時間帯']));
+    if (dup) throw new Error('同じ期間にすでに申請があります（' + dup['申請ID'] + '・' + dup['ステータス'] + '）');
+    ensureReqHeader_();
+    const sh = ss_().getSheetByName(SHEET.REQ);
+    sh.getRange(sh.getLastRow() + 1, 1, 1, REQ_HEAD.length).setNumberFormat('@').setValues([REQ_HEAD.map(h => row[h])]);
+  });
+  const r = decideCore_(id, true, '管理画面（代理登録）');   // すぐ承認＝休日スケジュール反映・本人と関係先に通知
+  if (r.error) throw new Error(r.error);
+  return { msg: '🌴 ' + doctor.disp + ' 先生の休みを登録しました（' + periodLabel_(r.req) + '）' };
+}
+
+
+// ===== 管理画面：勤務集計（スタッフブレイン向けCSV） =====　★名前を「給与集計」→「勤務集計」に変更
+// 1か月の日ごとに、先生を「勤務／休み（有給など）／公休」のどれかに振り分けて数える。
+// 　→ 勤務日数 ＋ 休みの日数 ＋ 公休日数 ＝ その月の日数 になる
+// ・休み：「承認」済みの申請のうち、M_勤務種類の区分が「休暇」で「給与出力項目名」がある種別。AM/PMは0.5日
+//   土日祝の一斉休みの日（休日スケジュールで半数以上が休みの日）に重なった分は数えない（その日は公休）
+// ・学会など、区分「休暇」でも給与出力項目名が空の種別は「出張扱い＝勤務」として数える
+// ・勤務：外来・手術など・当番が1つでもある日（半日だけでも1日）。ただし同じ日に半日休みがあれば勤務は0.5日
+// ・公休：勤務も休みも無い日（土日祝・研究日・勤務の無い曜日など）。半日休みだけの日は残りの0.5日が公休
+// ・当直・残り番・回復/救急は「スケジュール船橋」から回数を数え、区分「当番」の給与出力項目名で出す
+// ・項目名が空の種別はCSVに出さない。区分「勤務」の種別（外来・手術など）は回数の列を作らない
+// ・外来コマ数・勤務日数・公休日数の列名は設定の PAY_OUT_ITEM / PAY_DAYS_ITEM / PAY_OFF_ITEM
+function payrollCalc_(ym) {
+  const m = String(ym || '').match(/^(\d{4})\/(\d{2})$/);
+  if (!m) throw new Error('年月が不正です');
+  const y = +m[1], mo = +m[2] - 1;
+  const nDays = new Date(y, mo + 1, 0).getDate();
+  const first = ymd_(new Date(y, mo, 1)), lastD = ymd_(new Date(y, mo + 1, 0));
+  const c = monthCore_(ym);
+  const master = c.master, match = c.match, ss = c.ss;
+  const isMass = k => c.days[+k.slice(8, 10) - 1].mass;
+
+  // 勤務種類 → 給与出力項目名（区分「休暇」「当番」だけ）
+  const kt = sheetTable_('M_勤務種類');
+  const kc = n => kt.head.indexOf(n);
+  const itemOf = {}, leaveCode = {}, items = [];
+  kt.rows.forEach(r => {
+    const code = r[kc('コード')], kubun = String(r[kc('区分')] || '').trim();
+    const item = String(r[kc('給与出力項目名')] || '').trim();
+    if (!code) return;
+    if (kubun === '休暇') leaveCode[code] = item || '';   // 空＝出張扱い（学会など）
+    if (!item || (kubun !== '休暇' && kubun !== '当番')) return;
+    itemOf[code] = item;
+    if (items.indexOf(item) === -1) items.push(item);
+  });
+
+  // 休み：先生×日×AM/PM に「どの項目の休みか」を置く（同じ半日に重なっても1回だけ）
+  const slot = {};   // "did|d" -> { AM: 項目名 or '' (出張扱い), PM: … }
+  loadRequests_().forEach(r => {
+    if (r['ステータス'] !== ST.OK || leaveCode[r['勤務コード']] === undefined) return;
+    if (r['終了日'] < first || r['開始日'] > lastD) return;
+    const aps = r['時間帯'] === 'AM' ? ['AM'] : (r['時間帯'] === 'PM' ? ['PM'] : ['AM', 'PM']);
+    for (let d = parseYmd_(r['開始日']); d <= parseYmd_(r['終了日']); d = addDays_(d, 1)) {
+      const k = ymd_(d);
+      if (k < first || k > lastD || isMass(k)) continue;
+      const o = (slot[r['ドクターID'] + '|' + d.getDate()] = slot[r['ドクターID'] + '|' + d.getDate()] || {});
+      aps.forEach(ap => { if (o[ap] === undefined) o[ap] = leaveCode[r['勤務コード']]; });
+    }
+  });
+
+  const sum = {};   // did -> item -> 数
+  const add = (did, item, n) => { if (!did || !item) return; const o = (sum[did] = sum[did] || {}); o[item] = (o[item] || 0) + n; };
+
+  // 当番の回数
+  const dutyItem = { '当直_当直': itemOf.TC, '当直_残り番': itemOf.ZN, '回復/救急_午前': itemOf.KQ, '回復/救急_午後': itemOf.KQ };
+  const fsh = ss.getSheetByName('スケジュール船橋');
+  if (fsh && fsh.getLastRow() > 1) {
+    fsh.getRange(2, 1, fsh.getLastRow() - 1, 4).getValues().forEach(r => {
+      const k = cellYmd_(r[0]);
+      if (!k || k < first || k > lastD || !dutyItem[String(r[2])]) return;
+      add(match(r[3]), dutyItem[String(r[2])], 1);
+    });
+  }
+
+  // 外来コマ・勤務のある日
+  const work = workCount_(c);
+
+  // 日ごとの振り分け（勤務／休み／公休）
+  const bal = {};   // did -> { wdays, off }
+  const leaveDids = {};
+  Object.keys(slot).forEach(k => { leaveDids[k.split('|')[0]] = true; });
+  master.forEach(doc => {
+    const w = work[doc.id];
+    if (!w && !leaveDids[doc.id] && !sum[doc.id]) return;
+    let wdays = 0, off = 0;
+    for (let d = 1; d <= nDays; d++) {
+      const s = slot[doc.id + '|' + d] || {};
+      let leave = 0, trip = false;
+      ['AM', 'PM'].forEach(ap => {
+        if (s[ap] === undefined) return;
+        if (s[ap]) { add(doc.id, s[ap], 0.5); leave += 0.5; } else trip = true;
+      });
+      const hasWork = (w && w.dset[d]) || trip;
+      if (hasWork) wdays += 1 - leave; else off += 1 - leave;
+    }
+    bal[doc.id] = { wdays: wdays, off: off };
+  });
+
+  const settings = getSettings_();
+  // 社員番号はドクターマスタG列（見出し「社員番号」）
+  const mt = sheetTable_(SHEET.MASTER);
+  const idC = mt.head.indexOf('ドクターID'), enoC = mt.head.indexOf('社員番号'), fullC = mt.head.indexOf('医師名');
+  const info = {};
+  mt.rows.forEach(r => { if (r[idC]) info[r[idC]] = { eno: enoC === -1 ? '' : r[enoC], full: fullC === -1 ? '' : r[fullC] }; });
+  const leaveItems = items.filter(it => Object.keys(leaveCode).some(cd => leaveCode[cd] === it));
+  const out = master.filter(d => bal[d.id]).map(d => {
+    const w = work[d.id] || { koma: 0, loc: {} };
+    const vals = items.map(it => (sum[d.id] || {})[it] || 0);
+    const leaveTotal = leaveItems.reduce((s, it) => s + ((sum[d.id] || {})[it] || 0), 0);
+    return {
+      did: d.id, eno: (info[d.id] || {}).eno || '', name: d.disp, full: (info[d.id] || {}).full || d.disp,
+      koma: w.koma, loc: w.loc, wdays: bal[d.id].wdays, off: bal[d.id].off,
+      check: bal[d.id].wdays + bal[d.id].off + leaveTotal,   // ＝ 月の日数 になるはず
+      vals: vals,
+    };
+  });
+  return { ym: ym, nDays: nDays, items: items, rows: out, closed: String(settings.CLOSED_UNTIL || ''),
+    outItem: String(settings.PAY_OUT_ITEM || ''), daysItem: String(settings.PAY_DAYS_ITEM || ''),
+    offItem: String(settings.PAY_OFF_ITEM || '') };
+}
+
+// 先生ごとの外来コマ数と、勤務のある日（monthCore_ の結果から数える）
+// ・外来コマ：外来（3施設）に入っている「日×午前/午後」を1コマ。同じ半日に2つ入っていても1コマ
+//   - スケジュール各シート（確定版）の外来はそのまま数える（土曜外来なども含む）
+//   - シートが無く基本スケジュールから組み立てた月は、土日祝の一斉休みの日を数えない
+//   - 承認済みの休み・学会（休日スケジュール）でその半日が不在なら数えない
+// ・勤務のある日：外来・手術など（基本スケジュール）・当番（当直/残り番/回復・救急）が1つでもある日
+//   - 手術などの基本スケジュールは一斉休みの日・不在の半日は数えない。当番は休みの日でも数える
+function workCount_(c) {
+  const res = {};   // did -> { koma, loc:{船橋:n…}, dset:{日:true} }
+  const komaKey = {};
+  const get = did => (res[did] = res[did] || { koma: 0, loc: {}, dset: {} });
+  const workDay = (did, d) => { get(did).dset[d] = true; };
+  OUT_LOCS.forEach(loc => c.out[loc].rows.forEach(r => {
+    if (!r.did) return;
+    if (c.out[loc].src === 'base' && c.days[r.d - 1].mass) return;
+    if (isAbsent_(c.abs, r.did, r.d, r.ap)) return;
+    const k = r.did + '|' + r.d + '|' + r.ap;
+    if (!komaKey[k]) {
+      komaKey[k] = true;
+      const o = get(r.did);
+      o.koma++;
+      o.loc[loc] = (o.loc[loc] || 0) + 1;
+    }
+    workDay(r.did, r.d);
+  }));
+  c.days.forEach(day => {
+    if (!day.mass) {
+      const dt = new Date(c.y, c.mo, day.d);
+      c.master.forEach(doc => c.baseOn(doc.id, dt).forEach(b => {
+        if (!WORK_SHORT[b.code]) return;
+        const aps = b.ap === '終日' ? ['AM', 'PM'] : [b.ap];
+        if (aps.some(ap => !isAbsent_(c.abs, doc.id, day.d, ap))) workDay(doc.id, day.d);
+      }));
+    }
+    const du = c.duty[day.d];
+    if (du) ['当直', '残り番', '救急AM', '救急PM'].forEach(s => du[s].forEach(x => { if (x.did) workDay(x.did, day.d); }));
+  });
+  return res;
+}
+
+function adminPayroll(token, ym) {
+  adminCheck_(token);
+  return payrollCalc_(ym);
+}
+
+// CSV（Shift_JIS）を作って base64 で返す。ブラウザ側でダウンロードさせる
+function adminPayrollCsv(token, ym) {
+  adminCheck_(token);
+  const p = payrollCalc_(ym);
+  const q = s => '"' + String(s).replace(/"/g, '""') + '"';
+  // ★変更：外来コマ数・勤務日数・公休日数の列を足す（設定の列名が空なら出さない）
+  const extraHead = [], extraVal = [];
+  if (p.outItem) { extraHead.push(p.outItem); extraVal.push(r => r.koma); }
+  if (p.daysItem) { extraHead.push(p.daysItem); extraVal.push(r => r.wdays); }
+  if (p.offItem) { extraHead.push(p.offItem); extraVal.push(r => r.off); }
+  const lines = [['社員番号', '氏名', '対象年月'].concat(extraHead, p.items).map(q).join(',')];
+  p.rows.forEach(r => lines.push([r.eno, r.full, ym].concat(extraVal.map(f => f(r)), r.vals).map(q).join(',')));
+  const blob = Utilities.newBlob('').setDataFromString(lines.join('\r\n') + '\r\n', 'Shift_JIS');
+  return { name: 'ドクター勤務集計_' + ym.replace('/', '') + '.csv', b64: Utilities.base64Encode(blob.getBytes()),
+    warn: p.rows.filter(r => !r.eno).map(r => r.name) };
+}
+
+// 締め：設定の CLOSED_UNTIL を書き換える（Botからの取消ができなくなる）
+function adminCloseMonth(token, ym) {
+  adminCheck_(token);
+  if (!/^\d{4}\/\d{2}$/.test(ym)) throw new Error('年月が不正です');
+  return withLock_(() => {
+    const st = ss_().getSheetByName(SHEET.SETTINGS);
+    const v = st.getRange(2, 6, Math.max(1, st.getLastRow() - 1), 1).getDisplayValues();
+    const i = v.findIndex(r => r[0] === 'CLOSED_UNTIL');
+    if (i === -1) throw new Error('設定に CLOSED_UNTIL がありません。setupSheets() を実行してください');
+    st.getRange(i + 2, 7).setNumberFormat('@').setValue(ym);
+    return { msg: '🔒 ' + ym + ' までを締めにしました' };
+  });
+}
+
+
+// ===== 管理画面：Dr. Contact のチーム一覧（設定シートA〜D列） =====
+function adminTeamSave(token, row, v) {
+  adminCheck_(token);
+  return withLock_(() => {
+    const st = ss_().getSheetByName(SHEET.SETTINGS);
+    const name = String(v['センター名'] || '').trim();
+    if (!name) throw new Error('チーム名を入れてください');
+    let r = Number(row) || 0;
+    if (!r) {
+      const a = st.getRange(1, 1, st.getMaxRows(), 1).getDisplayValues();
+      let lastA = 1;
+      a.forEach((x, i) => { if (String(x[0]).trim()) lastA = i + 1; });
+      if (a.some(x => String(x[0]).trim() === name)) throw new Error('「' + name + '」はもうあります');
+      r = lastA + 1;
+    }
+    const mark = x => (x === true || x === 'TRUE' || x === '◯') ? '◯' : '';
+    st.getRange(r, 1, 1, 4).setValues([[name, String(v['絵文字'] || '').trim(), mark(v['外来表示']), mark(v['アドレス表示'])]]);
+    return { msg: '💾 チーム「' + name + '」を保存しました' };
+  });
+}
+
+
+// ===== データ読み込み =====
+let _ss = null;
+function ss_() { return _ss || (_ss = SpreadsheetApp.openById(prop_('SPREADSHEET_ID'))); }
+function prop_(k) { return PropertiesService.getScriptProperties().getProperty(k); }
+
+function getSettings_() {
+  const out = {};
+  SETTING_DEFAULTS.forEach(r => { out[r[0]] = r[1]; });
+  const sh = ss_().getSheetByName(SHEET.SETTINGS);
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getRange(2, 6, sh.getLastRow() - 1, 2).getDisplayValues().forEach(r => {
+    const k = String(r[0]).trim();
+    if (k) out[k] = String(r[1]).trim();
+  });
+  return out;
+}
+
+const splitIds_ = s => String(s || '').split(/[,、\s]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+
+// ドクターマスタ：A表示名 B アカウント C チーム D 医師名 … F ドクターID J 有効 K 承認者
+function loadMaster_() {
+  const v = ss_().getSheetByName(SHEET.MASTER).getDataRange().getDisplayValues();
+  const list = [];
+  for (let i = 1; i < v.length; i++) {
+    const r = v[i];
+    if (!r[5]) continue;
+    list.push({
+      row: i + 1, disp: r[0], account: String(r[1] || '').trim().toLowerCase(), team: r[2], full: r[3],
+      id: r[5], active: String(r[9]).toUpperCase() !== 'FALSE', approver: r[10] || '',
+      employ: String(r[7] || '').trim(),   // ★追加：雇用区分（H列：常勤／非常勤／未確認）
+    });
+  }
+  return list;
+}
+
+function whoAmI_(userId) {
+  const email = getUserEmail_(userId);
+  const settings = getSettings_();
+  const master = loadMaster_();
+  const doctor = master.find(d => d.account && d.account === email && d.active) || null;
+  const admins = splitIds_(settings.ADMIN_ACCOUNTS);
+  const isAdmin = admins.indexOf(email) !== -1;
+  const isApprover = isAdmin || splitIds_(settings.DEFAULT_APPROVER).indexOf(email) !== -1 ||
+    cancelApprovers_(settings).indexOf(email) !== -1 ||   // ★追加：取消の承認者（医局秘書）も承認待ちを見られる
+    master.some(d => splitIds_(d.approver).indexOf(email) !== -1);
+  return { userId: userId, email: email, doctor: doctor, isAdmin: isAdmin, isApprover: isApprover };
+}
+
+function resolveApprovers_(doctor, settings, selfEmail) {
+  const pick = s => splitIds_(s).filter(a => a !== selfEmail);
+  let a = pick(doctor.approver);
+  if (!a.length) a = pick(settings.DEFAULT_APPROVER);
+  if (!a.length) a = pick(settings.ADMIN_ACCOUNTS);
+  // ★追加：他に承認者がいなくて、本人が管理者なら自分で承認できる（テスト・小規模運用用）
+  if (!a.length && splitIds_(settings.ADMIN_ACCOUNTS).indexOf(selfEmail) !== -1) a = [selfEmail];
+  return a;
+}
+
+// M_勤務種類：A コード B 名称 C 区分
+function getRequestableKinmu_() {
+  const v = ss_().getSheetByName(SHEET.KINMU).getDataRange().getDisplayValues();
+  return v.slice(1).filter(r => r[0] && r[2] === '休暇')   // 申請できるのは「区分＝休暇」の行だけ
+    .map(r => ({ code: r[0], name: r[1], kubun: r[2] }));
+}
+
+// 基本スケジュール：B ドクターID D 曜日 E 時間帯 F 週パターン G 勤務コード H 勤務名 I 施設 J 診察室 M 適用開始 N 適用終了
+function loadBase_(doctorId) {
+  const sh = ss_().getSheetByName(SHEET.BASE);
+  if (!sh) return [];
+  return sh.getDataRange().getValues().slice(1).filter(r => r[1] === doctorId).map(r => ({
+    day: String(r[3]), ap: String(r[4]), weeks: String(r[5]), code: String(r[6]), name: String(r[7]),
+    fac: String(r[8] || ''), room: r[9], from: toDate_(r[12]), to: toDate_(r[13]),
+  }));
+}
+
+function slotsOn_(base, date, ampm) {
+  const dow = DOW[date.getDay()];
+  const nth = Math.ceil(date.getDate() / 7);
+  return base.filter(b =>
+    b.day === dow && (ampm === '終日' || b.ap === ampm) && weekOk_(b.weeks, nth) &&
+    (!b.from || b.from <= date) && (!b.to || date <= b.to) &&
+    (CLINIC_CODES.indexOf(b.code) !== -1 || SURGERY_CODES.indexOf(b.code) !== -1));
+}
+
+function weekOk_(w, nth) {
+  if (!w || w === '毎週') return true;
+  return w.split(/[,、]/).map(Number).indexOf(nth) !== -1;
+}
+
+function slotLabel_(s) {
+  const kind = CLINIC_CODES.indexOf(s.code) !== -1 ? '外来' : '手術';
+  const room = s.room ? ' ' + s.room + '診' : '';
+  return s.ap + ' ' + (s.fac || '') + ' ' + kind + room;
+}
+
+function loadRequests_() {
+  const sh = ss_().getSheetByName(SHEET.REQ);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, REQ_HEAD.length).getDisplayValues().map(r => {
+    const o = {};
+    REQ_HEAD.forEach((h, i) => { o[h] = r[i]; });
+    return o;
+  });
+}
+
+function findRequest_(id) {
+  const sh = ss_().getSheetByName(SHEET.REQ);
+  const hit = sh.getRange('A:A').createTextFinder(id).matchEntireCell(true).findNext();
+  if (!hit) return null;
+  const row = hit.getRow();
+  const v = sh.getRange(row, 1, 1, REQ_HEAD.length).getDisplayValues()[0];
+  const req = {};
+  REQ_HEAD.forEach((h, i) => { req[h] = v[i]; });
+  return { sheet: sh, row: row, req: req };
+}
+
+
+// ===== ★追加：Botから「全体スケジュール（常勤）」「外来一覧」をPDFで送る =====
+// ・URLは作らない。PDFファイルをLINE WORKSにアップロードして、トークにファイルとして届ける
+// ・PDFの作り方：作業用スプレッドシート（Driveの「ドクタースケジュール_PDF（Bot用）」フォルダ）に
+//   管理画面と同じ中身（monthView_）を書き込み、Googleの標準のPDF書き出しでA3にする
+// ・同じ月のPDFは PDF_CACHE_MIN 分のあいだ使い回す。休みの承認・取消、外来一覧の編集、基本スケジュールの変更が
+//   あったときは pdfBump_() で作り直しの合図を出す（シートを直接いじった分は時間切れで反映）
+// ・初回だけ、GASエディタで pdfTest() を実行して Drive の権限を許可すること
+const PDF_WORDS = ['外来表', '外来一覧', '全体スケジュール', 'スケジュール表'];
+const PDF_CACHE_MIN = 10;
+const PDF_COLOR = {
+  title: '#0b4f6c', gray: '#6b7280', head: '#e8f1fb', line: '#c5d3e6', text: '#333333',
+  sat: '#eef6ff', sun: '#fff0f3', red: '#d63031', blue: '#0984e3',
+  休: '#d9dde3', 学: '#ffd6d6', 休字: '#4b5563', 学字: '#c0392b',
+  'loc-船橋': '#1e6fd9', 'loc-西船': '#15994a', 'loc-市川': '#d9730d', work: '#8854d0', duty: '#0fb9b1', night: '#4b4bb3',
+};
+
+function pdfBump_() {
+  try { PropertiesService.getScriptProperties().setProperty('PDF_VER', String(Date.now())); } catch (e) { /* 失敗しても本処理は止めない */ }
+}
+
+const ymOf_ = d => d.getFullYear() + '/' + pad2_(d.getMonth() + 1);
+function pdfMonths_() {
+  const t = today_();
+  return [new Date(t.getFullYear(), t.getMonth(), 1), new Date(t.getFullYear(), t.getMonth() + 1, 1)];
+}
+
+// --- Botのメニュー（今月・来月 × 全体スケジュール・外来一覧） ---
+function pdfMenuMessage_() {
+  const contents = [
+    { type: 'text', text: '🗓️ 全体スケジュール・外来表', weight: 'bold', size: 'lg', color: '#2c3e50' },
+    { type: 'text', text: '押すとPDFがこのトークに届きます（作るときは10秒ほどかかります）', size: 'xs', color: '#7f8c8d', wrap: true, margin: 'sm' },
+  ];
+  pdfMonths_().forEach((m, i) => {
+    const ym = ymOf_(m), lb = (m.getMonth() + 1) + '月';
+    contents.push({ type: 'separator', margin: 'md' });
+    contents.push({ type: 'text', text: (i ? '📆 来月（' : '📍 今月（') + lb + '）', size: 'sm', weight: 'bold', margin: 'md' });
+    contents.push(button_('', { type: 'message', label: '🗓️ 全体スケジュール ' + lb, text: lb + 'の全体スケジュール', postback: 'PDF:SCHED:' + ym }, '#e67e22'));
+    contents.push(button_('', { type: 'message', label: '🏥 外来一覧 ' + lb, text: lb + 'の外来一覧', postback: 'PDF:OUT:' + ym }, '#16a085'));
+  });
+  return flex_('全体スケジュール・外来表', { type: 'bubble', body: { type: 'box', layout: 'vertical', contents: contents } });
+}
+
+function handlePdf_(userId, postback) {
+  const m = String(postback).match(/^PDF:(SCHED|OUT):(\d{4}\/\d{2})$/);
+  if (!m || pdfMonths_().map(ymOf_).indexOf(m[2]) === -1) {
+    sendToUser_(userId, textMsg_('📅 選べるのは今月と来月だけです。もう一度選んでください。'));
+    sendToUser_(userId, pdfMenuMessage_());
+    return;
+  }
+  const kind = m[1], ym = m[2];
+  const label = (+ym.slice(5)) + '月の' + (kind === 'SCHED' ? '全体スケジュール' : '外来一覧');
+  if (!pdfCached_(kind, ym)) sendToUser_(userId, textMsg_('⏳ ' + label + 'のPDFを作っています…'));
+  sendFileToUser_(userId, getPdfBlob_(kind, ym));
+}
+
+// ★変更：キャッシュがあればそれ、無ければ作る（同時に頼まれても1回だけ作る。作るのに時間がかかるので待ち時間は長め）
+function getPdfBlob_(kind, ym) {
+  let blob = pdfCached_(kind, ym);
+  if (blob) return blob;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(60000);
+  try { blob = pdfCached_(kind, ym) || buildPdf_(kind, ym); } finally { lock.releaseLock(); }
+  return blob;
+}
+
+// ★追加：Dr. Contact Bot から呼ばれるPDFの受け渡し口（サーバー同士でだけ使う。人に配るURLではない）
+//   GET {このWebアプリのURL}?pdf=SCHED|OUT&ym=2026/11&key={PDF_API_KEY}
+//   → { ok:true, name:'…pdf', data:'base64' } ／ { ok:false, error:'…' }
+//   PDF_API_KEY はスクリプトプロパティ（pdfTest() を実行すると自動で作られてログに出る）
+function pdfApi_(p) {
+  const json = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+  try {
+    const key = prop_('PDF_API_KEY');
+    if (!key || String(p.key || '') !== key) return json({ ok: false, error: 'キーが違います' });
+    const kind = String(p.pdf), ym = String(p.ym || '');
+    if (['SCHED', 'OUT'].indexOf(kind) === -1) return json({ ok: false, error: '種類が不明です' });
+    if (pdfMonths_().map(ymOf_).indexOf(ym) === -1) return json({ ok: false, error: '選べるのは今月と来月だけです' });
+    const blob = getPdfBlob_(kind, ym);
+    return json({ ok: true, name: blob.getName(), data: Utilities.base64Encode(blob.getBytes()) });
+  } catch (err) {
+    console.error('pdfApi_ error: ' + err.stack);
+    return json({ ok: false, error: err.message });
+  }
+}
+function pdfApiKey_() {
+  const props = PropertiesService.getScriptProperties();
+  let k = props.getProperty('PDF_API_KEY');
+  if (!k) { k = Utilities.getUuid().replace(/-/g, ''); props.setProperty('PDF_API_KEY', k); }
+  return k;
+}
+
+// --- キャッシュ（Driveのフォルダに置いたPDF） ---
+function pdfCacheKey_(kind, ym) { return 'PDFC_' + kind + '_' + ym.replace('/', ''); }
+function pdfCached_(kind, ym) {
+  const props = PropertiesService.getScriptProperties();
+  const raw = props.getProperty(pdfCacheKey_(kind, ym));
+  if (!raw) return null;
+  try {
+    const c = JSON.parse(raw);
+    if (c.ver !== (props.getProperty('PDF_VER') || '0')) return null;
+    if (Date.now() - c.at > PDF_CACHE_MIN * 60000) return null;
+    return DriveApp.getFileById(c.id).getBlob();
+  } catch (e) { return null; }
+}
+
+function pdfFolder_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('PDF_FOLDER');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* 消されていたら作り直す */ } }
+  const f = DriveApp.createFolder('ドクタースケジュール_PDF（Bot用）');
+  props.setProperty('PDF_FOLDER', f.getId());
+  return f;
+}
+
+function pdfWorkbook_(kind) {
+  const props = PropertiesService.getScriptProperties();
+  const key = 'PDF_WB_' + kind;
+  const id = props.getProperty(key);
+  if (id) { try { return SpreadsheetApp.openById(id); } catch (e) { /* 作り直す */ } }
+  const wb = SpreadsheetApp.create('PDF作業用_' + (kind === 'SCHED' ? '全体スケジュール' : '外来一覧') + '（さわらないでください）');
+  DriveApp.getFileById(wb.getId()).moveTo(pdfFolder_());
+  props.setProperty(key, wb.getId());
+  return wb;
+}
+
+// 作業用スプレッドシートのシートを、まっさらな新しいシートに入れ替える
+function freshSheets_(wb, names) {
+  const olds = wb.getSheets();
+  const news = names.map((n, i) => wb.insertSheet('tmp_' + Date.now() + '_' + i));
+  olds.forEach(s => wb.deleteSheet(s));
+  news.forEach((s, i) => s.setName(names[i]));
+  return news;
+}
+
+function fitSheet_(sh, nRows, nCols) {
+  const mc = sh.getMaxColumns(), mr = sh.getMaxRows();
+  if (mc < nCols) sh.insertColumnsAfter(mc, nCols - mc);
+  else if (mc > nCols) sh.deleteColumns(nCols + 1, mc - nCols);
+  if (mr < nRows) sh.insertRowsAfter(mr, nRows - mr);
+  else if (mr > nRows) sh.deleteRows(nRows + 1, mr - nRows);
+}
+
+// 2次元配列を作る
+const grid_ = (r, c, v) => Array.from({ length: r }, () => Array.from({ length: c }, () => v));
+
+function absOfView_(v, did, d, ap) {
+  const a = v.abs[did + '|' + d];
+  return a && (!a.half || a.half === ap) ? a : null;
+}
+const dayBg_ = day => day.dow === 0 || day.off ? PDF_COLOR.sun : (day.dow === 6 ? PDF_COLOR.sat : '#ffffff');
+const dayFg_ = day => day.dow === 0 || day.off ? PDF_COLOR.red : (day.dow === 6 ? PDF_COLOR.blue : PDF_COLOR.text);
+
+function richCell_(parts) {   // parts: [{text, color, bold, strike}]
+  const text = parts.map(p => p.text).join('');
+  const b = SpreadsheetApp.newRichTextValue().setText(text);
+  let pos = 0;
+  parts.forEach(p => {
+    const st = SpreadsheetApp.newTextStyle().setForegroundColor(p.color || PDF_COLOR.text).setBold(!!p.bold)
+      .setStrikethrough(!!p.strike).setFontSize(9).build();
+    if (p.text.length) b.setTextStyle(pos, pos + p.text.length, st);
+    pos += p.text.length;
+  });
+  return b.build();
+}
+
+// --- 🗓️ 全体スケジュール（常勤）：先生ごとに午前・午後の2行、日付が横 ---
+function drawSchedSheet_(sh, v) {
+  let docs = v.doctors.filter(d => d.employ === '常勤');
+  let scope = '常勤';
+  if (!docs.length) { docs = v.doctors; scope = '全員'; }   // 雇用区分が未入力なら全員で出す
+  const days = v.days, HR = 3;
+  const nCols = days.length + 2, nRows = HR + Math.max(1, docs.length * 2);
+  fitSheet_(sh, nRows, nCols);
+
+  const val = grid_(nRows, nCols, ''), bg = grid_(nRows, nCols, '#ffffff'), fg = grid_(nRows, nCols, PDF_COLOR.text);
+  const bold = grid_(nRows, nCols, 'normal');
+  const rich = [];   // 色を混ぜるセル [row, col, parts]
+  val[0][0] = 'ドクタースケジュール　' + v.title + '（' + scope + '）';
+  val[1][0] = '院内限定　作成 ' + v.printedAt + '　｜　船＝船橋 西＝西船 市＝市川 回＝回復期 救＝回復/救急 残＝残り番 当＝当直 休＝休み 学＝学会';
+  fg[1][0] = PDF_COLOR.gray;
+  val[HR - 1][0] = '医師';
+  for (let c = 0; c < nCols; c++) { bg[HR - 1][c] = PDF_COLOR.head; bold[HR - 1][c] = 'bold'; }
+  days.forEach((day, i) => {
+    val[HR - 1][i + 2] = day.d + '\n' + DOW[day.dow];
+    fg[HR - 1][i + 2] = dayFg_(day);
+    bg[HR - 1][i + 2] = day.dow === 0 || day.off || day.dow === 6 ? dayBg_(day) : PDF_COLOR.head;
+  });
+  docs.forEach((doc, k) => {
+    ['AM', 'PM'].forEach((ap, j) => {
+      const r = HR + k * 2 + j;
+      if (j === 0) { val[r][0] = doc.name + (doc.team ? '\n' + doc.team : ''); bold[r][0] = 'bold'; }
+      val[r][1] = ap === 'AM' ? '午前' : '午後';
+      fg[r][1] = PDF_COLOR.gray;
+      days.forEach((day, i) => {
+        const c = i + 2;
+        const a = absOfView_(v, doc.id, day.d, ap);
+        if (a) {
+          val[r][c] = a.k; bg[r][c] = PDF_COLOR[a.k]; fg[r][c] = PDF_COLOR[a.k + '字']; bold[r][c] = 'bold';
+          return;
+        }
+        bg[r][c] = dayBg_(day);
+        const items = v.cells[doc.id + '|' + day.d + '|' + ap] || [];
+        if (items.length === 1) {
+          val[r][c] = items[0].t; fg[r][c] = PDF_COLOR[items[0].c] || PDF_COLOR.text; bold[r][c] = items[0].c === 'work' ? 'normal' : 'bold';
+        } else if (items.length > 1) {
+          val[r][c] = items.map(x => x.t).join(' ');
+          rich.push([r, c, items.map((x, n) => ({ text: (n ? ' ' : '') + x.t, color: PDF_COLOR[x.c], bold: x.c !== 'work' }))]);
+        }
+      });
+    });
+  });
+
+  const all = sh.getRange(1, 1, nRows, nCols);
+  all.setValues(val).setBackgrounds(bg).setFontColors(fg).setFontWeights(bold)
+    .setFontSize(9).setHorizontalAlignment('center').setVerticalAlignment('middle');
+  rich.forEach(x => sh.getRange(x[0] + 1, x[1] + 1).setRichTextValue(richCell_(x[2])));
+  sh.getRange(1, 1, 1, nCols).merge().setFontSize(14).setFontColor(PDF_COLOR.title).setHorizontalAlignment('left');
+  sh.getRange(2, 1, 1, nCols).merge().setFontSize(8).setHorizontalAlignment('left');
+  sh.getRange(HR, 1, 1, nCols).setWrap(true);
+  sh.getRange(HR, 1, nRows - HR + 1, nCols)
+    .setBorder(true, true, true, true, true, true, PDF_COLOR.line, SpreadsheetApp.BorderStyle.SOLID);
+  docs.forEach((doc, k) => sh.getRange(HR + 1 + k * 2, 1, 2, 1).merge().setWrap(true));
+  sh.setColumnWidth(1, 80);
+  sh.setColumnWidth(2, 32);
+  sh.setColumnWidths(3, days.length, 30);
+  sh.setRowHeight(1, 28);
+  sh.setRowHeight(HR, 30);
+  if (nRows > HR) sh.setRowHeights(HR + 1, nRows - HR, 18);
+  sh.setFrozenRows(HR);
+  if (!docs.length) sh.getRange(HR + 1, 1).setValue('この月の予定はまだありません');
+}
+
+// --- 🏥 外来一覧：日が縦、施設×午前/午後×診察室が横（船橋・病院／西船・市川 の2シート） ---
+function drawOutSheet_(sh, v, key) {
+  const locs = key === '船橋' ? ['船橋'] : ['西船', '市川'];
+  const withDuty = key === '船橋';
+  const sheetName = key === '船橋' ? '船橋・病院' : '西船・市川';
+  const groups = [];
+  locs.forEach(l => ['AM', 'PM'].forEach(ap => groups.push({ loc: l, ap: ap, rooms: v.out[l].rooms.length ? v.out[l].rooms : [''] })));
+  const H1 = 3, H2 = 4;   // 見出しの行（1始まり）
+  const nDays = v.days.length;
+  let nCols = 2;
+  groups.forEach(g => { g.col = nCols; nCols += g.rooms.length; });   // g.col は0始まり
+  const dutyCol = nCols;
+  if (withDuty) nCols += 4;
+
+  // 休診・学会のまとめ（外来がある日）
+  const notes = {};
+  locs.forEach(l => Object.keys(v.out[l].grid).forEach(k => {
+    const p = k.split('|'), d = +p[0], ap = p[1];
+    v.out[l].grid[k].forEach(x => {
+      const a = x.did ? absOfView_(v, x.did, d, ap) : null;
+      if (!a) return;
+      const n = (notes[x.name] = notes[x.name] || {});
+      n[pad2_(d) + ap] = d + '日(' + DOW[v.days[d - 1].dow] + ')' + (a.half || '') + (a.k === '学' ? '学会' : '');
+    });
+  }));
+  const noteNames = Object.keys(notes);
+  const nRows = H2 + nDays + (noteNames.length ? noteNames.length + 2 : 0);
+  fitSheet_(sh, nRows, nCols);
+
+  const val = grid_(nRows, nCols, ''), bg = grid_(nRows, nCols, '#ffffff'), fg = grid_(nRows, nCols, PDF_COLOR.text);
+  const bold = grid_(nRows, nCols, 'normal');
+  const rich = [];
+  const srcNote = locs.filter(l => v.out[l].src === 'base').map(l => l + 'は確定表が無いため基本スケジュールから自動作成').join('／');
+  val[0][0] = '外来一覧　' + sheetName + '　' + v.title;
+  val[1][0] = '院内限定　作成 ' + v.printedAt + '　｜　赤字の取り消し線＝その日は不在（休＝休み、学＝学会）' + (srcNote ? '　※' + srcNote : '');
+  fg[1][0] = srcNote ? PDF_COLOR.red : PDF_COLOR.gray;
+  for (let r = H1 - 1; r < H2; r++) for (let c = 0; c < nCols; c++) { bg[r][c] = PDF_COLOR.head; bold[r][c] = 'bold'; }
+  val[H1 - 1][0] = '日'; val[H1 - 1][1] = '曜';
+  groups.forEach(g => {
+    val[H1 - 1][g.col] = (locs.length > 1 ? g.loc + ' ' : '') + (g.ap === 'AM' ? '午前' : '午後');
+    g.rooms.forEach((rm, i) => { val[H2 - 1][g.col + i] = rm ? rm + '診' : '—'; });
+  });
+  if (withDuty) {
+    val[H1 - 1][dutyCol] = '回復/救急'; val[H2 - 1][dutyCol] = '午前'; val[H2 - 1][dutyCol + 1] = '午後';
+    val[H1 - 1][dutyCol + 2] = '残り番'; val[H1 - 1][dutyCol + 3] = '当直';
+  }
+  // 名前のリスト → セル（不在の先生は赤字＋取り消し線＋（休）（学））
+  const put = (r, c, list, d, ap, chkAbs) => {
+    const parts = (list || []).map(x => {
+      const a = chkAbs && x.did ? absOfView_(v, x.did, d, ap) : null;
+      return { text: x.name + (a ? '（' + a.k + '）' : ''), abs: !!a };
+    });
+    if (!parts.length) return;
+    val[r][c] = parts.map(p => p.text).join('\n');
+    if (parts.some(p => p.abs)) {
+      rich.push([r, c, parts.map((p, i) => ({ text: (i ? '\n' : '') + p.text, color: p.abs ? PDF_COLOR.red : PDF_COLOR.text, strike: p.abs }))]);
+    }
+  };
+  v.days.forEach((day, i) => {
+    const r = H2 + i;
+    for (let c = 0; c < nCols; c++) bg[r][c] = dayBg_(day);
+    val[r][0] = day.d; val[r][1] = DOW[day.dow];
+    fg[r][0] = fg[r][1] = dayFg_(day); bold[r][0] = bold[r][1] = 'bold';
+    groups.forEach(g => g.rooms.forEach((rm, k) => {
+      if (rm) put(r, g.col + k, v.out[g.loc].grid[day.d + '|' + g.ap + '|' + rm], day.d, g.ap, true);
+    }));
+    if (withDuty) {
+      const du = v.duty[day.d] || { 救急AM: [], 救急PM: [], 残り番: [], 当直: [] };
+      put(r, dutyCol, du.救急AM, day.d, 'AM', true);
+      put(r, dutyCol + 1, du.救急PM, day.d, 'PM', true);
+      put(r, dutyCol + 2, du.残り番, day.d, 'PM', true);
+      put(r, dutyCol + 3, du.当直, day.d, 'PM', false);
+    }
+  });
+  let nr = H2 + nDays + 1;   // 0始まり：表の1行あと
+  if (noteNames.length) {
+    val[nr][0] = '休診・学会（外来がある日）'; bold[nr][0] = 'bold';
+    noteNames.forEach(n => {
+      nr++;
+      val[nr][0] = n + '：' + Object.keys(notes[n]).sort().map(k => notes[n][k]).join('・');
+    });
+  }
+
+  const all = sh.getRange(1, 1, nRows, nCols);
+  all.setValues(val).setBackgrounds(bg).setFontColors(fg).setFontWeights(bold)
+    .setFontSize(9).setVerticalAlignment('middle');
+  sh.getRange(H1, 1, H2 - H1 + 1 + nDays, nCols).setHorizontalAlignment('center').setWrap(true)
+    .setBorder(true, true, true, true, true, true, PDF_COLOR.line, SpreadsheetApp.BorderStyle.SOLID);
+  rich.forEach(x => sh.getRange(x[0] + 1, x[1] + 1).setRichTextValue(richCell_(x[2])));
+  sh.getRange(1, 1, 1, nCols).merge().setFontSize(14).setFontColor(PDF_COLOR.title);
+  sh.getRange(2, 1, 1, nCols).merge().setFontSize(8);
+  // 見出しの結合
+  sh.getRange(H1, 1, 2, 1).merge(); sh.getRange(H1, 2, 2, 1).merge();
+  groups.forEach(g => { if (g.rooms.length > 1) sh.getRange(H1, g.col + 1, 1, g.rooms.length).merge(); });
+  if (withDuty) {
+    sh.getRange(H1, dutyCol + 1, 1, 2).merge();
+    sh.getRange(H1, dutyCol + 3, 2, 1).merge();
+    sh.getRange(H1, dutyCol + 4, 2, 1).merge();
+  }
+  for (let r = H2 + nDays + 2; r <= nRows; r++) sh.getRange(r, 1, 1, nCols).merge();
+  sh.setColumnWidths(1, 2, 28);
+  sh.setColumnWidths(3, nCols - 2, 72);
+  sh.setRowHeight(1, 28);
+  sh.setFrozenRows(H2);
+  sh.autoResizeRows(H2 + 1, nDays);
+}
+
+// --- PDFを作ってDriveに置く ---
+function buildPdf_(kind, ym) {
+  const v = monthView_(ym);
+  const wb = pdfWorkbook_(kind);
+  let name;
+  if (kind === 'SCHED') {
+    const sh = freshSheets_(wb, ['全体スケジュール'])[0];
+    drawSchedSheet_(sh, v);
+    name = 'ドクタースケジュール_' + v.title + '_常勤.pdf';
+  } else {
+    const shs = freshSheets_(wb, ['船橋・病院', '西船・市川']);
+    drawOutSheet_(shs[0], v, '船橋');
+    drawOutSheet_(shs[1], v, '西市');
+    name = '外来一覧_' + v.title + '.pdf';
+  }
+  SpreadsheetApp.flush();
+  const blob = exportPdf_(wb.getId(), kind !== 'SCHED').setName(name);
+
+  // Driveに保存して、前のPDFはゴミ箱へ
+  const props = PropertiesService.getScriptProperties();
+  const key = pdfCacheKey_(kind, ym);
+  const old = props.getProperty(key);
+  const file = pdfFolder_().createFile(blob);
+  props.setProperty(key, JSON.stringify({ id: file.getId(), ver: props.getProperty('PDF_VER') || '0', at: Date.now() }));
+  if (old) { try { DriveApp.getFileById(JSON.parse(old).id).setTrashed(true); } catch (e) { /* もう無い */ } }
+  return file.getBlob().setName(name);
+}
+
+// スプレッドシートをA3・横幅1ページでPDFに（全シート分）
+function exportPdf_(ssId, portrait) {
+  const url = 'https://docs.google.com/spreadsheets/d/' + ssId + '/export?format=pdf&size=A3' +
+    '&portrait=' + (portrait ? 'true' : 'false') + '&fitw=true&gridlines=false&printtitle=false&sheetnames=false' +
+    '&pagenum=UNDEFINED&fzr=true&horizontal_alignment=CENTER&vertical_alignment=TOP' +
+    '&top_margin=0.4&bottom_margin=0.4&left_margin=0.3&right_margin=0.3';
+  let res;
+  for (let i = 0; i < 3; i++) {
+    res = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    if (res.getResponseCode() === 200) return res.getBlob();
+    Utilities.sleep(2000 * (i + 1));   // 混んでいるときは少し待ってやり直す
+  }
+  throw new Error('PDFの作成に失敗しました(' + res.getResponseCode() + ')');
+}
+
+// --- LINE WORKSにファイルを送る（アップロード → ファイルメッセージ） ---
+function sendFileToUser_(to, blob) {
+  const token = getAccessToken_();
+  const base = 'https://www.worksapis.com/v1.0/bots/' + prop_('BOT_ID');
+  const r1 = UrlFetchApp.fetch(base + '/attachments', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + token },
+    payload: JSON.stringify({ fileName: blob.getName() }),
+  });
+  if ([200, 201].indexOf(r1.getResponseCode()) === -1) throw new Error('ファイルの準備に失敗しました: ' + r1.getContentText());
+  const j1 = JSON.parse(r1.getContentText());
+  const r2 = UrlFetchApp.fetch(j1.uploadUrl, {
+    method: 'post', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + token },
+    payload: { resourceName: blob.getName(), FileData: blob },
+  });
+  if ([200, 201].indexOf(r2.getResponseCode()) === -1) throw new Error('ファイルのアップロードに失敗しました: ' + r2.getContentText());
+  let fileId = j1.fileId;
+  try { fileId = JSON.parse(r2.getContentText()).fileId || fileId; } catch (e) { /* 本文が無くてもOK */ }
+  sendToUser_(to, { type: 'file', fileId: fileId });
+}
+
+// --- 初回の権限許可と動作確認用（GASエディタで実行） ---
+// 今月の2種類のPDFを作って、Driveのフォルダの場所をログに出す
+function pdfTest() {
+  pdfBump_();
+  const ym = ymOf_(pdfMonths_()[0]);
+  const b1 = buildPdf_('SCHED', ym);
+  const b2 = buildPdf_('OUT', ym);
+  console.log('✅ 作成OK: ' + b1.getName() + ' / ' + b2.getName());
+  console.log('📁 ' + pdfFolder_().getUrl());
+  // ★追加：Dr. Contact に設定する値
+  console.log('🔑 Dr. Contact のスクリプトプロパティ SCHED_PDF_KEY に入れる値: ' + pdfApiKey_());
+  console.log('🔗 Dr. Contact の SCHED_API_URL には、このプロジェクトのWebアプリのURL（…/exec）を入れてください');
+}
+
+// ===== ★追加：🗓️ 月の準備（休診日のまとめ登録・休日表Excelの取り込み） =====
+// 休日スケジュールのB列（拠点）で、行の出どころを見分ける
+//   '休診日' … このページの「休診日をまとめて登録」で入れた行（在籍の先生全員分）
+//   '休日表' … 休日表Excelから取り込んだ行（年休・学会など、先生ごと）
+//   '全体'   … Botの申請（E列に申請IDあり）／以前CSVで取り込んだ行（申請IDなし）
+// Dr. Contact と月の表はB列を見ないので、どの行も今まで通り【休】【学会】として表示される
+const MASS_PLACE = '休診日';
+const IMPORT_PLACE = '休日表';
+
+// 日本の祝日（振替休日・国民の休日を含む）→ { 'yyyy/MM/dd': '名前' }
+function jpHolidays_(y) {
+  const h = {};
+  const put = (m, d, name) => { h[ymd_(new Date(y, m - 1, d))] = name; };
+  const nthMon = (m, n) => { const first = new Date(y, m - 1, 1).getDay(); return 1 + ((8 - first) % 7) + (n - 1) * 7; };
+  put(1, 1, '元日'); put(1, nthMon(1, 2), '成人の日');
+  put(2, 11, '建国記念の日'); put(2, 23, '天皇誕生日');
+  put(3, Math.floor(20.8431 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4)), '春分の日');
+  put(4, 29, '昭和の日'); put(5, 3, '憲法記念日'); put(5, 4, 'みどりの日'); put(5, 5, 'こどもの日');
+  put(7, nthMon(7, 3), '海の日'); put(8, 11, '山の日');
+  put(9, nthMon(9, 3), '敬老の日');
+  put(9, Math.floor(23.2488 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4)), '秋分の日');
+  put(10, nthMon(10, 2), 'スポーツの日'); put(11, 3, '文化の日'); put(11, 23, '勤労感謝の日');
+  // 国民の休日（祝日にはさまれた平日）
+  Object.keys(h).forEach(k => {
+    const d = parseYmd_(k), next2 = addDays_(d, 2), mid = addDays_(d, 1);
+    if (h[ymd_(next2)] && !h[ymd_(mid)] && mid.getDay() !== 0) h[ymd_(mid)] = '国民の休日';
+  });
+  // 振替休日（日曜の祝日 → 次の祝日でない日）
+  Object.keys(h).sort().forEach(k => {
+    const d = parseYmd_(k);
+    if (d.getDay() !== 0) return;
+    let n = addDays_(d, 1);
+    while (h[ymd_(n)]) n = addDays_(n, 1);
+    h[ymd_(n)] = '振替休日';
+  });
+  return h;
+}
+
+// 休日スケジュールのその月の行を、出どころ別に数える
+function holidayMonthStats_(ym, activeCount) {
+  const sh = ss_().getSheetByName(SHEET.HOLIDAY);
+  const rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues() : [];
+  const st = { mass: {}, legacyOff: {}, imported: 0, legacyPersonal: 0, requests: 0 };
+  rows.forEach(r => {
+    const k = cellYmd_(r[0]);
+    if (!k || k.slice(0, 7) !== ym || !r[3]) return;
+    const d = +k.slice(8, 10), place = String(r[1] || ''), role = String(r[2] || ''), id = String(r[4] || '');
+    if (id) { st.requests++; return; }
+    if (place === MASS_PLACE) { st.mass[d] = (st.mass[d] || 0) + 1; return; }
+    if (place === IMPORT_PLACE) { st.imported++; return; }
+    if (role.indexOf('学') === -1 && !/_(AM|PM)$/.test(role)) st.legacyOff[d] = (st.legacyOff[d] || 0) + 1;
+    st.legacyPersonal++;
+  });
+  const th = Math.max(5, activeCount * 0.5);
+  st.legacyMassDays = Object.keys(st.legacyOff).filter(d => st.legacyOff[d] >= th).map(Number);
+  return st;
+}
+
+// 休日スケジュールのその月の行を、dropFn で消して addRows を足す
+function rewriteHolidayMonth_(ym, dropFn, addRows) {
+  const sh = ss_().getSheetByName(SHEET.HOLIDAY);
+  const last = sh.getLastRow();
+  const rows = last > 1 ? sh.getRange(2, 1, last - 1, 5).getValues() : [];
+  let removed = 0;
+  const keep = rows.filter(r => {
+    if (!r[0] && !r[3]) return false;   // 空行は詰める
+    const k = cellYmd_(r[0]);
+    if (k && k.slice(0, 7) === ym && dropFn(r, k, +k.slice(8, 10))) { removed++; return false; }
+    return true;
+  });
+  const all = keep.concat(addRows);
+  if (last > 1) sh.getRange(2, 1, last - 1, 5).clearContent();
+  if (all.length) {
+    sh.getRange(2, 1, all.length, 5).setValues(all);
+    if (addRows.length) sh.getRange(2 + keep.length, 1, addRows.length, 1).setNumberFormat('@');
+  }
+  pdfBump_();
+  return { removed: removed, added: addRows.length };
+}
+
+const ymKey_ = ym => {
+  const m = String(ym || '').match(/^(\d{4})[\/-](\d{1,2})$/);
+  if (!m) throw new Error('年月が不正です');
+  return m[1] + '/' + pad2_(+m[2]);
+};
+
+// --- 画面に出す情報 ---
+function adminPrepGet(token, ym) {
+  adminCheck_(token);
+  const key = ymKey_(ym);
+  const y = +key.slice(0, 4), mo = +key.slice(5) - 1;
+  const n = new Date(y, mo + 1, 0).getDate();
+  const hol = jpHolidays_(y);
+  const active = loadMaster_().filter(d => d.active);
+  const st = holidayMonthStats_(key, active.length);
+  const days = [];
+  for (let d = 1; d <= n; d++) {
+    const dt = new Date(y, mo, d), k = ymd_(dt), md = (mo + 1) * 100 + d;
+    const nenmatsu = md >= 1229 || md <= 103;
+    days.push({
+      d: d, dow: dt.getDay(), holiday: hol[k] || (nenmatsu ? '年末年始' : ''),
+      suggest: dt.getDay() === 0 || dt.getDay() === 6 || !!hol[k] || nenmatsu,
+      registered: !!st.mass[d], legacy: st.legacyMassDays.indexOf(d) !== -1,
+    });
+  }
+  return {
+    ym: key, title: y + '年' + (mo + 1) + '月', days: days, activeCount: active.length,
+    imported: st.imported, legacyPersonal: st.legacyPersonal, requests: st.requests,
+    doctors: active.map(d => ({ id: d.id, name: d.disp, full: d.full })),
+  };
+}
+
+// --- 休診日をまとめて登録（選んだ日を、在籍の先生全員「休日」にする） ---
+// ・この月の「休診日」行は全部入れ直す（選ばなかった日は消える）
+// ・以前のCSV取り込みで入っていた「全員休み」の日（申請IDなしの休日が半数以上の日）も、
+//   選んだ日・選ばなかった日とも一度消して、新しい形の「休診日」行に置き換える
+function adminMassOffSave(token, ym, dayList) {
+  adminCheck_(token);
+  const key = ymKey_(ym);
+  const n = new Date(+key.slice(0, 4), +key.slice(5), 0).getDate();
+  const days = (dayList || []).map(Number).filter(d => d >= 1 && d <= n);
+  return withLock_(() => {
+    const active = loadMaster_().filter(d => d.active);
+    const seen = {};
+    const names = active.map(d => d.disp).filter(nm => nm && !seen[nm] && (seen[nm] = true));
+    const legacyDays = holidayMonthStats_(key, active.length).legacyMassDays;
+    const add = [];
+    days.forEach(d => names.forEach(nm => add.push([key + '/' + pad2_(d), MASS_PLACE, '休日', nm, ''])));
+    const r = rewriteHolidayMonth_(key, (row, k, d) => {
+      const place = String(row[1] || ''), role = String(row[2] || ''), id = String(row[4] || '');
+      if (id) return false;   // Botの申請は残す
+      if (place === MASS_PLACE) return true;
+      if (place === IMPORT_PLACE) return false;
+      return role === '休日' || role === '休' ? (days.indexOf(d) !== -1 || legacyDays.indexOf(d) !== -1) : false;
+    }, add);
+    return { msg: '🗓️ ' + key + ' の休診日を ' + days.length + '日（' + names.length + '人分）登録しました' +
+      (r.removed ? '（前の行 ' + r.removed + '件を入れ替え）' : '') };
+  });
+}
+
+// --- 休日表Excelの名前 → ドクターID（画面での取り込み前の確認用） ---
+function adminHolidayResolve(token, names) {
+  adminCheck_(token);
+  const master = loadMaster_().filter(d => d.active);
+  const match = nameMatcher_(master);
+  const list = master.map(d => ({ id: d.id, k: normName_(d.disp), f: normName_(d.full) }));
+  const out = {};
+  (names || []).forEach(raw => {
+    let id = match(raw);
+    const k = normName_(raw);
+    if (!id && k) {
+      // 「憲正」→「高橋憲正」のような下の名前だけの書き方
+      let hit = list.filter(x => (x.k && x.k.length > k.length && x.k.slice(-k.length) === k) ||
+        (x.f && x.f.length > k.length && x.f.slice(-k.length) === k));
+      // 同じ先生が2行あるとき（表示名が同じ）は先頭の行
+      if (hit.length > 1 && hit.every(x => x.k === hit[0].k)) hit = [hit[0]];
+      if (hit.length === 1) id = hit[0].id;
+      if (!id) {
+        hit = list.filter(x => x.k === k || x.f === k);
+        if (hit.length > 1 && hit.every(x => x.k === hit[0].k)) id = hit[0].id;
+      }
+    }
+    out[raw] = id || '';
+  });
+  return out;
+}
+
+// --- 休日表Excelの取り込み ---
+// entries: [{ did, d, half:'AM'|'PM'|'', kind:'休日'|'学会' }]
+// ・この月の「休日表」行は全部入れ直す（何度取り込んでも二重にならない）
+// ・replaceLegacy=true なら、以前CSVで入れた先生ごとの休み（申請IDなし・休診日以外）も消す
+// ・休診日として登録済みの日の分は入れない（全員休みなので）
+function adminHolidayImport(token, ym, entries, replaceLegacy) {
+  adminCheck_(token);
+  const key = ymKey_(ym);
+  const n = new Date(+key.slice(0, 4), +key.slice(5), 0).getDate();
+  return withLock_(() => {
+    const master = loadMaster_().filter(d => d.active);
+    const byId = {};
+    master.forEach(d => { byId[d.id] = d.disp; });
+    const st = holidayMonthStats_(key, master.length);
+    const massDay = d => !!st.mass[d] || st.legacyMassDays.indexOf(d) !== -1;
+    const add = [], dup = {};
+    let skipped = 0;
+    (entries || []).forEach(e => {
+      const d = Number(e.d), nm = byId[e.did];
+      if (!nm || !(d >= 1 && d <= n)) return;
+      if (massDay(d)) { skipped++; return; }
+      const kind = e.kind === '学会' ? '学会' : '休日';
+      const role = kind + (e.half === 'AM' || e.half === 'PM' ? '_' + e.half : '');
+      const k = d + '|' + nm;
+      if (dup[k]) return;
+      dup[k] = true;
+      add.push([key + '/' + pad2_(d), IMPORT_PLACE, role, nm, '']);
+    });
+    const r = rewriteHolidayMonth_(key, (row, k, d) => {
+      const place = String(row[1] || ''), id = String(row[4] || '');
+      if (id || place === MASS_PLACE) return false;
+      if (place === IMPORT_PLACE) return true;
+      return !!replaceLegacy && !massDay(d);   // 以前のCSV分（全員休みの日以外）
+    }, add);
+    return { msg: '📥 ' + key + ' の休日表を ' + r.added + '件取り込みました' +
+      (r.removed ? '（前の取り込み分 ' + r.removed + '件を入れ替え）' : '') +
+      (skipped ? '。休診日の分 ' + skipped + '件は省きました' : '') };
+  });
+}
+
+// ===== LINE WORKS API =====
+// webhookのuserIdからアカウント（メール形式）を引く。Developer Consoleで user.read スコープが必要
+function getUserEmail_(userId) {
+  const cache = CacheService.getScriptCache();
+  const key = 'UEMAIL_' + userId;
+  const c = cache.get(key);
+  if (c) return c;
+  const res = UrlFetchApp.fetch('https://www.worksapis.com/v1.0/users/' + encodeURIComponent(userId), {
+    headers: { Authorization: 'Bearer ' + getAccessToken_() }, muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() !== 200) throw new Error('ユーザー情報の取得に失敗しました（user.readスコープを確認）: ' + res.getContentText());
+  const j = JSON.parse(res.getContentText());
+  const email = String(j.email || '').trim().toLowerCase();
+  if (email) cache.put(key, email, 21600);
+  return email;
+}
+
+// 宛先はuserIdでもアカウント（メール形式）でもOK
+function sendToUser_(to, content) {
+  const url = 'https://www.worksapis.com/v1.0/bots/' + prop_('BOT_ID') + '/users/' + encodeURIComponent(to) + '/messages';
+  const res = UrlFetchApp.fetch(url, {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + getAccessToken_() },
+    payload: JSON.stringify({ content: content }),
+  });
+  if (res.getResponseCode() !== 201) throw new Error('Bot送信失敗(' + to + '): ' + res.getContentText());
+}
+function safeSend_(to, content) {
+  if (!to) return;
+  try { sendToUser_(to, content); } catch (e) { console.error(e.message); }
+}
+
+// ★変更：まず「bot user.read」で取る。user.readがアプリに付いていなくても「bot」で取り直して、
+//   最低限エラーメッセージは返せるようにする（以前は両方失敗して完全に無反応になっていた）
+function getAccessToken_() {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('SCHED_LW_TOKEN');
+  if (cached) return cached;
+  let r = fetchToken_('bot user.read');
+  if (!r.token) {
+    console.error('user.read付きのトークン取得に失敗。botだけで取り直します: ' + r.error);
+    r = fetchToken_('bot');
+  }
+  if (!r.token) throw new Error('Token取得失敗: ' + r.error);
+  cache.put('SCHED_LW_TOKEN', r.token, 3000);
+  return r.token;
+}
+
+function fetchToken_(scope) {
+  const p = PropertiesService.getScriptProperties().getProperties();
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const enc = o => Utilities.base64EncodeWebSafe(JSON.stringify(o));
+    const input = enc({ alg: 'RS256', typ: 'JWT' }) + '.' +
+      enc({ iss: (p.CLIENT_ID || '').trim(), sub: (p.SERVICE_ACCOUNT || '').trim(), iat: now, exp: now + 3600 });
+    const sig = Utilities.base64EncodeWebSafe(Utilities.computeRsaSha256Signature(input, repairPrivateKey_(p.PRIVATE_KEY)));
+    const res = UrlFetchApp.fetch('https://auth.worksmobile.com/oauth2/v2.0/token', {
+      method: 'post', muteHttpExceptions: true,
+      payload: {
+        assertion: input + '.' + sig, grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        client_id: (p.CLIENT_ID || '').trim(), client_secret: (p.CLIENT_SECRET || '').trim(), scope: scope,
+      },
+    });
+    const text = res.getContentText();
+    const json = text.charAt(0) === '{' ? JSON.parse(text) : {};
+    return json.access_token ? { token: json.access_token } : { error: text };
+  } catch (e) {
+    return { error: e.message };  // 秘密鍵の形式エラーなどはここに来る
+  }
+}
+
+// ★追加：エディタから実行して、ログで原因を切り分ける用
+function debugCheck() {
+  CacheService.getScriptCache().remove('SCHED_LW_TOKEN');
+  const p = PropertiesService.getScriptProperties().getProperties();
+  ['SPREADSHEET_ID', 'BOT_ID', 'CLIENT_ID', 'CLIENT_SECRET', 'SERVICE_ACCOUNT', 'PRIVATE_KEY'].forEach(k =>
+    Logger.log(k + ': ' + (p[k] ? 'OK（' + p[k].length + '文字）' : '★未設定')));
+  const pk = repairPrivateKey_(p.PRIVATE_KEY);
+  Logger.log('PRIVATE_KEY 整形後の行数: ' + pk.split('\n').length + '（3行以上ならOK）');
+  ['bot', 'bot user.read'].forEach(sc => {
+    const r = fetchToken_(sc);
+    Logger.log('トークン[' + sc + ']: ' + (r.token ? 'OK' : 'NG → ' + r.error));
+  });
+  try { Logger.log('スプレッドシート: OK（' + ss_().getName() + '）'); } catch (e) { Logger.log('スプレッドシート: NG → ' + e.message); }
+  const last = p.LAST_WEBHOOK;
+  if (!last) {
+    Logger.log('★webhookがまだ1回も届いていない → Callback URL・デプロイ（アクセス：全員）・Botの公開設定を確認');
+    return;
+  }
+  Logger.log('最後のwebhook: ' + last);
+  try {
+    const uid = JSON.parse(last).source.userId;
+    Logger.log('送信者のアカウント: ' + getUserEmail_(uid));
+    sendToUser_(uid, textMsg_('🔧 debugCheck からのテスト送信です'));
+    Logger.log('テスト送信: OK');
+  } catch (e) {
+    Logger.log('NG → ' + e.message);
+  }
+}
+
+function repairPrivateKey_(key) {
+  if (!key) return '';
+  const header = '-----BEGIN PRIVATE KEY-----', footer = '-----END PRIVATE KEY-----';
+  const k = key.replace(/\\n/g, '\n').replace(/\\r/g, '');
+  if (k.indexOf(header) !== -1 && k.indexOf(footer) !== -1) {
+    const body = k.substring(k.indexOf(header) + header.length, k.indexOf(footer)).replace(/\s+/g, '');
+    return header + '\n' + body.match(/.{1,64}/g).join('\n') + '\n' + footer;
+  }
+  return key;
+}
+
+
+// ===== 日付ユーティリティ（すべてJST・時刻なしで扱う） =====
+function today_() { const s = Utilities.formatDate(new Date(), TZ, 'yyyy/MM/dd').split('/'); return new Date(+s[0], +s[1] - 1, +s[2]); }
+function addDays_(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+function parseYmd_(s) {
+  const m = String(s || '').match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+function toDate_(v) {
+  if (v instanceof Date) return new Date(v.getFullYear(), v.getMonth(), v.getDate());
+  return parseYmd_(v);
+}
+const pad2_ = n => ('0' + n).slice(-2);
+function ymd_(d) { return d.getFullYear() + '/' + pad2_(d.getMonth() + 1) + '/' + pad2_(d.getDate()); }
+function mdw_(d) { return (d.getMonth() + 1) + '/' + d.getDate() + '(' + DOW[d.getDay()] + ')'; }
+function periodLabel_(r) {
+  const a = parseYmd_(r['開始日']), b = parseYmd_(r['終了日']);
+  return (ymd_(a) === ymd_(b) ? mdw_(a) : mdw_(a) + '〜' + mdw_(b)) + ' ' + r['時間帯'];
+}
