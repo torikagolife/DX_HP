@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root {
+    --sky:#4facfe; --mint:#43e97b; --bg:#f3f8ff; --card:#ffffff; --ink:#24324a; --sub:#7a8ba5; --line:#e3ecf7;
+    --orange:#ff9f43; --purple:#a55eea; --green:#20bf6b; --red:#eb3b5a; --blue:#2d98da; --gray:#a5b1c2; --teal:#0fb9b1;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif; background:var(--bg); color:var(--ink); }
+  button { font-family:inherit; cursor:pointer; }
+  .hide { display:none !important; }
+
+  /* ログイン */
+  #login { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:16px;
+    background:linear-gradient(135deg,#a1c4fd 0%,#c2e9fb 50%,#d4fc79 100%); }
+  .login-card { background:#fff; border-radius:24px; padding:32px 28px; width:100%; max-width:380px; text-align:center;
+    box-shadow:0 12px 40px rgba(45,152,218,.25); }
+  .login-card .big { font-size:56px; }
+  .login-card h1 { font-size:20px; margin:8px 0 4px; }
+  .login-card p { color:var(--sub); font-size:13px; margin:0 0 20px; }
+  .login-card input { width:100%; font-size:16px; padding:12px 14px; border:2px solid var(--line); border-radius:14px; outline:none; }
+  .login-card input:focus { border-color:var(--sky); }
+  .btn-main { width:100%; margin-top:14px; padding:13px; font-size:16px; font-weight:bold; color:#fff; border:0; border-radius:14px;
+    background:linear-gradient(90deg,var(--sky),#00f2fe); box-shadow:0 6px 16px rgba(79,172,254,.4); }
+  .err { color:var(--red); font-size:13px; margin-top:10px; min-height:18px; }
+
+  /* ヘッダー */
+  header { background:linear-gradient(90deg,#4facfe 0%,#00f2fe 55%,#43e97b 100%); color:#fff; padding:16px 20px;
+    display:flex; align-items:center; gap:12px; flex-wrap:wrap; box-shadow:0 4px 16px rgba(0,0,0,.08); }
+  header h1 { margin:0; font-size:20px; flex:1; min-width:220px; text-shadow:0 1px 2px rgba(0,0,0,.15); }
+  header .time { font-size:12px; opacity:.95; }
+  .hbtn { background:rgba(255,255,255,.25); color:#fff; border:1px solid rgba(255,255,255,.6); border-radius:999px;
+    padding:7px 14px; font-size:13px; font-weight:bold; }
+  .hbtn:hover { background:rgba(255,255,255,.4); }
+  main { max-width:1100px; margin:0 auto; padding:16px; }
+
+  /* 集計カード */
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+  .stat { background:var(--card); border-radius:18px; padding:14px 16px; border:2px solid transparent; text-align:left;
+    box-shadow:0 4px 14px rgba(36,50,74,.06); transition:transform .1s; }
+  .stat:hover { transform:translateY(-2px); }
+  .stat .emo { font-size:26px; }
+  .stat .num { font-size:30px; font-weight:800; line-height:1.1; }
+  .stat .lab { font-size:12px; color:var(--sub); font-weight:bold; }
+  .stat.s1 .num { color:var(--orange); } .stat.s2 .num { color:var(--purple); }
+  .stat.s3 .num { color:var(--red); }    .stat.s4 .num { color:var(--teal); }
+  .stat.active { border-color:var(--sky); }
+
+  /* タブ */
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  .tab { background:#fff; border:2px solid var(--line); color:var(--ink); border-radius:999px; padding:8px 16px; font-size:14px; font-weight:bold; }
+  .tab.active { background:var(--sky); border-color:var(--sky); color:#fff; box-shadow:0 4px 12px rgba(79,172,254,.35); }
+  .tab .badge { display:inline-block; min-width:20px; padding:0 6px; margin-left:4px; border-radius:999px; background:var(--red); color:#fff; font-size:12px; }
+  .tab.active .badge { background:#fff; color:var(--red); }
+
+  /* フィルタ */
+  .filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .filters input, .filters select { font-size:14px; padding:9px 12px; border:2px solid var(--line); border-radius:12px; background:#fff; }
+  .filters input { flex:1; min-width:180px; }
+
+  /* 申請カード */
+  .list { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:12px; }
+  .card { background:var(--card); border-radius:18px; padding:14px 16px; box-shadow:0 4px 14px rgba(36,50,74,.06); border-left:6px solid var(--gray); }
+  .card.st-申請中 { border-left-color:var(--orange); } .card.st-承認 { border-left-color:var(--green); }
+  .card.st-却下 { border-left-color:var(--red); }     .card.st-取消 { border-left-color:var(--gray); }
+  .card.st-取消申請中 { border-left-color:var(--purple); }
+  .card .top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .card .name { font-size:17px; font-weight:800; }
+  .chip { display:inline-block; font-size:11px; font-weight:bold; padding:3px 9px; border-radius:999px; color:#fff; }
+  .chip.申請中 { background:var(--orange); } .chip.承認 { background:var(--green); } .chip.却下 { background:var(--red); }
+  .chip.取消 { background:var(--gray); } .chip.取消申請中 { background:var(--purple); }
+  .chip.kind { background:#e8f4ff; color:var(--blue); }
+  .chip.arr { background:#fff0e0; color:#d35400; }
+  .period { font-size:15px; font-weight:bold; margin:8px 0 6px; }
+  .row { display:flex; gap:8px; font-size:13px; margin:3px 0; }
+  .row .k { color:var(--sub); min-width:72px; flex-shrink:0; }
+  .row .v { word-break:break-all; }
+  .meta { font-size:11px; color:var(--sub); margin-top:8px; }
+  .acts { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .act { border:0; border-radius:12px; padding:9px 14px; font-size:13px; font-weight:bold; color:#fff; }
+  .act.ok { background:var(--green); } .act.ng { background:#fff; color:var(--red); border:2px solid #ffd3dc; }
+  .act.cxl { background:var(--purple); } .act.del { background:#fff; color:var(--sub); border:2px solid var(--line); }
+  .act.arr { background:var(--orange); }
+  .act:disabled { opacity:.5; }
+  .empty { text-align:center; padding:40px 16px; color:var(--sub); background:#fff; border-radius:18px; font-size:15px; }
+  .empty .big { font-size:48px; display:block; margin-bottom:6px; }
+
+  /* 不在 */
+  .abs-wrap { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .abs-box { background:#fff; border-radius:18px; padding:16px; box-shadow:0 4px 14px rgba(36,50,74,.06); }
+  .abs-box h3 { margin:0 0 10px; font-size:16px; }
+  .abs-chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .abs-chip { font-size:13px; font-weight:bold; padding:6px 12px; border-radius:999px; background:#fff3e6; color:#d35400; }
+  .abs-chip.学会 { background:#e6fbf9; color:#0a8f88; }
+
+  /* トースト・確認 */
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:12px 20px;
+    border-radius:999px; font-size:14px; font-weight:bold; box-shadow:0 8px 24px rgba(0,0,0,.2); z-index:30; max-width:90vw; }
+  #modal { position:fixed; inset:0; background:rgba(36,50,74,.35); display:flex; align-items:center; justify-content:center; z-index:20; padding:16px; }
+  .modal-card { background:#fff; border-radius:20px; padding:24px; max-width:420px; width:100%; text-align:center; }
+  .modal-card .big { font-size:44px; }
+  .modal-card p { font-size:15px; line-height:1.7; white-space:pre-wrap; }
+  .modal-card .acts { justify-content:center; }
+  #loading { position:fixed; inset:0; background:rgba(243,248,255,.7); display:flex; align-items:center; justify-content:center; z-index:25; font-size:40px; }
+  #loading span { animation:spin 1s linear infinite; display:inline-block; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* ===== 月の表（ドクタースケジュール／外来一覧） ===== */
+  .mbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .mbar .month { font-size:20px; font-weight:800; min-width:150px; text-align:center; }
+  .mbtn { background:#fff; border:2px solid var(--line); border-radius:12px; padding:8px 14px; font-size:14px; font-weight:bold; color:var(--ink); }
+  .mbtn.print { background:linear-gradient(90deg,#ff9a9e,#fad0c4); border:0; color:#fff; text-shadow:0 1px 1px rgba(0,0,0,.15); }
+  .mbtn.on { background:var(--sky); border-color:var(--sky); color:#fff; }
+  .mbar select { font-size:14px; padding:8px 10px; border:2px solid var(--line); border-radius:12px; background:#fff; }
+  .mbar label { font-size:13px; font-weight:bold; color:var(--sub); display:flex; align-items:center; gap:4px; }
+  .report { background:#fff; border-radius:18px; padding:16px; box-shadow:0 4px 14px rgba(36,50,74,.06); overflow:auto; }
+  .rep-head { display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap; margin-bottom:8px; }
+  .rep-head h2 { margin:0; font-size:18px; }
+  .rep-head .sub { font-size:11px; color:var(--sub); }
+  .legend { display:flex; gap:6px; flex-wrap:wrap; font-size:10px; margin-left:auto; }
+  .legend span { padding:2px 6px; border-radius:6px; border:1px solid #dde5ef; }
+  table.grid { border-collapse:collapse; table-layout:fixed; font-size:10px; width:100%; }
+  table.grid th, table.grid td { border:1px solid #cfd9e6; padding:1px 2px; text-align:center; vertical-align:middle;
+    overflow:hidden; white-space:nowrap; line-height:1.25; }
+  table.grid thead th { background:#eaf4ff; font-weight:bold; position:sticky; top:0; z-index:1; }
+  table.grid th.sat, table.grid td.sat { background:#eef6ff; }
+  table.grid th.sun, table.grid td.sun { background:#fff0f3; }
+  table.grid th.sun { color:#d63031; } table.grid th.sat { color:#0984e3; }
+  table.grid td.nm { text-align:left; font-weight:bold; font-size:11px; background:#fbfdff; }
+  table.grid td.nm small { display:block; font-weight:normal; color:var(--sub); font-size:8px; }
+  table.grid td.ap { font-size:8px; color:var(--sub); background:#fbfdff; }
+  table.grid tr.pm td { border-bottom:2px solid #b8c7da; }
+  .loc-船橋 { color:#1e6fd9; } .loc-西船 { color:#15994a; } .loc-市川 { color:#d9730d; }
+  .work { color:#8854d0; } .duty { color:#0fb9b1; font-weight:bold; } .night { color:#4b4bb3; font-weight:bold; }
+  td.a-休 { background:#d9dde3 !important; color:#4b5563; font-weight:bold; }
+  td.a-学 { background:#ffd6d6 !important; color:#c0392b; font-weight:bold; }
+  .nm-abs { color:#a0a8b4; text-decoration:line-through; }
+  .tag { display:inline-block; font-size:8px; font-weight:bold; padding:0 3px; border-radius:4px; margin-left:1px; text-decoration:none; }
+  .tag.休 { background:#d9dde3; color:#4b5563; } .tag.学 { background:#ffd6d6; color:#c0392b; }
+  tr.offrow td { background:#f4f5f7; color:#9aa3ae; }
+  table.grid.outp td { white-space:normal; word-break:keep-all; }   /* 外来一覧は「〜18時」付きの名前も折り返して全部見せる */
+  table.grid td.dt { font-weight:bold; }
+  .notes { margin-top:10px; font-size:10px; columns:3; column-gap:16px; }
+  .notes div { break-inside:avoid; margin-bottom:2px; }
+  .srcnote { font-size:11px; color:#d35400; font-weight:bold; }
+
+  /* ===== マスタ管理 ===== */
+  .subtabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; padding:6px; background:#fff; border-radius:16px; box-shadow:0 4px 14px rgba(36,50,74,.06); }
+  .subtab { border:0; background:transparent; padding:8px 14px; border-radius:12px; font-size:14px; font-weight:bold; color:var(--sub); }
+  .subtab.active { background:linear-gradient(90deg,#a1c4fd,#c2e9fb); color:var(--ink); }
+  .tools { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  .tools input[type=text], .tools input[type=date], .tools select { font-size:14px; padding:8px 12px; border:2px solid var(--line); border-radius:12px; background:#fff; }
+  .tools .grow { flex:1; min-width:160px; }
+  .tools label { font-size:13px; font-weight:bold; color:var(--sub); display:flex; align-items:center; gap:4px; }
+  .add { background:linear-gradient(90deg,#43e97b,#38f9d7); color:#fff; border:0; border-radius:12px; padding:9px 16px; font-size:14px; font-weight:bold;
+    text-shadow:0 1px 1px rgba(0,0,0,.15); box-shadow:0 4px 12px rgba(67,233,123,.35); }
+  table.mt { width:100%; border-collapse:separate; border-spacing:0; background:#fff; border-radius:16px; overflow:hidden; box-shadow:0 4px 14px rgba(36,50,74,.06); font-size:13px; }
+  table.mt th { background:#eaf4ff; text-align:left; padding:9px 10px; font-size:12px; color:#3b5375; white-space:nowrap; }
+  table.mt td { padding:8px 10px; border-top:1px solid var(--line); vertical-align:middle; }
+  table.mt tr:hover td { background:#f7fbff; }
+  table.mt tr.off td { color:#a5b1c2; }
+  .ibtn { border:0; background:#f0f6ff; border-radius:10px; padding:6px 10px; font-size:12px; font-weight:bold; color:var(--blue); margin:1px; white-space:nowrap; }
+  .ibtn.warn { background:#fff3e6; color:#d35400; } .ibtn.dang { background:#ffeef1; color:var(--red); } .ibtn.sw { background:#f3ebff; color:#8854d0; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:bold; }
+  .pill.on { background:#e3f9ec; color:#1e8e4e; } .pill.offp { background:#eef1f5; color:#8a96a8; }
+  .swatch { display:inline-block; width:14px; height:14px; border-radius:4px; vertical-align:middle; border:1px solid #d5dde8; margin-right:4px; }
+  /* 基本スケジュールの週グリッド */
+  .wk { display:grid; grid-template-columns:60px repeat(6,1fr); gap:6px; margin-bottom:14px; }
+  .wk .h { text-align:center; font-weight:bold; font-size:13px; padding:6px 0; border-radius:10px; background:#eaf4ff; }
+  .wk .h.sat { background:#e0efff; color:#0984e3; }
+  .wk .ap { display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:12px; color:var(--sub); background:#fbfdff; border-radius:10px; }
+  .wk .c { background:#fff; border-radius:12px; min-height:64px; padding:6px; box-shadow:0 2px 8px rgba(36,50,74,.05); display:flex; flex-direction:column; gap:4px; }
+  .wk .c .plus { margin-top:auto; border:2px dashed var(--line); background:transparent; color:var(--sub); border-radius:8px; font-size:12px; padding:2px; }
+  .slot { border-radius:8px; padding:4px 6px; font-size:12px; font-weight:bold; cursor:pointer; line-height:1.3; }
+  .slot small { display:block; font-weight:normal; font-size:10px; opacity:.85; }
+  .slot.GA, .slot.FW { background:#e8f2ff; color:#1e6fd9; } .slot.OP { background:#f3ebff; color:#7d3cc8; }
+  .slot.KF { background:#e3f9ec; color:#1e8e4e; } .slot.other { background:#fff3e6; color:#c0631a; }
+  .slot.loc-西船 { background:#e6f8ee; color:#15994a; } .slot.loc-市川 { background:#fff1e3; color:#d9730d; }
+  .set-row { display:grid; grid-template-columns:220px 1fr auto; gap:10px; align-items:center; background:#fff; border-radius:14px; padding:10px 14px; margin-bottom:8px; box-shadow:0 2px 8px rgba(36,50,74,.05); }
+  .set-row b { font-size:13px; } .set-row small { display:block; color:var(--sub); font-size:11px; font-weight:normal; margin-top:2px; }
+  .set-row input { font-size:14px; padding:8px 10px; border:2px solid var(--line); border-radius:10px; width:100%; }
+  /* 入力フォームのモーダル */
+  #fmodal { position:fixed; inset:0; background:rgba(36,50,74,.35); display:flex; align-items:center; justify-content:center; z-index:21; padding:16px; }
+  .fcard { background:#fff; border-radius:20px; padding:20px 22px; width:100%; max-width:560px; max-height:90vh; overflow:auto; }
+  .fcard h3 { margin:0 0 12px; font-size:18px; }
+  .fgrid { display:grid; grid-template-columns:1fr 1fr; gap:10px 12px; }
+  .fgrid .full { grid-column:1 / -1; }
+  .fgrid label { font-size:12px; font-weight:bold; color:var(--sub); display:block; margin-bottom:3px; }
+  .fgrid input, .fgrid select, .fgrid textarea { width:100%; font-size:14px; padding:8px 10px; border:2px solid var(--line); border-radius:10px; font-family:inherit; background:#fff; }
+  .fgrid input:focus, .fgrid select:focus { border-color:var(--sky); outline:none; }
+  .fgrid input[readonly] { background:#f4f7fb; color:var(--sub); }
+  .fgrid .hint { font-size:11px; color:var(--sub); margin-top:2px; }
+  .weeks { display:flex; gap:6px; flex-wrap:wrap; }
+  .weeks label { display:flex; align-items:center; gap:3px; font-size:13px; color:var(--ink); background:#f4f8ff; padding:5px 8px; border-radius:8px; margin:0; }
+  .weeks input { width:auto; }
+  .ferr { color:var(--red); font-size:13px; min-height:18px; margin-top:8px; }
+
+  /* 外来一覧の編集モード */
+  .editing table.grid td.ed { cursor:pointer; }
+  .editing table.grid td.ed:hover { outline:2px solid var(--sky); outline-offset:-2px; background:#f0f8ff !important; }
+  .editing table.grid td.ed:empty::after { content:'＋'; color:#c5d3e6; }
+  .clr { border:0; background:#fff3e6; color:#d35400; border-radius:6px; font-size:9px; padding:0 3px; margin-left:2px; cursor:pointer; }
+  .editbar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; background:#fffbe6; border:2px dashed #ffd36b; border-radius:14px; padding:8px 12px; margin-bottom:10px; font-size:13px; }
+  /* 勤務集計 */
+  .pay-total td { font-weight:bold; background:#f4f9ff; }
+  /* ★追加：🗓️ 月の準備 */
+  .prep-box { background:#fff; border-radius:18px; padding:16px 18px; margin-bottom:16px; box-shadow:0 4px 14px rgba(36,50,74,.06); }
+  .prep-box h3 { margin:0 0 8px; font-size:17px; } .prep-box h3 small { font-size:12px; color:var(--sub); font-weight:normal; margin-left:6px; }
+  .prep-note { font-size:12px; color:var(--sub); margin:6px 0 10px; }
+  .prep-status { font-size:13px; margin:4px 0 10px; }
+  .prep-warn { background:#fff4e5; color:#a15c00; border-radius:10px; padding:8px 12px; font-size:13px; margin-bottom:8px; }
+  .cal { display:grid; grid-template-columns:repeat(7, 1fr); gap:6px; max-width:620px; }
+  .cal-h { text-align:center; font-size:12px; font-weight:bold; color:var(--sub); } .cal-h.sun { color:#e74c3c; } .cal-h.sat { color:#2e86de; }
+  .cal-d { background:#f5f8fc; border:2px solid var(--line); border-radius:12px; min-height:58px; padding:4px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:pointer; color:var(--ink); }
+  .cal-d b { font-size:16px; } .cal-d small { font-size:10px; color:#e74c3c; line-height:1.1; } .cal-d i { font-size:10px; font-style:normal; color:#1e8e4e; }
+  .cal-d.sun b { color:#e74c3c; } .cal-d.sat b { color:#2e86de; }
+  .cal-d.sel { background:#ffe3ec; border-color:#ff7aa2; } .cal-d.sel b { color:#d6336c; }
+  table.mt tr.prep-ng td { background:#fff1f1; }
+  table.mt td.num, table.mt th.num { text-align:right; font-variant-numeric:tabular-nums; }
+
+  @media print {
+    body { background:#fff; }
+    header, .stats, .tabs, .filters, .mbar, .editbar, .clr, #toast, #modal, #fmodal, #loading, #login { display:none !important; }
+    main { max-width:none; padding:0; }
+    .report { box-shadow:none; border-radius:0; padding:0; overflow:visible; }
+    table.grid thead th { position:static; }
+    table.grid thead { display:table-header-group; }
+    * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  }
+
+  @media (max-width:760px) {
+    .wk { grid-template-columns:44px repeat(6,minmax(80px,1fr)); overflow-x:auto; }
+    .set-row { grid-template-columns:1fr; }
+    .fgrid { grid-template-columns:1fr; }
+    .stats { grid-template-columns:repeat(2,1fr); }
+    .abs-wrap { grid-template-columns:1fr; }
+    .list { grid-template-columns:1fr; }
+    header h1 { font-size:17px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== ログイン ===== -->
+<section id="login">
+  <div class="login-card">
+    <div class="big">🩺🗓️</div>
+    <h1>ドクタースケジュール管理</h1>
+    <p>医局・情報システム用の管理画面です 🔐</p>
+    <input type="password" id="pw" placeholder="パスワード" autocomplete="current-password">
+    <button class="btn-main" id="loginBtn">🚪 ログイン</button>
+    <div class="err" id="loginErr"></div>
+  </div>
+</section>
+
+<!-- ===== 管理画面 ===== -->
+<section id="app" class="hide">
+  <header>
+    <h1>🗓️ ドクタースケジュール管理 ✨</h1>
+    <span class="time" id="updated"></span>
+    <button class="hbtn" id="reloadBtn">🔄 更新</button>
+    <button class="hbtn" id="logoutBtn">👋 ログアウト</button>
+  </header>
+  <main>
+    <div class="stats">
+      <button class="stat s1" data-tab="pending"><div class="emo">🔔</div><div class="num" id="n1">0</div><div class="lab">承認待ち</div></button>
+      <button class="stat s2" data-tab="cxl"><div class="emo">🗑️</div><div class="num" id="n2">0</div><div class="lab">取消申請</div></button>
+      <button class="stat s3" data-tab="arr"><div class="emo">🚑</div><div class="num" id="n3">0</div><div class="lab">代診の手配中</div></button>
+      <button class="stat s4" data-tab="abs"><div class="emo">🌴</div><div class="num" id="n4">0</div><div class="lab">今日の不在</div></button>
+    </div>
+
+    <div class="tabs">
+      <button class="tab" data-tab="pending">🔔 承認待ち<span class="badge" id="b1"></span></button>
+      <button class="tab" data-tab="cxl">🗑️ 取消申請<span class="badge" id="b2"></span></button>
+      <button class="tab" data-tab="arr">🚑 代診手配<span class="badge" id="b3"></span></button>
+      <button class="tab" data-tab="abs">🌴 今日・明日の不在</button>
+      <button class="tab" data-tab="all">📋 すべての申請</button>
+      <button class="tab" data-tab="sched">🗓️ ドクタースケジュール</button>
+      <button class="tab" data-tab="outp">🏥 外来一覧</button>
+      <button class="tab" data-tab="prep">🗓️ 月の準備</button><!-- ★追加 -->
+      <button class="tab" data-tab="pay">📊 勤務集計</button>
+      <button class="tab" data-tab="master">🧰 マスタ管理</button>
+    </div>
+
+    <!-- ★追加：月の表の操作バー -->
+    <div class="mbar hide" id="mbar">
+      <button class="mbtn" id="mPrev">◀ 前の月</button>
+      <span class="month" id="mLabel">—</span>
+      <button class="mbtn" id="mNext">次の月 ▶</button>
+      <button class="mbtn" id="mThis">📍 今月</button>
+      <span id="locBox" class="hide">
+        <button class="mbtn on" data-loc="船橋">🏥 船橋・病院</button>
+        <button class="mbtn" data-loc="西市">🏥 西船・市川</button>
+      </span>
+      <label>🖨️ 用紙 <select id="paper">
+        <option value="A3 landscape">A3 横</option><option value="A3 portrait">A3 縦</option>
+        <option value="A4 landscape">A4 横</option><option value="A4 portrait">A4 縦</option>
+      </select></label>
+      <!-- ★追加：ドクタースケジュールの表示範囲（常勤のみ／全員） -->
+      <span id="scopeBox" class="hide">
+        <button class="mbtn on" data-scope="full">👔 常勤のみ</button>
+        <button class="mbtn" data-scope="all">👥 全員</button>
+      </span>
+      <label><input type="checkbox" id="fit" checked> 1ページに収める</label>
+      <button class="mbtn" id="editBtn">✏️ 編集モード</button>
+      <button class="mbtn" id="xlsxBtn">📗 Excel</button>
+      <button class="mbtn print" id="printBtn">🖨️ 印刷する</button>
+    </div>
+
+    <div class="filters hide" id="filters">
+      <input id="q" placeholder="🔍 先生の名前・申請IDで検索">
+      <select id="fStatus">
+        <option value="">📌 すべての状態</option>
+        <option>申請中</option><option>承認</option><option>取消申請中</option><option>却下</option><option>取消</option>
+      </select>
+      <select id="fMonth"><option value="">📅 すべての月</option></select>
+    </div>
+
+    <div id="view"></div>
+  </main>
+</section>
+
+<div id="modal" class="hide">
+  <div class="modal-card">
+    <div class="big" id="mEmo">❓</div>
+    <p id="mText"></p>
+    <div class="acts">
+      <button class="act del" id="mNo">やめる</button>
+      <button class="act ok" id="mYes">OK</button>
+    </div>
+  </div>
+</div>
+<!-- ★追加：マスタ入力フォーム -->
+<div id="fmodal" class="hide">
+  <div class="fcard">
+    <h3 id="fTitle">編集</h3>
+    <div class="fgrid" id="fBody"></div>
+    <div class="ferr" id="fErr"></div>
+    <div class="acts" style="justify-content:flex-end">
+      <button class="act del" id="fNo">やめる</button>
+      <button class="act ok" id="fYes">💾 保存</button>
+    </div>
+  </div>
+</div>
+<datalist id="docNames"></datalist>
+<div id="loading" class="hide"><span>🌀</span></div>
+<style id="pageStyle">@page { size: A3 landscape; margin: 8mm; }</style>
+<div id="toast" class="hide"></div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  let TOKEN = '';
+  let DATA = null;
+  let TAB = 'pending';
+
+  // ---- 保存（使えない環境でも動くように try で囲む） ----
+  const store = {
+    get(k) { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } },
+    set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} },
+    del(k) { try { sessionStorage.removeItem(k); } catch (e) {} },
+  };
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  const DOW = ['日','月','火','水','木','金','土'];
+  function md(ymd) {
+    const m = String(ymd || '').match(/^(\d{4})\/(\d{2})\/(\d{2})/);
+    if (!m) return ymd || '';
+    const d = new Date(+m[1], +m[2] - 1, +m[3]);
+    return (d.getMonth() + 1) + '/' + d.getDate() + '(' + DOW[d.getDay()] + ')';
+  }
+  const period = r => (r['開始日'] === r['終了日'] ? md(r['開始日']) : md(r['開始日']) + ' 〜 ' + md(r['終了日'])) + '　' + r['時間帯'];
+
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.remove('hide');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hide'), 3500);
+  }
+  function loading(on) { $('loading').classList.toggle('hide', !on); }
+  function ask(emo, text) {
+    return new Promise(res => {
+      $('mEmo').textContent = emo; $('mText').textContent = text; $('modal').classList.remove('hide');
+      const done = v => { $('modal').classList.add('hide'); $('mYes').onclick = $('mNo').onclick = null; res(v); };
+      $('mYes').onclick = () => done(true); $('mNo').onclick = () => done(false);
+    });
+  }
+  function call(fn, ...args) {
+    return new Promise((res, rej) => {
+      google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(e))[fn](...args);
+    });
+  }
+
+  // ---- ログイン ----
+  async function login() {
+    $('loginErr').textContent = '';
+    loading(true);
+    try {
+      const r = await call('adminLogin', $('pw').value);
+      TOKEN = r.token; store.set('admTok', TOKEN);
+      $('pw').value = '';
+      await load();
+      $('login').classList.add('hide'); $('app').classList.remove('hide');
+    } catch (e) {
+      $('loginErr').textContent = '⚠️ ' + e.message;
+    } finally { loading(false); }
+  }
+  $('loginBtn').onclick = login;
+  $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+  $('logoutBtn').onclick = () => { store.del('admTok'); TOKEN = ''; $('app').classList.add('hide'); $('login').classList.remove('hide'); };
+  $('reloadBtn').onclick = async () => { loading(true); try { await load(); toast('🔄 最新にしました'); } catch (e) { onErr(e); } finally { loading(false); } };
+
+  function onErr(e) {
+    if (/ログインの有効期限/.test(e.message)) {
+      store.del('admTok'); $('app').classList.add('hide'); $('login').classList.remove('hide');
+      $('loginErr').textContent = '⏰ ' + e.message;
+    } else toast('⚠️ ' + e.message);
+  }
+
+  // ---- データ読み込み・表示 ----
+  async function load() {
+    DATA = await call('adminGetData', TOKEN);
+    $('updated').textContent = '🕒 ' + DATA.now + ' 時点';
+    const s = DATA.stats;
+    $('n1').textContent = s.pending; $('n2').textContent = s.cxl; $('n3').textContent = s.arranging; $('n4').textContent = s.todayAbs;
+    $('b1').textContent = s.pending || ''; $('b2').textContent = s.cxl || ''; $('b3').textContent = s.arranging || '';
+    ['b1','b2','b3'].forEach(b => $(b).classList.toggle('hide', !$(b).textContent));
+    // 月の選択肢
+    const months = [...new Set(DATA.requests.map(r => String(r['開始日']).slice(0, 7)).filter(Boolean))].sort().reverse();
+    const cur = $('fMonth').value;
+    $('fMonth').innerHTML = '<option value="">📅 すべての月</option>' + months.map(m => '<option>' + esc(m) + '</option>').join('');
+    $('fMonth').value = cur;
+    render();
+  }
+
+  function setTab(t) { TAB = t; render(); }
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  ['q','fStatus','fMonth'].forEach(id => $(id).addEventListener('input', render));
+
+  function render() {
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === TAB));
+    document.querySelectorAll('.stat').forEach(b => b.classList.toggle('active', b.dataset.tab === TAB));
+    $('filters').classList.toggle('hide', TAB !== 'all');
+    $('mbar').classList.toggle('hide', TAB !== 'sched' && TAB !== 'outp');
+    $('locBox').classList.toggle('hide', TAB !== 'outp');
+    $('editBtn').classList.toggle('hide', TAB !== 'outp');
+    $('scopeBox').classList.toggle('hide', TAB !== 'sched');   // ★追加
+    if (TAB === 'sched' || TAB === 'outp') return renderMonth();
+    if (TAB === 'master') return renderMaster();
+    if (TAB === 'pay') return renderPay();
+    if (TAB === 'prep') return renderPrep();   // ★追加
+    if (!DATA) return;
+    if (TAB === 'abs') return renderAbs();
+
+    let list = DATA.requests;
+    let emptyMsg = '';
+    if (TAB === 'pending') { list = list.filter(r => r['ステータス'] === '申請中'); emptyMsg = '🎉|承認待ちはありません'; }
+    if (TAB === 'cxl') { list = list.filter(r => r['ステータス'] === '取消申請中'); emptyMsg = '🍀|取消申請はありません'; }
+    if (TAB === 'arr') { list = list.filter(r => r['手配状況'] === '依頼中' && r['ステータス'] === '承認'); emptyMsg = '😊|手配中の代診はありません'; }
+    if (TAB === 'all') {
+      const q = $('q').value.trim(), st = $('fStatus').value, mo = $('fMonth').value;
+      list = list.filter(r =>
+        (!q || String(r['表示名']).indexOf(q) !== -1 || String(r['申請ID']).indexOf(q) !== -1) &&
+        (!st || r['ステータス'] === st) &&
+        (!mo || String(r['開始日']).indexOf(mo) === 0));
+      emptyMsg = '🔍|条件に合う申請はありません';
+    }
+    const proxyBar = TAB === 'all' || TAB === 'pending' ? '<div class="tools"><span style="flex:1"></span><button class="add" id="proxyBtn">＋ 休みを代理で登録</button></div>' : '';
+    if (!list.length) {
+      const [emo, msg] = emptyMsg.split('|');
+      $('view').innerHTML = proxyBar + '<div class="empty"><span class="big">' + emo + '</span>' + esc(msg) + '</div>';
+      if (proxyBar) $('proxyBtn').onclick = proxyLeave;
+      return;
+    }
+    $('view').innerHTML = proxyBar + '<div class="list">' + list.map(card).join('') + '</div>';
+    if (proxyBar) $('proxyBtn').onclick = proxyLeave;
+    $('view').querySelectorAll('[data-act]').forEach(b => b.onclick = () => doAction(b.dataset.id, b.dataset.act, b));
+  }
+
+  function card(r) {
+    const st = r['ステータス'];
+    const row = (k, v) => v ? '<div class="row"><span class="k">' + k + '</span><span class="v">' + esc(v) + '</span></div>' : '';
+    let acts = '';
+    const btn = (act, cls, label) => '<button class="act ' + cls + '" data-act="' + act + '" data-id="' + esc(r['申請ID']) + '">' + label + '</button>';
+    if (st === '申請中') acts = btn('approve', 'ok', '✅ 承認') + btn('reject', 'ng', '↩️ 却下') + btn('cancel', 'del', '🗑️ 取消');
+    if (st === '取消申請中') acts = btn('cxl_ok', 'cxl', '✅ 取消を承認') + btn('cxl_ng', 'ng', '↩️ 差し戻す');
+    if (st === '承認') {
+      if (r['手配状況'] === '依頼中') acts += btn('arranged', 'arr', '🚑 手配済みにする');
+      acts += btn('cancel', 'del', '🗑️ 取消');
+    }
+    return '<div class="card st-' + esc(st) + '">' +
+      '<div class="top"><span class="name">👨‍⚕️ ' + esc(r['表示名']) + ' 先生</span>' +
+      '<span class="chip ' + esc(st) + '">' + esc(st) + '</span>' +
+      '<span class="chip kind">' + (r['勤務コード'] === 'GK' ? '🎓 ' : '🌴 ') + esc(r['勤務名']) + '</span>' +
+      (r['手配状況'] ? '<span class="chip arr">🚑 ' + esc(r['手配状況']) + '</span>' : '') + '</div>' +
+      '<div class="period">📅 ' + esc(period(r)) + '</div>' +
+      row('🏥 外来・手術', r['外来・手術']) +
+      row('🔁 代診', r['代診'] ? r['代診'] + (r['代診医師'] ? '（' + r['代診医師'] + '）' : '') : '') +
+      row('📞 不在中', r['不在中の連絡'] ? '連絡' + r['不在中の連絡'] : '') +
+      row('💬 コメント', r['コメント']) +
+      '<div class="meta">🆔 ' + esc(r['申請ID']) + '　📝 ' + esc(r['申請日時']) +
+      (r['処理者'] ? '　👤 ' + esc(r['処理者']) : '') +
+      (r['取消申請日時'] ? '　🗑️ 取消申請 ' + esc(r['取消申請日時']) : '') + '</div>' +
+      (acts ? '<div class="acts">' + acts + '</div>' : '') +
+      '</div>';
+  }
+
+  function renderAbs() {
+    const box = (title, list) => {
+      const chips = list.length
+        ? list.map(a => '<span class="abs-chip ' + esc(a.kind) + '">' + (a.kind === '学会' ? '🎓 ' : '🌴 ') +
+            esc(a.name) + (a.half ? '（' + esc(a.half) + '）' : '') + '</span>').join('')
+        : '<span style="color:var(--sub)">😊 不在の先生はいません</span>';
+      return '<div class="abs-box"><h3>' + title + '（' + list.length + '名）</h3><div class="abs-chips">' + chips + '</div></div>';
+    };
+    $('view').innerHTML = '<div class="tools"><span style="flex:1"></span><button class="add" id="proxyBtn">＋ 休みを代理で登録</button></div>' +
+      '<div class="abs-wrap">' + box('☀️ 今日 ' + esc(DATA.today), DATA.absToday) +
+      box('🌙 明日 ' + esc(DATA.tomorrow), DATA.absTomorrow) + '</div>' +
+      '<p style="font-size:12px;color:var(--sub);margin-top:10px">※ 休日スケジュールのシートから表示しています（土日祝の「休日」も含みます）</p>';
+    $('proxyBtn').onclick = proxyLeave;
+  }
+
+  // ===== ★追加：月の表 =====
+  let MV = null;          // サーバーから受け取った月のデータ
+  let MV_YM = '';         // 表示中の年月 "yyyy/MM"
+  let LOC = '船橋';
+  const PAPER_DEFAULT = { sched: 'A3 portrait', outp: 'A3 landscape' };
+
+  function ymShift(ym, n) {
+    const [y, m] = ym.split('/').map(Number);
+    const d = new Date(y, m - 1 + n, 1);
+    return d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+  function thisYm() { const d = new Date(); return d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0'); }
+
+  async function loadMonth(ym) {
+    loading(true);
+    try { MV = await call('adminMonthView', TOKEN, ym); MV_YM = MV.ym; draw(); }
+    catch (e) { onErr(e); }
+    finally { loading(false); }
+  }
+  function renderMonth() {
+    $('paper').value = PAPER_DEFAULT[TAB];
+    setPage();
+    if (!MV) return loadMonth(MV_YM || thisYm());
+    draw();
+  }
+  $('mPrev').onclick = () => loadMonth(ymShift(MV_YM || thisYm(), -1));
+  $('mNext').onclick = () => loadMonth(ymShift(MV_YM || thisYm(), 1));
+  $('mThis').onclick = () => loadMonth(thisYm());
+  document.querySelectorAll('[data-loc]').forEach(b => b.onclick = () => {
+    LOC = b.dataset.loc;
+    document.querySelectorAll('[data-loc]').forEach(x => x.classList.toggle('on', x === b));
+    draw();
+  });
+  $('paper').onchange = () => { PAPER_DEFAULT[TAB] = $('paper').value; setPage(); };
+
+  // ★追加：ドクタースケジュールは「常勤のみ」が既定。ボタンで「全員」に切り替え
+  let SCOPE = 'full';
+  document.querySelectorAll('[data-scope]').forEach(b => b.onclick = () => {
+    SCOPE = b.dataset.scope;
+    document.querySelectorAll('[data-scope]').forEach(x => x.classList.toggle('on', x === b));
+    draw();
+  });
+  const schedDoctors = () => SCOPE === 'all' ? MV.doctors : MV.doctors.filter(d => d.employ === '常勤');
+  const scopeLabel = () => SCOPE === 'all' ? '全員' : '常勤';
+  function scopeCounts() {
+    const nFull = MV.doctors.filter(d => d.employ === '常勤').length;
+    const bs = document.querySelectorAll('[data-scope]');
+    bs[0].textContent = '👔 常勤のみ（' + nFull + '）';
+    bs[1].textContent = '👥 全員（' + MV.doctors.length + '）';
+  }
+
+  let EDIT = false;   // ★追加：外来一覧の編集モード
+  function draw() {
+    if (!MV || (TAB !== 'sched' && TAB !== 'outp')) return;
+    $('mLabel').textContent = '📅 ' + MV.title;
+    $('editBtn').classList.toggle('on', EDIT);
+    $('editBtn').textContent = EDIT ? '✅ 編集を終える' : '✏️ 編集モード';
+    scopeCounts();
+    $('view').innerHTML = TAB === 'sched' ? schedHtml() : outpHtml();
+    if (TAB === 'outp' && EDIT) bindOutEdit();
+  }
+  $('editBtn').onclick = () => { EDIT = !EDIT; draw(); };
+
+  const dayCls = day => day.dow === 0 || day.off ? 'sun' : (day.dow === 6 ? 'sat' : '');
+  const absOf = (did, d, ap) => {
+    const a = MV.abs[did + '|' + d];
+    return a && (!a.half || a.half === ap) ? a : null;
+  };
+
+  // --- 🗓️ ドクタースケジュール（医師×日、AM/PMの2段） ---
+  function schedHtml() {
+    const days = MV.days;
+    const colW = 'style="width:' + (100 / (days.length + 3)).toFixed(2) + '%"';
+    const docs = schedDoctors();   // ★変更：常勤のみ／全員
+    let h = '<div class="report" id="report"><div class="rep-head"><h2>🗓️ ドクタースケジュール　' + esc(MV.title) + '（' + scopeLabel() + '）</h2>' +
+      '<span class="sub">出力 ' + esc(MV.printedAt) + '</span>' +
+      '<div class="legend"><span class="loc-船橋">船＝船橋</span><span class="loc-西船">西＝西船</span><span class="loc-市川">市＝市川</span>' +
+      '<span class="work">回＝回復期</span><span class="duty">救＝回復/救急 残＝残り番</span><span class="night">当＝当直</span>' +
+      '<span style="background:#d9dde3">休</span><span style="background:#ffd6d6;color:#c0392b">学＝学会</span></div></div>';
+    h += '<table class="grid"><colgroup><col style="width:5.5%"><col style="width:2%">' + days.map(() => '<col>').join('') + '</colgroup>';
+    h += '<thead><tr><th>医師</th><th></th>' + days.map(d => '<th class="' + dayCls(d) + '">' + d.d + '<br>' + DOW[d.dow] + '</th>').join('') + '</tr></thead>';
+    if (!docs.length) {
+      return h + '</table><div class="empty"><span class="big">👔</span>雇用区分が「常勤」の先生がいません。🧰マスタ管理 → 👨‍⚕️ドクター で雇用区分を入れるか、「👥 全員」で見てください</div></div>';
+    }
+    docs.forEach(doc => {
+      h += '<tbody>';
+      ['AM', 'PM'].forEach(ap => {
+        h += '<tr class="' + ap.toLowerCase() + '">';
+        if (ap === 'AM') h += '<td class="nm" rowspan="2">' + esc(doc.name) + (doc.team ? '<small>' + esc(doc.team) + '</small>' : '') + '</td>';
+        h += '<td class="ap">' + (ap === 'AM' ? '午前' : '午後') + '</td>';
+        MV.days.forEach(day => {
+          const a = absOf(doc.id, day.d, ap);
+          const items = MV.cells[doc.id + '|' + day.d + '|' + ap] || [];
+          if (a) {
+            h += '<td class="a-' + a.k + '" title="' + esc(items.map(x => x.t).join(' ')) + '">' + a.k + '</td>';
+          } else {
+            // 1マスに複数あるときは横に並べる（色で区別）。行の高さをそろえて印刷を1ページに収めやすくする
+            h += '<td class="' + dayCls(day) + '">' + items.map(x => '<span class="' + esc(x.c) + '">' + esc(x.t) + '</span>').join('') + '</td>';
+          }
+        });
+        h += '</tr>';
+      });
+      h += '</tbody>';
+    });
+    h += '</table></div>';
+    return h;
+  }
+
+  // --- 🏥 外来一覧（日×診察室） ---
+  function nameCell(list, d, ap) {
+    return (list || []).map(x => {
+      const a = x.did ? absOf(x.did, d, ap) : null;
+      return a ? '<span class="nm-abs">' + esc(x.name) + '</span><span class="tag ' + a.k + '">' + a.k + '</span>' : esc(x.name);
+    }).join('<br>');
+  }
+  function outpHtml() {
+    const locs = LOC === '船橋' ? ['船橋'] : ['西船', '市川'];
+    const withDuty = LOC === '船橋';
+    const srcNote = locs.filter(l => MV.out[l].src === 'base').map(l => l + 'は今月の確定表が無いため、基本スケジュールから自動で作っています').join('／');
+    let groups = [];   // [{label, loc, ap, rooms}]
+    locs.forEach(l => ['AM', 'PM'].forEach(ap => groups.push({ loc: l, ap: ap, rooms: MV.out[l].rooms })));
+    const nCols = 2 + groups.reduce((s, g) => s + Math.max(1, g.rooms.length), 0) + (withDuty ? 4 : 0);
+    let h = '<div class="report" id="report"><div class="rep-head"><h2>🏥 外来一覧　' + esc(locs.join('・')) + (withDuty ? '・病院' : '') + '　' + esc(MV.title) + '</h2>' +
+      '<span class="sub">出力 ' + esc(MV.printedAt) + '</span>' +
+      (srcNote ? '<span class="srcnote">⚠️ ' + esc(srcNote) + '</span>' : '') +
+      '<div class="legend"><span><span class="nm-abs">名前</span><span class="tag 休">休</span> 休み</span><span><span class="nm-abs">名前</span><span class="tag 学">学</span> 学会</span></div></div>';
+    if (EDIT) {
+      h += '<div class="editbar">✏️ <b>編集モード</b>：マスをクリックすると先生を変えられます。🧹＝その日の外来を全部消す（祝日・臨時休診）' +
+        '<span style="flex:1"></span>' + locs.map(l => '<button class="ibtn sw" data-draft="' + l + '">🪄 ' + l + 'を基本スケジュールから作る</button>').join('') + '</div>';
+    }
+    h += '<table class="grid outp"><colgroup><col style="width:2.4%"><col style="width:2%">' + Array(nCols - 2).fill('<col>').join('') + '</colgroup><thead><tr><th rowspan="2">日</th><th rowspan="2">曜</th>';
+    groups.forEach(g => { h += '<th colspan="' + Math.max(1, g.rooms.length) + '">' + (locs.length > 1 ? esc(g.loc) + ' ' : '') + (g.ap === 'AM' ? '☀️ 午前' : '🌇 午後') + '</th>'; });
+    if (withDuty) h += '<th colspan="2">🚑 回復/救急</th><th rowspan="2">残り番</th><th rowspan="2">🌙 当直</th>';
+    h += '</tr><tr>';
+    groups.forEach(g => { h += g.rooms.length ? g.rooms.map(r => '<th>' + esc(r) + '診</th>').join('') : '<th>—</th>'; });
+    if (withDuty) h += '<th>午前</th><th>午後</th>';
+    h += '</tr></thead><tbody>';
+    MV.days.forEach(day => {
+      const cls = dayCls(day);
+      h += '<tr class="' + (day.off ? 'offrow' : '') + '"><td class="dt ' + cls + '">' + day.d + (EDIT ? '<button class="clr" data-clr="' + day.d + '" title="この日の外来を消す">🧹</button>' : '') + '</td><td class="' + cls + '">' + DOW[day.dow] + '</td>';
+      groups.forEach(g => {
+        if (!g.rooms.length) { h += '<td></td>'; return; }
+        g.rooms.forEach(r => { h += '<td class="' + cls + ' ed" data-c="out|' + g.loc + '|' + day.d + '|' + g.ap + '|' + esc(r) + '">' + nameCell(MV.out[g.loc].grid[day.d + '|' + g.ap + '|' + r], day.d, g.ap) + '</td>'; });
+      });
+      if (withDuty) {
+        const du = MV.duty[day.d] || { 救急AM: [], 救急PM: [], 残り番: [], 当直: [] };
+        const dc = slot => cls + ' ed" data-c="duty|船橋|' + day.d + '|' + slot + '|';
+        h += '<td class="' + dc('救急AM') + '">' + nameCell(du.救急AM, day.d, 'AM') + '</td><td class="' + dc('救急PM') + '">' + nameCell(du.救急PM, day.d, 'PM') + '</td>' +
+          '<td class="' + dc('残り番') + '">' + nameCell(du.残り番, day.d, 'PM') + '</td><td class="' + dc('当直') + '">' + (du.当直 || []).map(x => esc(x.name)).join('<br>') + '</td>';
+      }
+      h += '</tr>';
+    });
+    h += '</tbody></table>';
+    // 休診・学会の一覧（この表に外来がある先生だけ）
+    const notes = {};
+    locs.forEach(l => Object.keys(MV.out[l].grid).forEach(key => {
+      const [d, ap] = key.split('|');
+      MV.out[l].grid[key].forEach(x => {
+        const a = x.did ? absOf(x.did, +d, ap) : null;
+        if (!a) return;
+        const n = (notes[x.name] = notes[x.name] || {});
+        const label = MV.days[+d - 1].d + '日(' + DOW[MV.days[+d - 1].dow] + ')' + (a.half ? a.half : '') + (a.k === '学' ? '学' : '');
+        n[d.padStart(2, '0') + label] = label;
+      });
+    }));
+    const names = Object.keys(notes);
+    if (names.length) {
+      h += '<div class="notes"><b>📝 休診・学会（外来がある日）</b>' + names.map(n =>
+        '<div>' + esc(n) + '：' + Object.keys(notes[n]).sort().map(k => esc(notes[n][k])).join('・') + '</div>').join('') + '</div>';
+    }
+    return h + '</div>';
+  }
+
+  // --- ✏️ 外来一覧の編集 ---
+  function bindOutEdit() {
+    $('docNames').innerHTML = (MV.allNames || []).map(n => '<option value="' + esc(n) + '">').join('');
+    $('view').querySelectorAll('td.ed').forEach(td => td.onclick = () => editOutCell(td.dataset.c));
+    $('view').querySelectorAll('[data-clr]').forEach(b => b.onclick = async ev => {
+      ev.stopPropagation();
+      const d = +b.dataset.clr, locs = LOC === '船橋' ? ['船橋'] : ['西船', '市川'];
+      if (!await ask('🧹', MV.title + d + '日の ' + locs.join('・') + ' の外来を全部消しますか？\n（祝日・臨時休診の日用。当番は残ります）')) return;
+      await outCall(async () => { let m = ''; for (const l of locs) m = (await call('adminOutClearDay', TOKEN, l, MV.ym + '/' + String(d).padStart(2, '0'))).msg; return { msg: m }; });
+    });
+    $('view').querySelectorAll('[data-draft]').forEach(b => b.onclick = async () => {
+      const loc = b.dataset.draft;
+      const has = MV.out[loc].src === 'sheet';
+      if (!await ask('🪄', loc + ' ' + MV.title + ' の外来を、基本スケジュールから作りますか？' + (has ? '\n\n⚠️ もう入っている' + loc + 'の外来は全部置き換わります（当番は残ります）' : ''))) return;
+      await outCall(() => call('adminOutDraft', TOKEN, loc, MV.ym, has));
+    });
+  }
+  async function outCall(fn) {
+    loading(true);
+    try { const r = await fn(); MV = await call('adminMonthView', TOKEN, MV_YM); draw(); toast(r.msg); }
+    catch (e) { onErr(e); }
+    finally { loading(false); }
+  }
+  function editOutCell(c) {
+    const [kind, loc, d, ap, room] = c.split('|');
+    const cur = kind === 'duty' ? ((MV.duty[d] || {})[ap] || []) : (MV.out[loc].grid[d + '|' + ap + '|' + room] || []);
+    const day = MV.days[+d - 1];
+    const label = kind === 'duty' ? { 救急AM: '🚑 回復/救急 午前', 救急PM: '🚑 回復/救急 午後', 残り番: '残り番', 当直: '🌙 当直' }[ap] : loc + ' ' + (ap === 'AM' ? '午前' : '午後') + ' ' + room + '診';
+    const v = {};
+    [0, 1, 2].forEach(i => { v['n' + i] = cur[i] ? cur[i].name : ''; });
+    openForm('✏️ ' + day.d + '日(' + DOW[day.dow] + ') ' + label, [0, 1, 2].map(i => ({
+      name: 'n' + i, label: i === 0 ? '👨‍⚕️ 先生' : '👨‍⚕️ ' + (i + 1) + '人目（交代・2人体制のとき）', list: 'docNames', full: true,
+      hint: i === 0 ? '名前は候補から選べます。時間つきは「石井〜18時」「18時〜原口」のように。空にすると消えます' : '',
+    })), v, async out => {
+      const names = [out.n0, out.n1, out.n2].map(x => String(x || '').trim()).filter(Boolean);
+      const r = await call('adminOutSetCell', TOKEN, loc, MV.ym + '/' + String(d).padStart(2, '0'), kind, ap, room, names);
+      MV = await call('adminMonthView', TOKEN, MV_YM); draw(); toast(r.msg);
+    });
+  }
+
+  // --- 🖨️ 印刷：用紙をセットし、「1ページに収める」なら表を縮小 ---
+  const PAPER_MM = { A3: [297, 420], A4: [210, 297] };
+  function setPage() { $('pageStyle').textContent = '@page { size: ' + $('paper').value + '; margin: 8mm; }'; }
+  $('printBtn').onclick = () => {
+    const rep = $('report');
+    if (!rep) return;
+    setPage();
+    const [size, orient] = $('paper').value.split(' ');
+    let [w, h] = PAPER_MM[size];
+    if (orient === 'landscape') [w, h] = [h, w];
+    const px = mm => (mm - 18) * 96 / 25.4;   // 余白8mm×2＋ゆとり2mm を引いてpxに
+    // まず用紙の幅で組んで、はみ出し具合と高さを測る
+    rep.style.zoom = ''; rep.style.width = px(w) + 'px';
+    const tbl = rep.querySelector('table');
+    const sw = Math.max(rep.scrollWidth, tbl ? tbl.scrollWidth : 0), sh = rep.scrollHeight;
+    // 「1ページに収める」：幅も高さも収まる倍率（小さい表は最大1.5倍まで拡大）
+    // チェックなし：幅だけ用紙に合わせ、縦は複数ページ（見出し行は各ページに繰り返す）
+    const z = $('fit').checked ? Math.min(1.5, px(h) / sh, px(w) / sw) : Math.min(1, px(w) / sw);
+    let zz = z;
+    const apply = () => { rep.style.width = (px(w) / zz) + 'px'; rep.style.zoom = zz.toFixed(3); };   // 縮小後にちょうど用紙の幅になるように
+    apply();
+    // 組み直すと高さが変わるので、実際の高さを測って最大3回まで詰め直す
+    for (let i = 0; i < 3 && $('fit').checked; i++) {
+      const realH = rep.getBoundingClientRect().height;
+      if (realH <= px(h)) break;
+      zz = zz * px(h) / realH * 0.98;
+      apply();
+    }
+    // ★追加：PDFのファイル名は印刷するページのタイトルになるので、表の名前と年月に一時的に変える
+    const oldTitle = document.title;
+    document.title = printTitle();
+    setTimeout(() => {
+      window.print();
+      rep.style.zoom = ''; rep.style.width = '';
+      document.title = oldTitle;
+    }, 50);
+  };
+  // 例）ドクタースケジュール_2026年11月 ／ 外来一覧_船橋・病院_2026年11月 ／ 外来一覧_西船・市川_2026年11月
+  function printTitle() {
+    if (TAB === 'sched') return 'ドクタースケジュール_' + MV.title + '_' + scopeLabel();
+    return '外来一覧_' + (LOC === '船橋' ? '船橋・病院' : '西船・市川') + '_' + MV.title;
+  }
+
+  // ===== ★追加：📗 Excelダウンロード（ExcelJSをその場で読み込んで、画面と同じ内容の .xlsx を作る） =====
+  const EXCELJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+  function loadExcelJs() {
+    if (window.ExcelJS) return Promise.resolve();
+    return new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = EXCELJS_URL;
+      sc.onload = () => res();
+      sc.onerror = () => rej(new Error('Excel作成の部品を読み込めませんでした（ネットワークを確認してください）'));
+      document.head.appendChild(sc);
+    });
+  }
+  const XC = {   // 色（画面と合わせる）
+    head: 'FFE8F1FB', sat: 'FFEEF6FF', sun: 'FFFFF0F3', 休: 'FFD9DDE3', 学: 'FFFFD6D6', title: 'FF0B4F6C',
+    'loc-船橋': 'FF1E6FD9', 'loc-西船': 'FF15994A', 'loc-市川': 'FFD9730D', work: 'FF8854D0', duty: 'FF0FB9B1', night: 'FF4B4BB3',
+    red: 'FFD63031', blue: 'FF0984E3', gray: 'FF6B7280', line: 'FFC5D3E6', text: 'FF333333',
+  };
+  const xFill = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: argb } });
+  const xBox = () => {
+    const t = { style: 'thin', color: { argb: XC.line } };
+    return { top: t, left: t, bottom: t, right: t };
+  };
+  const xDayFill = day => day.dow === 0 || day.off ? XC.sun : (day.dow === 6 ? XC.sat : '');
+  const xDayColor = day => day.dow === 0 || day.off ? XC.red : (day.dow === 6 ? XC.blue : XC.text);
+  function xTitle(ws, text, nCols) {
+    ws.mergeCells(1, 1, 1, nCols);
+    const c = ws.getCell(1, 1);
+    c.value = text;
+    c.font = { bold: true, size: 14, color: { argb: XC.title } };
+    ws.mergeCells(2, 1, 2, nCols);
+    ws.getCell(2, 1).value = '出力 ' + MV.printedAt;
+    ws.getCell(2, 1).font = { size: 9, color: { argb: XC.gray } };
+  }
+  function xPage(ws, landscape, printRows) {
+    ws.pageSetup = {
+      paperSize: 8,   // A3
+      orientation: landscape ? 'landscape' : 'portrait',
+      fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
+      margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 },
+      printTitlesRow: printRows,
+    };
+  }
+  async function saveWb(wb, name) {
+    const buf = await wb.xlsx.writeBuffer();
+    const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast('📗 ' + name + ' をダウンロードしました');
+  }
+
+  // 🗓️ ドクタースケジュール：先生ごとに午前・午後の2行、日付が横（画面の「常勤のみ／全員」に合わせる）
+  function xSched(wb) {
+    const days = MV.days, docs = schedDoctors();
+    const ws = wb.addWorksheet('ドクタースケジュール', { views: [{ state: 'frozen', xSplit: 2, ySplit: 4 }] });
+    const nCols = days.length + 2;
+    xTitle(ws, 'ドクタースケジュール　' + MV.title + '（' + scopeLabel() + '）', nCols);
+    ws.getColumn(1).width = 12;
+    ws.getColumn(2).width = 5;
+    days.forEach((_, i) => { ws.getColumn(i + 3).width = 5.2; });
+    ws.getCell(3, 3).value = '船＝船橋　西＝西船　市＝市川　回＝回復期　救＝回復/救急　残＝残り番　当＝当直　休＝休み　学＝学会';
+    ws.getCell(3, 3).font = { size: 8, color: { argb: XC.gray } };
+    const hr = 4;
+    ws.getCell(hr, 1).value = '医師';
+    days.forEach((day, i) => {
+      const c = ws.getCell(hr, i + 3);
+      c.value = day.d + '\n' + DOW[day.dow];
+      c.font = { bold: true, size: 9, color: { argb: xDayColor(day) } };
+      if (xDayFill(day)) c.fill = xFill(xDayFill(day));
+    });
+    ws.getRow(hr).height = 26;
+    for (let c = 1; c <= nCols; c++) {
+      const cell = ws.getCell(hr, c);
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      cell.border = xBox();
+      if (c <= 2) { cell.fill = xFill(XC.head); cell.font = { bold: true, size: 9 }; }
+    }
+    let r = hr + 1;
+    docs.forEach(doc => {
+      ws.mergeCells(r, 1, r + 1, 1);
+      const nm = ws.getCell(r, 1);
+      nm.value = doc.name + (doc.team ? '\n' + doc.team : '');
+      nm.font = { bold: true, size: 10 };
+      nm.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      ['AM', 'PM'].forEach((ap, k) => {
+        const row = r + k;
+        const apc = ws.getCell(row, 2);
+        apc.value = ap === 'AM' ? '午前' : '午後';
+        apc.font = { size: 8, color: { argb: XC.gray } };
+        apc.alignment = { horizontal: 'center', vertical: 'middle' };
+        days.forEach((day, i) => {
+          const c = ws.getCell(row, i + 3);
+          const a = absOf(doc.id, day.d, ap);
+          const items = MV.cells[doc.id + '|' + day.d + '|' + ap] || [];
+          const fnt = x => ({ size: 9, bold: x.c !== 'work', color: { argb: XC[x.c] || XC.text } });
+          if (a) {
+            c.value = a.k;
+            c.fill = xFill(XC[a.k]);
+            c.font = { bold: true, size: 9, color: { argb: a.k === '学' ? 'FFC0392B' : 'FF4B5563' } };
+          } else {
+            if (items.length === 1) { c.value = items[0].t; c.font = fnt(items[0]); }
+            else if (items.length > 1) c.value = { richText: items.map((x, i) => ({ text: (i ? ' ' : '') + x.t, font: fnt(x) })) };
+            if (xDayFill(day)) c.fill = xFill(xDayFill(day));
+          }
+          c.alignment = { horizontal: 'center', vertical: 'middle', shrinkToFit: true };
+        });
+        ws.getRow(row).height = 16;
+      });
+      for (let row = r; row <= r + 1; row++) for (let c = 1; c <= nCols; c++) ws.getCell(row, c).border = xBox();
+      r += 2;
+    });
+    xPage(ws, true, hr + ':' + hr);
+  }
+
+  // 🏥 外来一覧：日が縦、施設×午前/午後×診察室が横（「船橋・病院」「西船・市川」を1ファイルの2シートに）
+  function xOutp(wb, key) {
+    const locs = key === '船橋' ? ['船橋'] : ['西船', '市川'];
+    const withDuty = key === '船橋';
+    const sheetName = key === '船橋' ? '船橋・病院' : '西船・市川';
+    const ws = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', xSplit: 2, ySplit: 5 }] });
+    const groups = [];
+    locs.forEach(l => ['AM', 'PM'].forEach(ap => groups.push({ loc: l, ap: ap, rooms: MV.out[l].rooms.length ? MV.out[l].rooms : [''] })));
+    const nCols = 2 + groups.reduce((s, g) => s + g.rooms.length, 0) + (withDuty ? 4 : 0);
+    xTitle(ws, '外来一覧　' + sheetName + '　' + MV.title, nCols);
+    const srcNote = locs.filter(l => MV.out[l].src === 'base').map(l => l + 'は確定表が無いため基本スケジュールから自動作成').join('／');
+    ws.mergeCells(3, 1, 3, nCols);
+    ws.getCell(3, 1).value = (srcNote ? '⚠️ ' + srcNote + '　' : '') + '赤字の取り消し線＝その日は不在（休＝休み、学＝学会）';
+    ws.getCell(3, 1).font = { size: 8, color: { argb: srcNote ? XC.red : XC.gray } };
+    const h1 = 4, h2 = 5;
+    ws.getColumn(1).width = 4.5;
+    ws.getColumn(2).width = 4;
+    ws.mergeCells(h1, 1, h2, 1); ws.getCell(h1, 1).value = '日';
+    ws.mergeCells(h1, 2, h2, 2); ws.getCell(h1, 2).value = '曜';
+    let col = 3;
+    groups.forEach(g => {
+      if (g.rooms.length > 1) ws.mergeCells(h1, col, h1, col + g.rooms.length - 1);
+      ws.getCell(h1, col).value = (locs.length > 1 ? g.loc + ' ' : '') + (g.ap === 'AM' ? '午前' : '午後');
+      g.rooms.forEach((rm, i) => { ws.getCell(h2, col + i).value = rm ? rm + '診' : '—'; ws.getColumn(col + i).width = 10; });
+      g.col = col;
+      col += g.rooms.length;
+    });
+    if (withDuty) {
+      ws.mergeCells(h1, col, h1, col + 1); ws.getCell(h1, col).value = '回復/救急';
+      ws.getCell(h2, col).value = '午前'; ws.getCell(h2, col + 1).value = '午後';
+      ws.mergeCells(h1, col + 2, h2, col + 2); ws.getCell(h1, col + 2).value = '残り番';
+      ws.mergeCells(h1, col + 3, h2, col + 3); ws.getCell(h1, col + 3).value = '当直';
+      for (let i = 0; i < 4; i++) ws.getColumn(col + i).width = 10;
+    }
+    for (let rr = h1; rr <= h2; rr++) for (let c = 1; c <= nCols; c++) {
+      const cell = ws.getCell(rr, c);
+      cell.fill = xFill(XC.head);
+      cell.font = { bold: true, size: 9 };
+      cell.border = xBox();
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    }
+    // 名前のリスト → セルの値（不在の先生は赤字＋取り消し線＋（休）（学））
+    const names = (list, d, ap, chkAbs) => {
+      const parts = (list || []).map(x => {
+        const a = chkAbs && x.did ? absOf(x.did, d, ap) : null;
+        return { text: x.name + (a ? '（' + a.k + '）' : ''), abs: !!a };
+      });
+      if (!parts.length) return null;
+      if (!parts.some(p => p.abs)) return parts.map(p => p.text).join('\n');
+      return { richText: parts.map((p, i) => ({ text: (i ? '\n' : '') + p.text, font: { size: 9, strike: p.abs, color: { argb: p.abs ? XC.red : XC.text } } })) };
+    };
+    MV.days.forEach((day, i) => {
+      const row = h2 + 1 + i, bg = xDayFill(day);
+      ws.getCell(row, 1).value = day.d;
+      ws.getCell(row, 2).value = DOW[day.dow];
+      groups.forEach(g => g.rooms.forEach((rm, k) => {
+        if (rm) ws.getCell(row, g.col + k).value = names(MV.out[g.loc].grid[day.d + '|' + g.ap + '|' + rm], day.d, g.ap, true);
+      }));
+      if (withDuty) {
+        const du = MV.duty[day.d] || { 救急AM: [], 救急PM: [], 残り番: [], 当直: [] };
+        ws.getCell(row, col).value = names(du.救急AM, day.d, 'AM', true);
+        ws.getCell(row, col + 1).value = names(du.救急PM, day.d, 'PM', true);
+        ws.getCell(row, col + 2).value = names(du.残り番, day.d, 'PM', true);
+        ws.getCell(row, col + 3).value = names(du.当直, day.d, 'PM', false);
+      }
+      let maxLines = 1;
+      for (let c = 1; c <= nCols; c++) {
+        const cell = ws.getCell(row, c);
+        const v = cell.value;
+        cell.border = xBox();
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        if (!(v && v.richText)) cell.font = { size: 9, bold: c <= 2, color: { argb: c <= 2 ? xDayColor(day) : XC.text } };
+        if (bg) cell.fill = xFill(bg);
+        const txt = v && v.richText ? v.richText.map(x => x.text).join('') : String(v == null ? '' : v);
+        maxLines = Math.max(maxLines, txt.split('\n').length);
+      }
+      ws.getRow(row).height = 13 * maxLines + 3;
+    });
+    // 休診・学会のまとめ（外来がある日）
+    const notes = {};
+    locs.forEach(l => Object.keys(MV.out[l].grid).forEach(k => {
+      const [d, ap] = k.split('|');
+      MV.out[l].grid[k].forEach(x => {
+        const a = x.did ? absOf(x.did, +d, ap) : null;
+        if (!a) return;
+        const n = (notes[x.name] = notes[x.name] || {});
+        const label = d + '日(' + DOW[MV.days[+d - 1].dow] + ')' + (a.half || '') + (a.k === '学' ? '学' : '');
+        n[d.padStart(2, '0') + label] = label;
+      });
+    }));
+    let nr = h2 + MV.days.length + 2;
+    if (Object.keys(notes).length) {
+      ws.getCell(nr, 1).value = '休診・学会（外来がある日）';
+      ws.getCell(nr, 1).font = { bold: true, size: 10 };
+      Object.keys(notes).forEach(n => {
+        nr++;
+        ws.mergeCells(nr, 1, nr, nCols);
+        ws.getCell(nr, 1).value = n + '：' + Object.keys(notes[n]).sort().map(k => notes[n][k]).join('・');
+        ws.getCell(nr, 1).font = { size: 9 };
+      });
+    }
+    xPage(ws, false, h1 + ':' + h2);
+  }
+
+  $('xlsxBtn').onclick = async () => {
+    if (!MV) return;
+    loading(true);
+    try {
+      await loadExcelJs();
+      const wb = new ExcelJS.Workbook();
+      wb.creator = 'ドクタースケジュール管理';
+      if (TAB === 'sched') {
+        if (!schedDoctors().length) throw new Error('表に出す先生がいません（「👥 全員」で試してください）');
+        xSched(wb);
+        await saveWb(wb, 'ドクタースケジュール_' + MV.title + '_' + scopeLabel() + '.xlsx');
+      } else {
+        xOutp(wb, '船橋');
+        xOutp(wb, '西市');
+        await saveWb(wb, '外来一覧_' + MV.title + '.xlsx');
+      }
+    } catch (e) { onErr(e); } finally { loading(false); }
+  };
+
+  // ===== ★追加：マスタ管理 =====
+  let MD = null;              // adminMasterGet の結果
+  let MSUB = 'doctors';       // 表示中のサブタブ
+  let BASE_DID = '';          // 基本スケジュールで選んでいる先生
+  let BASE_DATE = '';         // 週の表示の基準日（yyyy-mm-dd）
+  const WDAYS = ['月','火','水','木','金','土'];
+  const toInputDate = s => String(s || '').replace(/\//g, '-').slice(0, 10);
+  const fromInputDate = s => String(s || '').replace(/-/g, '/');
+
+  async function loadMaster() {
+    loading(true);
+    try { MD = await call('adminMasterGet', TOKEN); if (!BASE_DATE) BASE_DATE = toInputDate(MD.today); drawMaster(); }
+    catch (e) { onErr(e); }
+    finally { loading(false); }
+  }
+  function renderMaster() { if (!MD) return loadMaster(); drawMaster(); }
+
+  // 見出し名で値を取り出す
+  const val = (tbl, rowObj, name) => { const i = tbl.head.indexOf(name); return i === -1 ? '' : rowObj.v[i]; };
+  const rowObj = (tbl, r) => { const o = {}; tbl.head.forEach((h, i) => { o[h] = r.v[i]; }); return o; };
+  const doctorName = id => { const d = MD.doctors.rows.find(r => val(MD.doctors, r, 'ドクターID') === id); return d ? val(MD.doctors, d, '表示名') : id; };
+
+  function drawMaster() {
+    const subs = [['doctors','👨‍⚕️ ドクター'],['base','📅 基本スケジュール'],['kinmu','🏷️ 勤務種類'],['facility','🏥 施設・診察室'],['settings','🔧 設定']];
+    let h = '<div class="subtabs">' + subs.map(([k, l]) => '<button class="subtab' + (k === MSUB ? ' active' : '') + '" data-sub="' + k + '">' + l + '</button>').join('') +
+      '<button class="subtab" id="mReload" style="margin-left:auto">🔄 読み直す</button></div><div id="mview"></div>';
+    $('view').innerHTML = h;
+    $('view').querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { MSUB = b.dataset.sub; drawMaster(); });
+    $('mReload').onclick = loadMaster;
+    ({ doctors: drawDoctors, base: drawBase, kinmu: drawKinmu, facility: drawFacility, settings: drawSettings })[MSUB]();
+  }
+
+  // ---------- 入力フォーム（共通） ----------
+  // fields: [{name, label, type:'text'|'select'|'date'|'color'|'weeks'|'textarea', options:[], readonly, full, hint}]
+  function openForm(title, fields, values, onSave) {
+    $('fTitle').textContent = title;
+    $('fErr').textContent = '';
+    $('fBody').innerHTML = fields.map((f, i) => {
+      const v = values[f.name] == null ? '' : String(values[f.name]);
+      const id = 'ff' + i;
+      let input = '';
+      if (f.type === 'select') {
+        const opts = (f.options || []).slice();
+        if (v && !opts.some(o => (o.value != null ? o.value : o) === v)) opts.unshift(v);
+        input = '<select id="' + id + '"' + (f.readonly ? ' disabled' : '') + '>' + opts.map(o => {
+          const ov = o.value != null ? o.value : o, ol = o.label != null ? o.label : o;
+          return '<option value="' + esc(ov) + '"' + (ov === v ? ' selected' : '') + '>' + esc(ol) + '</option>';
+        }).join('') + '</select>';
+      } else if (f.type === 'weeks') {
+        const every = !v || v === '毎週';
+        const set = every ? [] : v.split(',');
+        input = '<div class="weeks" id="' + id + '"><label><input type="checkbox" value="毎週"' + (every ? ' checked' : '') + '> 毎週</label>' +
+          [1,2,3,4,5].map(n => '<label><input type="checkbox" value="' + n + '"' + (set.indexOf(String(n)) !== -1 ? ' checked' : '') + '> 第' + n + '</label>').join('') + '</div>';
+      } else if (f.type === 'textarea') {
+        input = '<textarea id="' + id + '" rows="2">' + esc(v) + '</textarea>';
+      } else {
+        const t = f.type === 'date' ? 'date' : (f.type === 'color' ? 'color' : 'text');
+        const vv = f.type === 'date' ? toInputDate(v) : (f.type === 'color' ? (v || '#dddddd') : v);
+        input = '<input type="' + t + '" id="' + id + '" value="' + esc(vv) + '"' + (f.readonly ? ' readonly' : '') + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') +
+          (f.list ? ' list="' + f.list + '" autocomplete="off"' : '') + '>';
+      }
+      return '<div class="' + (f.full ? 'full' : '') + '"><label>' + esc(f.label || f.name) + '</label>' + input + (f.hint ? '<div class="hint">' + esc(f.hint) + '</div>' : '') + '</div>';
+    }).join('');
+    // 週パターン：「毎週」と第n週は排他
+    $('fBody').querySelectorAll('.weeks').forEach(w => w.addEventListener('change', e => {
+      const boxes = [...w.querySelectorAll('input')];
+      if (e.target.value === '毎週' && e.target.checked) boxes.forEach(b => { if (b.value !== '毎週') b.checked = false; });
+      if (e.target.value !== '毎週' && e.target.checked) boxes[0].checked = false;
+      if (!boxes.some(b => b.checked)) boxes[0].checked = true;
+    }));
+    $('fmodal').classList.remove('hide');
+    const close = () => { $('fmodal').classList.add('hide'); $('fYes').onclick = $('fNo').onclick = null; };
+    $('fNo').onclick = close;
+    $('fYes').onclick = async () => {
+      const out = {};
+      fields.forEach((f, i) => {
+        const el = $('ff' + i);
+        if (f.type === 'weeks') {
+          const ch = [...el.querySelectorAll('input:checked')].map(b => b.value);
+          out[f.name] = ch.indexOf('毎週') !== -1 || !ch.length ? '毎週' : ch.join(',');
+        } else if (f.type === 'date') out[f.name] = fromInputDate(el.value);
+        else out[f.name] = el.value;
+      });
+      $('fYes').disabled = true; $('fErr').textContent = '';
+      try { await onSave(out); close(); }
+      catch (e) { $('fErr').textContent = '⚠️ ' + e.message; }
+      finally { $('fYes').disabled = false; }
+    };
+  }
+
+  async function saveAndReload(fn, ...args) {
+    loading(true);
+    try { const r = await call(fn, TOKEN, ...args); MD = await call('adminMasterGet', TOKEN); drawMaster(); toast(r.msg); }
+    finally { loading(false); }
+  }
+
+  // ---------- 👨‍⚕️ ドクター ----------
+  let DOC_Q = '', DOC_ALL = false;
+  function drawDoctors() {
+    const t = MD.doctors;
+    let rows = t.rows.filter(r => val(t, r, 'ドクターID') || val(t, r, '表示名'));
+    if (!DOC_ALL) rows = rows.filter(r => val(t, r, 'ドクターID') && String(val(t, r, '有効')).toUpperCase() !== 'FALSE');
+    if (DOC_Q) rows = rows.filter(r => (val(t, r, '表示名') + val(t, r, '医師名') + val(t, r, 'ドクターID') + val(t, r, 'チーム')).indexOf(DOC_Q) !== -1);
+    let h = '<div class="tools"><input type="text" class="grow" id="dq" placeholder="🔍 名前・チーム・IDで検索" value="' + esc(DOC_Q) + '">' +
+      '<label><input type="checkbox" id="dall"' + (DOC_ALL ? ' checked' : '') + '> 退職・ID無しも表示</label>' +
+      '<button class="add" id="dadd">＋ 先生を追加</button></div>';
+    h += '<table class="mt"><thead><tr><th>ID</th><th>表示名</th><th>医師名</th><th>チーム</th><th>雇用区分</th><th>社員番号</th><th>LINE WORKS</th><th>状態</th><th></th></tr></thead><tbody>' +
+      rows.map(r => {
+        const on = String(val(t, r, '有効')).toUpperCase() !== 'FALSE' && val(t, r, 'ドクターID');
+        return '<tr class="' + (on ? '' : 'off') + '"><td>' + esc(val(t, r, 'ドクターID') || '—') + '</td><td><b>' + esc(val(t, r, '表示名')) + '</b></td><td>' + esc(val(t, r, '医師名')) +
+          '</td><td>' + esc(val(t, r, 'チーム')) + '</td><td>' + esc(val(t, r, '雇用区分')) + '</td><td>' + esc(val(t, r, '社員番号') || '⚠️ 未登録') +
+          '</td><td>' + (val(t, r, 'アカウントID') ? '💬 あり' : '—') + '</td><td><span class="pill ' + (on ? 'on">在籍' : 'offp">停止') + '</span></td>' +
+          '<td style="white-space:nowrap"><button class="ibtn" data-ed="' + r.row + '">✏️ 編集</button>' +
+          (val(t, r, 'ドクターID') ? '<button class="ibtn sw" data-bs="' + esc(val(t, r, 'ドクターID')) + '">📅 予定</button>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+    $('mview').innerHTML = h;
+    $('dq').oninput = e => { DOC_Q = e.target.value.trim(); const pos = e.target.selectionStart; drawDoctors(); $('dq').focus(); $('dq').setSelectionRange(pos, pos); };
+    $('dall').onchange = e => { DOC_ALL = e.target.checked; drawDoctors(); };
+    $('dadd').onclick = () => editDoctor(null);
+    $('mview').querySelectorAll('[data-ed]').forEach(b => b.onclick = () => editDoctor(t.rows.find(r => r.row === +b.dataset.ed)));
+    $('mview').querySelectorAll('[data-bs]').forEach(b => b.onclick = () => { BASE_DID = b.dataset.bs; MSUB = 'base'; drawMaster(); });
+  }
+  function editDoctor(r) {
+    const t = MD.doctors;
+    const v = r ? rowObj(t, r) : { '有効': 'TRUE', '雇用区分': '常勤' };
+    const fields = [
+      { name: 'ドクターID', readonly: true, hint: r ? '' : '保存すると自動で振られます' },
+      { name: '表示名', hint: '外来表やDr. Contactで使う名前（例：高橋憲正）' },
+      { name: '医師名', label: '医師名（フル）' },
+      { name: 'チーム', type: 'select', options: [''].concat(MD.teams), hint: 'Dr. Contactのチーム。空だとアドレス帳に出ません' },
+      { name: 'アカウントID', label: 'LINE WORKS アカウント', placeholder: 'xxx@fff01' },
+      { name: '内線番号' },
+      { name: '社員番号', hint: 'スタッフブレインと同じ番号' },
+      { name: '雇用区分', type: 'select', options: ['常勤', '非常勤', '未確認'] },
+      { name: '新患ランク', type: 'select', options: ['', 'S', 'A', 'B', 'C', 'Z'] },
+      { name: '有効', type: 'select', options: [{ value: 'TRUE', label: '✅ 在籍' }, { value: 'FALSE', label: '⏸️ 停止（退職など）' }] },
+      { name: '承認者ID', label: '休み申請の承認者', placeholder: '空なら既定の承認者', full: true },
+      { name: '所属・備考', full: true },
+    ].filter(f => t.head.indexOf(f.name) !== -1);
+    openForm(r ? '✏️ ' + v['表示名'] + ' 先生' : '✨ 先生を追加', fields, v,
+      out => saveAndReload('adminMasterSave', 'doctors', r ? r.row : '', r ? v['ドクターID'] : '', out));
+  }
+
+  // ---------- 📅 基本スケジュール ----------
+  const B = name => BASE_HEAD_IDX[name];
+  let BASE_HEAD_IDX = {};
+  function baseRows() {
+    BASE_HEAD_IDX = {}; MD.base.head.forEach((h, i) => { BASE_HEAD_IDX[h] = i; });
+    return MD.base.rows.map(r => ({ row: r.row, o: rowObj(MD.base, r) }));
+  }
+  const kinmuName = code => { const k = MD.kinmu.rows.find(r => val(MD.kinmu, r, 'コード') === code); return k ? val(MD.kinmu, k, '名称') : code; };
+  const weeksLabel = w => !w || w === '毎週' ? '' : '第' + w + '週';
+  const activeOn = (o, ymd) => (!o['適用開始日'] || o['適用開始日'] <= ymd) && (!o['適用終了日'] || ymd <= o['適用終了日']);
+
+  function drawBase() {
+    const docs = MD.doctors.rows.filter(r => val(MD.doctors, r, 'ドクターID') && String(val(MD.doctors, r, '有効')).toUpperCase() !== 'FALSE');
+    if (!BASE_DID && docs.length) BASE_DID = val(MD.doctors, docs[0], 'ドクターID');
+    const all = baseRows().filter(x => x.o['ドクターID'] === BASE_DID);
+    const ymd = fromInputDate(BASE_DATE);
+    let h = '<div class="tools"><select id="bdoc" class="grow">' + docs.map(r => {
+        const id = val(MD.doctors, r, 'ドクターID');
+        return '<option value="' + esc(id) + '"' + (id === BASE_DID ? ' selected' : '') + '>👨‍⚕️ ' + esc(val(MD.doctors, r, '表示名')) + '（' + esc(val(MD.doctors, r, 'チーム') || '—') + '）</option>';
+      }).join('') + '</select>' +
+      '<label>📍 基準日 <input type="date" id="bdate" value="' + esc(BASE_DATE) + '"></label>' +
+      '<button class="add" id="badd">＋ コマを追加</button></div>';
+    // 週のグリッド
+    h += '<div class="wk"><div></div>' + WDAYS.map(d => '<div class="h' + (d === '土' ? ' sat' : '') + '">' + d + '</div>').join('');
+    ['AM', 'PM'].forEach(ap => {
+      h += '<div class="ap">' + (ap === 'AM' ? '☀️ 午前' : '🌇 午後') + '</div>';
+      WDAYS.forEach(d => {
+        const list = all.filter(x => x.o['曜日'] === d && (x.o['時間帯'] === ap || x.o['時間帯'] === '終日') && activeOn(x.o, ymd));
+        h += '<div class="c">' + list.map(x => {
+          const o = x.o, code = o['勤務コード'];
+          const cls = (['GA','FW','OP','KF'].indexOf(code) !== -1 ? code : 'other') + (o['施設'] ? ' loc-' + o['施設'] : '');
+          const main = (code === 'GA' ? '' : kinmuName(code) + ' ') + (o['施設'] || '') + (o['診察室'] ? ' ' + o['診察室'] + '診' : '');
+          const sub = [weeksLabel(o['週パターン']), (o['開始時刻'] || o['終了時刻']) ? (o['開始時刻'] || '') + '〜' + (o['終了時刻'] || '') : '',
+            o['適用終了日'] ? '〜' + o['適用終了日'].slice(5) + 'まで' : ''].filter(Boolean).join(' ');
+          return '<div class="slot ' + esc(cls) + '" data-be="' + x.row + '">' + esc(main.trim() || kinmuName(code)) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>';
+        }).join('') + '<button class="plus" data-bn="' + d + '|' + ap + '">＋</button></div>';
+      });
+    });
+    h += '</div>';
+    // 行の一覧（終了・予定も含む）
+    const sorted = all.slice().sort((a, b) => (WDAYS.indexOf(a.o['曜日']) - WDAYS.indexOf(b.o['曜日'])) || a.o['時間帯'].localeCompare(b.o['時間帯']) || String(a.o['適用開始日']).localeCompare(b.o['適用開始日']));
+    h += '<table class="mt"><thead><tr><th>行ID</th><th>曜日</th><th>時間</th><th>週</th><th>勤務</th><th>施設・診察室</th><th>時刻</th><th>適用期間</th><th>備考</th><th></th></tr></thead><tbody>' +
+      (sorted.length ? sorted.map(x => {
+        const o = x.o, now = activeOn(o, ymd), future = o['適用開始日'] > ymd;
+        return '<tr class="' + (now ? '' : 'off') + '"><td>' + esc(o['行ID']) + '</td><td>' + esc(o['曜日']) + '</td><td>' + esc(o['時間帯']) + '</td><td>' + esc(o['週パターン']) +
+          '</td><td>' + esc(kinmuName(o['勤務コード'])) + '</td><td>' + esc((o['施設'] || '') + (o['診察室'] ? ' ' + o['診察室'] + '診' : '')) +
+          '</td><td>' + esc((o['開始時刻'] || o['終了時刻']) ? (o['開始時刻'] || '') + '〜' + (o['終了時刻'] || '') : '') +
+          '</td><td>' + esc((o['適用開始日'] || '') + ' 〜 ' + (o['適用終了日'] || '')) + (future ? ' <span class="pill on">予定</span>' : (now ? '' : ' <span class="pill offp">終了</span>')) +
+          '</td><td>' + esc(o['備考']) + (o['要確認'] ? ' ⚠️' : '') + '</td><td style="white-space:nowrap">' +
+          '<button class="ibtn" data-be="' + x.row + '">✏️</button><button class="ibtn sw" data-bsw="' + x.row + '">🔁 切替</button>' +
+          (o['適用終了日'] ? '' : '<button class="ibtn warn" data-bend="' + x.row + '">⏹️ 終了</button>') +
+          '<button class="ibtn dang" data-bdel="' + x.row + '">🗑️</button></td></tr>';
+      }).join('') : '<tr><td colspan="10" style="text-align:center;color:var(--sub)">😊 まだコマがありません。「＋ コマを追加」から入れてください</td></tr>') + '</tbody></table>' +
+      '<p style="font-size:12px;color:var(--sub)">💡 「来月から担当が変わる」は 🔁 切替 を使うと、今の行を前日で終わらせて新しい行を作ります（履歴が残るので給与の確認にも使えます）。🗑️ は入力ミスの行を消すときだけ使ってください。</p>';
+    $('mview').innerHTML = h;
+    $('bdoc').onchange = e => { BASE_DID = e.target.value; drawBase(); };
+    $('bdate').onchange = e => { BASE_DATE = e.target.value || toInputDate(MD.today); drawBase(); };
+    $('badd').onclick = () => editBase(null, {});
+    const find = row => MD.base.rows.find(r => r.row === +row);
+    $('mview').querySelectorAll('[data-bn]').forEach(b => b.onclick = () => { const [d, ap] = b.dataset.bn.split('|'); editBase(null, { '曜日': d, '時間帯': ap }); });
+    $('mview').querySelectorAll('[data-be]').forEach(b => b.onclick = () => editBase(find(b.dataset.be)));
+    $('mview').querySelectorAll('[data-bsw]').forEach(b => b.onclick = () => switchBase(find(b.dataset.bsw)));
+    $('mview').querySelectorAll('[data-bend]').forEach(b => b.onclick = () => endBase(find(b.dataset.bend)));
+    $('mview').querySelectorAll('[data-bdel]').forEach(b => b.onclick = () => delBase(find(b.dataset.bdel)));
+  }
+
+  function baseFields(extraTop) {
+    const kin = MD.kinmu.rows.filter(r => val(MD.kinmu, r, '区分') === '勤務').map(r => ({ value: val(MD.kinmu, r, 'コード'), label: val(MD.kinmu, r, '名称') + '（' + val(MD.kinmu, r, 'コード') + '）' }));
+    const facs = [{ value: '', label: '—' }].concat(MD.facility.rows.map(r => ({ value: val(MD.facility, r, '施設コード'), label: val(MD.facility, r, '施設コード') + ' ' + val(MD.facility, r, '正式名称') })));
+    return (extraTop || []).concat([
+      { name: '曜日', type: 'select', options: ['月','火','水','木','金','土','日'] },
+      { name: '時間帯', type: 'select', options: ['AM','PM','終日'] },
+      { name: '週パターン', type: 'weeks', full: true, hint: '第何週だけのコマなら、その週にチェック' },
+      { name: '勤務コード', label: '勤務', type: 'select', options: kin },
+      { name: '施設', type: 'select', options: facs },
+      { name: '診察室', placeholder: '例 3', hint: '外来のときだけ' },
+      { name: '開始時刻', placeholder: '例 9:30', hint: '通常の時間なら空でOK' },
+      { name: '終了時刻', placeholder: '例 18:00' },
+      { name: '適用開始日', type: 'date' },
+      { name: '適用終了日', type: 'date', hint: '続くなら空のまま' },
+      { name: '備考', full: true },
+    ]);
+  }
+  function editBase(r, preset) {
+    const v = r ? rowObj(MD.base, r) : Object.assign({ '週パターン': '毎週', '勤務コード': 'GA', '適用開始日': fromInputDate(BASE_DATE) }, preset);
+    if (!r && v['施設'] === undefined) v['施設'] = '船橋';
+    openForm(r ? '✏️ ' + doctorName(v['ドクターID'] || BASE_DID) + ' 先生のコマ（' + v['行ID'] + '）' : '✨ ' + doctorName(BASE_DID) + ' 先生にコマを追加',
+      baseFields(), v, out => { out['ドクターID'] = r ? v['ドクターID'] : BASE_DID; return saveAndReload('adminBaseSave', 'save', r ? r.row : '', r ? v['行ID'] : '', out, ''); });
+  }
+  function nextMonth1() { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 1); }
+  function switchBase(r) {
+    const v = rowObj(MD.base, r);
+    const nm = nextMonth1();
+    v['切替日'] = nm.getFullYear() + '/' + String(nm.getMonth() + 1).padStart(2, '0') + '/01';
+    v['適用終了日'] = '';
+    openForm('🔁 ' + doctorName(v['ドクターID']) + ' 先生のコマを切り替え（' + v['行ID'] + '）',
+      [{ name: '切替日', label: '🔁 この日から新しい内容にする', type: 'date', full: true, hint: '今の行はこの前日で終了になります' }].concat(baseFields().filter(f => f.name !== '適用開始日')),
+      v, out => { const sd = out['切替日']; delete out['切替日']; out['ドクターID'] = v['ドクターID']; out['適用開始日'] = sd; return saveAndReload('adminBaseSave', 'switch', r.row, v['行ID'], out, sd); });
+  }
+  function endBase(r) {
+    const v = rowObj(MD.base, r);
+    openForm('⏹️ コマを終了（' + v['行ID'] + '）', [{ name: '適用終了日', label: 'この日まで（この日を含む）', type: 'date', full: true }],
+      { '適用終了日': MD.today }, out => saveAndReload('adminBaseSave', 'end', r.row, v['行ID'], out, ''));
+  }
+  async function delBase(r) {
+    const v = rowObj(MD.base, r);
+    if (!await ask('🗑️', v['行ID'] + '（' + v['曜日'] + ' ' + v['時間帯'] + ' ' + kinmuName(v['勤務コード']) + '）を削除しますか？\n入力ミスの行だけ消してください。担当が変わったときは「切替」を使います。')) return;
+    try { await saveAndReload('adminBaseSave', 'delete', r.row, v['行ID'], {}, ''); } catch (e) { onErr(e); }
+  }
+
+  // ---------- 🏷️ 勤務種類 ----------
+  function drawKinmu() {
+    const t = MD.kinmu;
+    const kubunEmo = { '休暇': '🌴', '勤務': '🩺', '当番': '🌙' };
+    let h = '<div class="tools"><span style="font-size:13px;color:var(--sub)">💡 「区分＝休暇」の行が、休み申請Botの種別ボタンになります（上から順）。</span><span style="flex:1"></span><button class="add" id="kadd">＋ 勤務種類を追加</button></div>';
+    h += '<table class="mt"><thead><tr><th>コード</th><th>名称</th><th>区分</th><th>既定施設</th><th>集計単位</th><th>給与出力項目名</th><th>承認</th><th>色</th><th>備考</th><th></th></tr></thead><tbody>' +
+      t.rows.filter(r => val(t, r, 'コード')).map(r => '<tr><td><b>' + esc(val(t, r, 'コード')) + '</b></td><td>' + esc(val(t, r, '名称')) + '</td><td>' + (kubunEmo[val(t, r, '区分')] || '') + ' ' + esc(val(t, r, '区分')) +
+        '</td><td>' + esc(val(t, r, '既定施設')) + '</td><td>' + esc(val(t, r, '集計単位')) + '</td><td>' + esc(val(t, r, '給与出力項目名') || '—') +
+        '</td><td>' + (String(val(t, r, '承認要否')).toUpperCase() === 'TRUE' ? '✅' : '') + '</td><td><span class="swatch" style="background:' + esc(val(t, r, '表示色') || '#fff') + '"></span></td><td>' + esc(val(t, r, '備考')) +
+        '</td><td><button class="ibtn" data-ke="' + r.row + '">✏️ 編集</button></td></tr>').join('') + '</tbody></table>';
+    $('mview').innerHTML = h;
+    $('kadd').onclick = () => editKinmu(null);
+    $('mview').querySelectorAll('[data-ke]').forEach(b => b.onclick = () => editKinmu(t.rows.find(r => r.row === +b.dataset.ke)));
+  }
+  function editKinmu(r) {
+    const t = MD.kinmu;
+    const v = r ? rowObj(t, r) : { '区分': '休暇', '集計単位': '日', '承認要否': 'TRUE', '表示色': '#BFBFBF' };
+    const facs = [''].concat(MD.facility.rows.map(x => val(MD.facility, x, '施設コード')));
+    openForm(r ? '✏️ 勤務種類 ' + v['コード'] : '✨ 勤務種類を追加', [
+      { name: 'コード', readonly: !!r, hint: r ? 'コードは変えられません（申請履歴と紐付いているため）' : '英大文字2文字くらい（例 NK）' },
+      { name: '名称' },
+      { name: '区分', type: 'select', options: ['休暇', '勤務', '当番'] },
+      { name: '既定施設', type: 'select', options: facs },
+      { name: '集計単位', type: 'select', options: ['日', '回', 'コマ'] },
+      { name: '給与出力項目名', hint: '空なら勤務集計のCSVに出さない' },
+      { name: '承認要否', type: 'select', options: ['TRUE', 'FALSE'] },
+      { name: '表示色', type: 'color' },
+      { name: '備考', full: true },
+    ].filter(f => t.head.indexOf(f.name) !== -1), v,
+      out => saveAndReload('adminMasterSave', 'kinmu', r ? r.row : '', r ? v['コード'] : '', out));
+  }
+
+  // ---------- 🏥 施設・診察室 ----------
+  function drawFacility() {
+    const t = MD.facility;
+    let h = '<div class="tools"><span style="font-size:13px;color:var(--sub)">💡 診察室番号は外来一覧の列の並びに使います（カンマ区切り）。</span><span style="flex:1"></span><button class="add" id="fadd">＋ 施設を追加</button></div>';
+    h += '<table class="mt"><thead><tr><th>施設コード</th><th>正式名称</th><th>診察室番号</th><th></th></tr></thead><tbody>' +
+      t.rows.filter(r => val(t, r, '施設コード')).map(r => '<tr><td><b>🏥 ' + esc(val(t, r, '施設コード')) + '</b></td><td>' + esc(val(t, r, '正式名称')) + '</td><td>' +
+        (val(t, r, '診察室番号') ? val(t, r, '診察室番号').split(/[,、\s]+/).map(x => '<span class="pill on" style="margin:1px">' + esc(x) + '診</span>').join('') : '—') +
+        '</td><td><button class="ibtn" data-fe="' + r.row + '">✏️ 編集</button></td></tr>').join('') + '</tbody></table>';
+    $('mview').innerHTML = h;
+    $('fadd').onclick = () => editFacility(null);
+    $('mview').querySelectorAll('[data-fe]').forEach(b => b.onclick = () => editFacility(t.rows.find(r => r.row === +b.dataset.fe)));
+  }
+  function editFacility(r) {
+    const t = MD.facility;
+    const v = r ? rowObj(t, r) : {};
+    openForm(r ? '✏️ 施設 ' + v['施設コード'] : '✨ 施設を追加', [
+      { name: '施設コード', readonly: !!r, hint: r ? 'コードは変えられません（スケジュールと紐付いているため）' : '短い名前（例 両国）' },
+      { name: '正式名称' },
+      { name: '診察室番号', full: true, placeholder: '1,2,3,4,5', hint: 'カンマ区切り' },
+    ], v, out => saveAndReload('adminMasterSave', 'facility', r ? r.row : '', r ? v['施設コード'] : '', out));
+  }
+
+  // ---------- 🔧 設定 ----------
+  const SET_EMO = { DEFAULT_APPROVER: '✅', ADMIN_ACCOUNTS: '🛡️', SUBSTITUTE_STAFF: '🚑', OUTPATIENT_NOTIFY: '📢', REQUEST_LEAD_DAYS: '⏳', MAX_RANGE_DAYS: '📏', CANCEL_APPROVER: '🗑️', CLOSED_UNTIL: '🔒' };
+  function drawSettings() {
+    // ★追加：Dr. Contactのチーム一覧（設定シートA〜D列）
+    let h = '<div class="tools"><b style="font-size:15px">👥 Dr. Contactのチーム</b><span style="font-size:12px;color:var(--sub)">アドレス帳のボタンの並び・絵文字・表示/非表示</span><span style="flex:1"></span><button class="add" id="tadd">＋ チームを追加</button></div>' +
+      '<table class="mt" style="margin-bottom:18px"><thead><tr><th>絵文字</th><th>チーム名</th><th>外来表示</th><th>アドレス帳に表示</th><th></th></tr></thead><tbody>' +
+      (MD.teamRows || []).map(t => '<tr><td style="font-size:20px">' + esc(t.emoji) + '</td><td><b>' + esc(t.name) + '</b></td><td>' + (t.gairai ? '✅' : '—') + '</td><td>' + (t.address ? '✅' : '—') +
+        '</td><td><button class="ibtn" data-te="' + t.row + '">✏️ 編集</button></td></tr>').join('') + '</tbody></table>';
+    h += '<div class="tools"><b style="font-size:15px">🔧 Botの設定</b></div>';
+    h += '<p style="font-size:12px;color:var(--sub);margin:0 0 10px">💡 アカウントはカンマ区切りで複数入れられます。保存するとすぐBotに反映されます。</p>';
+    h += MD.settings.map(s => '<div class="set-row"><b>' + (SET_EMO[s.key] || '🔧') + ' ' + esc(s.key) + '<small>' + esc(s.note) + '</small></b>' +
+      '<input type="text" id="set_' + s.row + '" value="' + esc(s.value) + '"><button class="ibtn" data-ss="' + s.row + '" data-key="' + esc(s.key) + '">💾 保存</button></div>').join('');
+    $('mview').innerHTML = h;
+    const editTeam = t => openForm(t ? '✏️ チーム「' + t.name + '」' : '✨ チームを追加', [
+      { name: 'センター名', label: 'チーム名', readonly: !!t, hint: t ? 'チーム名はドクターマスタのチーム欄と紐付いているので変えられません' : '' },
+      { name: '絵文字', placeholder: '🦴' },
+      { name: '外来表示', type: 'select', options: [{ value: '◯', label: '✅ 表示する' }, { value: '', label: '— しない' }] },
+      { name: 'アドレス表示', label: 'アドレス帳に表示', type: 'select', options: [{ value: '◯', label: '✅ 表示する' }, { value: '', label: '— しない' }] },
+    ], t ? { 'センター名': t.name, '絵文字': t.emoji, '外来表示': t.gairai ? '◯' : '', 'アドレス表示': t.address ? '◯' : '' } : { '外来表示': '◯', 'アドレス表示': '◯' },
+      out => saveAndReload('adminTeamSave', t ? t.row : '', out));
+    $('tadd').onclick = () => editTeam(null);
+    $('mview').querySelectorAll('[data-te]').forEach(b => b.onclick = () => editTeam(MD.teamRows.find(t => t.row === +b.dataset.te)));
+    $('mview').querySelectorAll('[data-ss]').forEach(b => b.onclick = async () => {
+      try { await saveAndReload('adminSettingSave', +b.dataset.ss, b.dataset.key, $('set_' + b.dataset.ss).value); } catch (e) { onErr(e); }
+    });
+  }
+
+  // ===== ★追加：休みの代理登録（承認済みとして登録） =====
+  function proxyLeave() {
+    const t = new Date(), ymdT = t.getFullYear() + '/' + String(t.getMonth() + 1).padStart(2, '0') + '/' + String(t.getDate()).padStart(2, '0');
+    openForm('🌴 休みを代理で登録（承認済みになります）', [
+      { name: 'did', label: '👨‍⚕️ 先生', type: 'select', options: [{ value: '', label: '選んでください' }].concat(DATA.doctors.map(d => ({ value: d.id, label: d.name }))), full: true },
+      { name: 'code', label: '種別', type: 'select', options: DATA.kinmu.map(k => ({ value: k.code, label: k.name })) },
+      { name: 'ampm', label: '時間帯', type: 'select', options: ['終日', 'AM', 'PM'] },
+      { name: 'from', label: '開始日', type: 'date' },
+      { name: 'to', label: '終了日', type: 'date', hint: '1日だけなら開始日と同じ' },
+      { name: 'sub', label: '外来の代診（外来がある日のみ使われます）', type: 'select', options: ['未定', '休診', '院内で手配済み', '業者に手配依頼'] },
+      { name: 'subDoctor', label: '代診の先生（院内のとき）', list: 'docNamesAll' },
+      { name: 'comment', label: 'コメント', full: true, placeholder: '電話で連絡あり など' },
+    ], { from: ymdT, to: ymdT, ampm: '終日', code: (DATA.kinmu[0] || {}).code }, async out => {
+      if (!out.did) throw new Error('先生を選んでください');
+      if (out.to && out.to < out.from) throw new Error('終了日が開始日より前です');
+      const r = await call('adminProxyLeave', TOKEN, out);
+      await load(); toast(r.msg);
+    });
+    let dl = $('docNamesAll');
+    if (!dl) { dl = document.createElement('datalist'); dl.id = 'docNamesAll'; document.body.appendChild(dl); }
+    dl.innerHTML = DATA.doctors.map(d => '<option value="' + esc(d.name) + '">').join('');
+  }
+
+  // ===== ★追加：🗓️ 月の準備（休診日のまとめ登録・休日表Excelの取り込み） =====
+  let PREP = null, PREP_YM = '', PREP_SEL = null, IMP = null;
+  function renderPrep() {
+    if (!PREP_YM) { const d = new Date(); d.setMonth(d.getMonth() + 1); PREP_YM = d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0'); }   // 既定は来月
+    if (!PREP || PREP.ym !== PREP_YM) return loadPrep();
+    drawPrep();
+  }
+  async function loadPrep(keepImport) {
+    loading(true);
+    try {
+      PREP = await call('adminPrepGet', TOKEN, PREP_YM);
+      PREP_SEL = {};
+      const anyReg = PREP.days.some(x => x.registered || x.legacy);
+      PREP.days.forEach(x => { PREP_SEL[x.d] = anyReg ? (x.registered || x.legacy) : x.suggest; });
+      if (!keepImport) IMP = null;
+      drawPrep();
+    } catch (e) { onErr(e); } finally { loading(false); }
+  }
+  function drawPrep() {
+    const p = PREP;
+    const nSel = Object.keys(PREP_SEL).filter(d => PREP_SEL[d]).length;
+    const nReg = p.days.filter(x => x.registered).length, nLeg = p.days.filter(x => x.legacy && !x.registered).length;
+    let h = '<div class="tools"><button class="mbtn" id="prPrev">◀ 前の月</button><span class="month" style="font-size:20px;font-weight:800;min-width:150px;text-align:center">🗓️ ' +
+      esc(p.title) + '</span><button class="mbtn" id="prNext">次の月 ▶</button><span style="flex:1"></span></div>';
+    h += '<p class="prep-note">💡 新しい月はこの順番で準備します：<b>① 休診日を登録</b> → <b>② 休日表Excelを取り込む</b> → 🏥外来一覧で外来・当番を入れる（🪄下書き・✏️編集モード）</p>';
+
+    // ① 休診日
+    h += '<div class="prep-box"><h3>① 休診日をまとめて登録 <small>選んだ日は、在籍の先生 ' + p.activeCount + '人 全員が「休日」になります</small></h3>';
+    h += '<div class="prep-status">' + (nReg ? '✅ 登録済み ' + nReg + '日' : (nLeg ? '📄 以前の取り込みで ' + nLeg + '日 入っています（登録し直すと新しい形に置き換わります）' : '⚪ まだ登録されていません')) + '</div>';
+    h += '<div class="cal">' + DOW.map((w, i) => '<div class="cal-h' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '">' + w + '</div>').join('');
+    for (let i = 0; i < p.days[0].dow; i++) h += '<div></div>';
+    p.days.forEach(x => {
+      const cls = ['cal-d', PREP_SEL[x.d] ? 'sel' : '', x.dow === 0 || x.holiday ? 'sun' : x.dow === 6 ? 'sat' : ''].join(' ');
+      h += '<button class="' + cls + '" data-pd="' + x.d + '"><b>' + x.d + '</b>' +
+        (x.holiday ? '<small>' + esc(x.holiday) + '</small>' : '') +
+        (x.registered ? '<i>登録済</i>' : x.legacy ? '<i>以前の分</i>' : '') + '</button>';
+    });
+    h += '</div>';
+    h += '<div class="tools" style="margin-top:10px"><button class="mbtn" id="prSuggest">🎌 土日祝・年末年始を選ぶ</button>' +
+      '<button class="mbtn" id="prClear">↩️ 全部外す</button>' +
+      (IMP && IMP.grayDays.length ? '<button class="mbtn" id="prGray">🎨 Excelのグレーの日（' + IMP.grayDays.length + '日）を選ぶ</button>' : '') +
+      '<span style="flex:1"></span><button class="add" id="prSave">💾 休診日を登録（' + nSel + '日）</button></div>';
+    h += '<p class="prep-note">※ 臨時の休診（職員研修会など）は日付を押して追加してください。選ばなかった日は休診日から外れます。Botの休み申請はそのまま残ります。</p></div>';
+
+    // ② 休日表Excel
+    h += '<div class="prep-box"><h3>② 休日表Excelを取り込む <small>紫＝年休など（休日）・赤＝学会・出張（学会）。先生ごとの2行は 上＝午前／下＝午後</small></h3>';
+    h += '<div class="prep-status">' + (p.imported ? '✅ 取り込み済み ' + p.imported + '件' : '⚪ まだ取り込まれていません') +
+      (p.legacyPersonal ? '　📄 以前のCSV取り込み分 ' + p.legacyPersonal + '件' : '') + (p.requests ? '　🤖 Botの申請 ' + p.requests + '件' : '') + '</div>';
+    h += '<div class="tools"><label class="add" style="cursor:pointer">📂 Excelを選ぶ<input type="file" id="prFile" accept=".xlsx" style="display:none"></label>';
+    if (IMP) h += '<span>📄 ' + esc(IMP.fileName) + '</span><select id="prSheet">' + IMP.sheets.map((s, i) => '<option value="' + i + '"' + (i === IMP.sheetIdx ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select>';
+    h += '</div>';
+    if (IMP) h += impPreviewHtml();
+    h += '</div>';
+    $('view').innerHTML = h;
+
+    const shift = n => { const [y, m] = PREP_YM.split('/').map(Number); const d = new Date(y, m - 1 + n, 1); PREP_YM = d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0'); loadPrep(); };
+    $('prPrev').onclick = () => shift(-1); $('prNext').onclick = () => shift(1);
+    document.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => { PREP_SEL[b.dataset.pd] = !PREP_SEL[b.dataset.pd]; drawPrep(); });
+    $('prSuggest').onclick = () => { p.days.forEach(x => { PREP_SEL[x.d] = x.suggest; }); drawPrep(); };
+    $('prClear').onclick = () => { p.days.forEach(x => { PREP_SEL[x.d] = false; }); drawPrep(); };
+    if ($('prGray')) $('prGray').onclick = () => { p.days.forEach(x => { PREP_SEL[x.d] = IMP.grayDays.indexOf(x.d) !== -1; }); drawPrep(); };
+    $('prSave').onclick = async () => {
+      const days = Object.keys(PREP_SEL).filter(d => PREP_SEL[d]).map(Number).sort((a, b) => a - b);
+      if (!await ask('🗓️', p.title + ' の休診日を ' + days.length + '日 登録しますか？\n' + days.join('・') + '日\n在籍の先生全員が「休日」になります。')) return;
+      loading(true);
+      try { const r = await call('adminMassOffSave', TOKEN, PREP_YM, days); toast(r.msg); MV = null; await loadPrep(true); } catch (e) { onErr(e); } finally { loading(false); }
+    };
+    $('prFile').onchange = ev => { const f = ev.target.files[0]; if (f) readHolidayXlsx(f); };
+    if ($('prSheet')) $('prSheet').onchange = () => parseHolidaySheet(+$('prSheet').value);
+    if (IMP) bindImp();
+  }
+
+  // --- 休日表Excelを読む（ExcelJSでセルの塗りつぶし色を見る） ---
+  async function readHolidayXlsx(file) {
+    loading(true);
+    try {
+      await loadExcelJs();
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await file.arrayBuffer());
+      const sheets = wb.worksheets.map(ws => ws.name);
+      const [y, m] = PREP_YM.split('/').map(Number);
+      // 月に合うシートを探す（例：2026.12／12月）。無ければいちばん右のシート
+      const clean = n => n.replace(/\s/g, '');
+      let idx = sheets.findIndex(n => [y + '.' + m, y + '.' + String(m).padStart(2, '0'), y + '年' + m + '月'].indexOf(clean(n)) !== -1);
+      if (idx === -1) idx = sheets.findIndex(n => new RegExp('(^|[^0-9])' + m + '月').test(n));
+      if (idx === -1) idx = sheets.length - 1;
+      IMP = { wb: wb, fileName: file.name, sheets: sheets, sheetIdx: idx };
+      await parseHolidaySheet(idx, true);
+    } catch (e) { IMP = null; onErr(e); } finally { loading(false); }
+  }
+
+  // 塗りつぶし色 → '休日' / '学会' / 'gray'（休診日の色） / ''（塗りなし） / '?'（知らない色）
+  function fillKind(cell) {
+    const f = cell && cell.fill;
+    if (!f || f.type !== 'pattern' || !f.pattern || f.pattern === 'none' || !f.fgColor) return '';
+    const c = f.fgColor;
+    if (c.argb) {
+      const hex = c.argb.slice(-6), r = parseInt(hex.slice(0, 2), 16), g = parseInt(hex.slice(2, 4), 16), b = parseInt(hex.slice(4, 6), 16);
+      if (r > 245 && g > 245 && b > 245) return '';
+      if (r > 180 && g < 110 && b < 110) return '学会';
+      if (Math.abs(r - g) < 18 && Math.abs(g - b) < 18) return 'gray';
+      if (b > g + 20 && r > g) return '休日';
+      return '?';
+    }
+    if (c.theme !== undefined) {
+      if ((c.theme === 0 || c.theme === 2) && (c.tint || 0) < 0) return 'gray';
+      if (c.theme === 0 && !c.tint) return '';
+      if (c.theme === 7) return '休日';
+      return '?';
+    }
+    if (c.indexed !== undefined) {
+      if (c.indexed === 10 || c.indexed === 2) return '学会';
+      if (c.indexed === 64 || c.indexed === 9 || c.indexed === 1) return '';
+      return '?';
+    }
+    return '?';
+  }
+  const cellText = v => {
+    if (v == null) return '';
+    if (typeof v === 'object') { if (v.richText) return v.richText.map(x => x.text).join(''); if (v.result != null) return String(v.result); if (v instanceof Date) return ''; }
+    return String(v).trim();
+  };
+
+  // 結合セルの2行目以降は空として読む（ExcelJSは結合セルのどこを読んでも先頭の値を返すため）
+  const ownText = cell => (cell.isMerged && cell.master && cell.master.address !== cell.address) ? '' : cellText(cell.value);
+
+  async function parseHolidaySheet(idx, fromRead) {
+    if (!fromRead) loading(true);
+    try {
+      const ws = IMP.wb.worksheets[idx];
+      IMP.sheetIdx = idx;
+      const warn = [];
+      // 日付の行（1,2,3… が横に並ぶ行）を探す
+      let dayRow = 0, dayCols = {};
+      for (let r = 1; r <= 8 && !dayRow; r++) {
+        const map = {};
+        ws.getRow(r).eachCell({ includeEmpty: false }, (cell, c) => { const t = cellText(cell.value); if (/^\d{1,2}$/.test(t)) map[c] = +t; });
+        const cs = Object.keys(map).map(Number).sort((a, b) => a - b);
+        if (cs.length >= 28 && map[cs[0]] === 1) { dayRow = r; dayCols = map; }
+      }
+      if (!dayRow) throw new Error('日付（1〜31）が横に並んだ行が見つかりませんでした。休日表のシートを選んでください。');
+      const cols = Object.keys(dayCols).map(Number).sort((a, b) => a - b);
+      const nameCol = cols[0] - 1;
+      const [y, m] = PREP_YM.split('/').map(Number);
+      const nDays = new Date(y, m, 0).getDate();
+      // 表の年月（B1などに日付が入っていれば）と、選んでいる月が合っているか
+      const head = ws.getRow(1).getCell(nameCol).value;
+      let hd = head instanceof Date ? head : (typeof head === 'number' && head > 40000 ? new Date(Math.round((head - 25569) * 86400000)) : null);
+      if (hd && (hd.getUTCFullYear() !== y || hd.getUTCMonth() + 1 !== m)) warn.push('⚠️ この表は ' + hd.getUTCFullYear() + '年' + (hd.getUTCMonth() + 1) + '月 のようです。選んでいる月（' + PREP.title + '）と違います。');
+      if (cols.length !== nDays) warn.push('⚠️ 表の日数（' + cols.length + '日）が ' + PREP.title + ' の日数（' + nDays + '日）と違います。');
+
+      const people = [], grayCount = {}, unknown = {};
+      const lastRow = ws.rowCount;
+      for (let r = dayRow + 1; r <= lastRow; r++) {
+        const nm = ownText(ws.getRow(r).getCell(nameCol)).replace(/[\s　]+/g, '');
+        if (!nm || /^(学会|出張|メモ|備考)$/.test(nm) || /^\d+$/.test(nm)) continue;
+        const nextName = ownText(ws.getRow(r + 1).getCell(nameCol));
+        const pmRow = nextName ? r : r + 1;   // 次の行に名前が無ければ、その行が午後
+        const items = [];
+        cols.forEach(c => {
+          const d = dayCols[c];
+          if (d > nDays) return;
+          const am = fillKind(ws.getRow(r).getCell(c)), pm = fillKind(ws.getRow(pmRow).getCell(c));
+          if (am === 'gray' || pm === 'gray') { grayCount[d] = (grayCount[d] || 0) + 1; return; }
+          if (am === '?' || pm === '?') unknown[nm + ' ' + d + '日'] = true;
+          const a = am === '?' ? '休日' : am, p2 = pm === '?' ? '休日' : pm;
+          if (!a && !p2) return;
+          const kind = a === '学会' || p2 === '学会' ? '学会' : '休日';
+          items.push({ d: d, kind: kind, half: a && p2 ? '' : (a ? 'AM' : 'PM'), unsure: am === '?' || pm === '?' });
+        });
+        people.push({ raw: nm, items: items });
+        if (pmRow !== r) r++;
+      }
+      if (!people.length) throw new Error('先生の名前の列が読めませんでした。');
+      const nPeople = people.length;
+      IMP.grayDays = Object.keys(grayCount).map(Number).filter(d => grayCount[d] >= nPeople * 0.5).sort((a, b) => a - b);
+      if (Object.keys(unknown).length) warn.push('🎨 知らない色のマスがありました（年休として読んでいます）：' + Object.keys(unknown).slice(0, 8).join('、') + (Object.keys(unknown).length > 8 ? ' ほか' : ''));
+      const map = await call('adminHolidayResolve', TOKEN, people.map(x => x.raw));
+      people.forEach(x => { x.did = map[x.raw] || ''; });
+      IMP.people = people; IMP.warn = warn; IMP.replace = PREP.legacyPersonal > 0;
+      drawPrep();
+    } catch (e) { onErr(e); } finally { if (!fromRead) loading(false); }
+  }
+
+  function impPreviewHtml() {
+    if (!IMP.people) return '';
+    const opts = '<option value="">（取り込まない）</option>' + PREP.doctors.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + (d.full && d.full !== d.name ? '（' + esc(d.full) + '）' : '') + '</option>').join('');
+    const withItems = IMP.people.filter(x => x.items.length);
+    const total = withItems.reduce((s, x) => s + (x.did ? x.items.length : 0), 0);
+    const nUnmatched = withItems.filter(x => !x.did).length;
+    let h = (IMP.warn || []).map(w => '<div class="prep-warn">' + esc(w) + '</div>').join('');
+    h += '<div class="prep-status">👥 先生 ' + IMP.people.length + '人を読みました。休みのある先生 ' + withItems.length + '人・' + total + '件を取り込みます' +
+      (nUnmatched ? '　<span style="color:var(--red)">⚠️ 名前がマスタと合わない先生が ' + nUnmatched + '人います（下で選んでください）</span>' : '') + '</div>';
+    if (!withItems.length) return h + '<div class="empty"><span class="big">🌴</span>この月の休み（紫・赤のマス）はありませんでした</div>';
+    const fmt = it => it.d + '日' + (it.half === 'AM' ? '午前' : it.half === 'PM' ? '午後' : '') + (it.unsure ? '❓' : '');
+    h += '<table class="mt"><thead><tr><th>休日表の名前</th><th>ドクターマスタの先生</th><th>🌴 休日</th><th>🎓 学会</th></tr></thead><tbody>' +
+      withItems.map((x, i) => '<tr' + (x.did ? '' : ' class="prep-ng"') + '><td><b>' + esc(x.raw) + '</b></td>' +
+        '<td><select data-imp="' + IMP.people.indexOf(x) + '">' + opts.replace('value="' + esc(x.did) + '"', 'value="' + esc(x.did) + '" selected') + '</select></td>' +
+        '<td>' + x.items.filter(it => it.kind === '休日').map(fmt).join('・') + '</td>' +
+        '<td>' + x.items.filter(it => it.kind === '学会').map(fmt).join('・') + '</td></tr>').join('') + '</tbody></table>';
+    h += '<div class="tools" style="margin-top:10px">' +
+      (PREP.legacyPersonal ? '<label><input type="checkbox" id="prReplace"' + (IMP.replace ? ' checked' : '') + '> 以前のCSV取り込み分（' + PREP.legacyPersonal + '件）を消して入れ直す</label>' : '') +
+      '<span style="flex:1"></span><button class="add" id="prImport">📥 ' + total + '件を取り込む</button></div>';
+    h += '<p class="prep-note">※ 何度取り込んでも二重になりません（この月の休日表の分は毎回入れ直し）。休診日として登録済みの日の分は省きます。Botの休み申請はそのまま残ります。</p>';
+    return h;
+  }
+  function bindImp() {
+    document.querySelectorAll('[data-imp]').forEach(s => s.onchange = () => { IMP.people[+s.dataset.imp].did = s.value; drawPrep(); });
+    if ($('prReplace')) $('prReplace').onchange = e => { IMP.replace = e.target.checked; };
+    if ($('prImport')) $('prImport').onclick = async () => {
+      const entries = [];
+      IMP.people.forEach(x => { if (x.did) x.items.forEach(it => entries.push({ did: x.did, d: it.d, half: it.half, kind: it.kind })); });
+      if (!entries.length) return toast('取り込む休みがありません');
+      if (!await ask('📥', PREP.title + ' の休日表を ' + entries.length + '件 取り込みますか？')) return;
+      loading(true);
+      try {
+        const r = await call('adminHolidayImport', TOKEN, PREP_YM, entries, !!IMP.replace);
+        toast(r.msg); IMP = null; MV = null; await loadPrep();
+      } catch (e) { onErr(e); } finally { loading(false); }
+    };
+  }
+
+  // ===== 📊 勤務集計（★名前を「給与集計」→「勤務集計」に変更） =====
+  let PAY = null, PAY_YM = '';
+  function renderPay() {
+    if (!PAY_YM) { const d = new Date(); d.setMonth(d.getMonth() - 1); PAY_YM = d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0'); }   // 既定は先月
+    if (!PAY || PAY.ym !== PAY_YM) return loadPay();
+    drawPay();
+  }
+  async function loadPay() {
+    loading(true);
+    try { PAY = await call('adminPayroll', TOKEN, PAY_YM); drawPay(); } catch (e) { onErr(e); } finally { loading(false); }
+  }
+  function drawPay() {
+    const p = PAY;
+    const closed = p.closed && p.ym <= p.closed;
+    let h = '<div class="tools"><button class="mbtn" id="pPrev">◀ 前の月</button><span class="month" style="font-size:20px;font-weight:800;min-width:150px;text-align:center">📊 ' +
+      esc(p.ym.replace('/', '年')) + '月</span><button class="mbtn" id="pNext">次の月 ▶</button>' +
+      '<span style="flex:1"></span>' + (closed ? '<span class="pill offp">🔒 締め済み</span>' : '<button class="mbtn" id="pClose">🔒 この月を締める</button>') +
+      '<button class="add" id="pCsv">⬇️ CSVダウンロード（Shift_JIS）</button></div>';
+    h += '<p style="font-size:12px;color:var(--sub);margin:0 0 10px">💡 1か月の毎日を「📅勤務／🌴休み（有給など）／🛌公休」に振り分けています。<b>勤務＋休み＋公休＝' + p.nDays + '日</b>（右端の✅で確認）。<br>' +
+      '🩺 外来コマ＝外来に入っている午前・午後を1コマずつ（休み・学会の半日は除く）。📅 勤務日数＝外来・手術など・当番が1つでもある日（半日でも1日、半日休みの日は0.5）。学会は出張扱いで勤務に入ります。<br>' +
+      '🌴 休みは「承認」済みの申請（AM/PMは0.5日、土日祝の一斉休みに重なった分は公休）。当直などの回数はスケジュール船橋から。休み・当番の列は 🏷️勤務種類 の「給与出力項目名」です。' +
+      'CSVの列名は ⚙️設定 の PAY_OUT_ITEM / PAY_DAYS_ITEM / PAY_OFF_ITEM（空にするとCSVに出しません）。</p>';
+    // ★変更：外来コマ数・勤務日数・公休日数の列を先頭に、合計チェックを右端に
+    const ZERO = '<span style="color:#c5d3e6">0</span>';
+    const LOC_S = { 船橋: '船', 西船: '西', 市川: '市' };
+    const n = v => Math.round(v * 10) / 10;
+    if (!p.rows.length) h += '<div class="empty"><span class="big">😊</span>この月に集計する外来・勤務・休み・当番はありません</div>';
+    else {
+      if (!p.items.length) h += '<p style="font-size:12px;color:var(--red);margin:0 0 10px">🏷️ 勤務種類に「給与出力項目名」が1つも入っていないので、休み・当番の列は出ていません</p>';
+      const tot = p.items.map((_, i) => p.rows.reduce((s, r) => s + r.vals[i], 0));
+      const totK = p.rows.reduce((s, r) => s + r.koma, 0), totD = p.rows.reduce((s, r) => s + r.wdays, 0), totO = p.rows.reduce((s, r) => s + r.off, 0);
+      const csvMark = on => on ? '' : '<br><small style="color:var(--red);font-weight:400">CSVに出さない</small>';
+      h += '<table class="mt"><thead><tr><th>社員番号</th><th>先生</th>' +
+        '<th class="num" style="background:#e0f2fe">🩺 ' + esc(p.outItem || '外来コマ数') + csvMark(p.outItem) + '</th>' +
+        '<th class="num" style="background:#dcfce7">📅 ' + esc(p.daysItem || '勤務日数') + csvMark(p.daysItem) + '</th>' +
+        '<th class="num" style="background:#fef3c7">🛌 ' + esc(p.offItem || '公休日数') + csvMark(p.offItem) + '</th>' +
+        p.items.map(it => '<th class="num">' + esc(it) + '</th>').join('') +
+        '<th class="num" style="color:var(--sub)">合計日数</th></tr></thead><tbody>' +
+        p.rows.map(r => {
+          const locTxt = Object.keys(r.loc || {}).map(l => (LOC_S[l] || l) + r.loc[l]).join(' ');
+          const ok = Math.abs(r.check - p.nDays) < 0.01;
+          return '<tr><td>' + (r.eno ? esc(r.eno) : '<span style="color:var(--red)">⚠️ 未登録</span>') + '</td><td><b>' + esc(r.name) + '</b> <small style="color:var(--sub)">' + esc(r.full) + '</small></td>' +
+            '<td class="num" style="background:#f0f9ff"><b>' + (r.koma || ZERO) + '</b>' + (locTxt ? '<br><small style="color:var(--sub)">' + esc(locTxt) + '</small>' : '') + '</td>' +
+            '<td class="num" style="background:#f0fdf4"><b>' + (n(r.wdays) || ZERO) + '</b></td>' +
+            '<td class="num" style="background:#fffbeb"><b>' + (n(r.off) || ZERO) + '</b></td>' +
+            r.vals.map(v => '<td class="num">' + (v ? n(v) : ZERO) + '</td>').join('') +
+            '<td class="num">' + (ok ? '✅ ' : '<span style="color:var(--red)">⚠️ </span>') + n(r.check) + '</td></tr>';
+        }).join('') +
+        '<tr class="pay-total"><td></td><td>合計</td><td class="num">' + totK + '</td><td class="num">' + n(totD) + '</td><td class="num">' + n(totO) + '</td>' +
+        tot.map(v => '<td class="num">' + n(v) + '</td>').join('') + '<td></td></tr></tbody></table>';
+    }
+    $('view').innerHTML = h;
+    const shift = n => { const [y, m] = PAY_YM.split('/').map(Number); const d = new Date(y, m - 1 + n, 1); PAY_YM = d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0'); loadPay(); };
+    $('pPrev').onclick = () => shift(-1); $('pNext').onclick = () => shift(1);
+    if ($('pClose')) $('pClose').onclick = async () => {
+      if (!await ask('🔒', PAY_YM + ' までを締めますか？\n締めた月の休みは、先生がBotから取り消せなくなります（管理画面からは取消できます）。')) return;
+      loading(true);
+      try { const r = await call('adminCloseMonth', TOKEN, PAY_YM); PAY = null; await loadPay(); toast(r.msg); } catch (e) { onErr(e); } finally { loading(false); }
+    };
+    $('pCsv').onclick = async () => {
+      loading(true);
+      try {
+        const r = await call('adminPayrollCsv', TOKEN, PAY_YM);
+        const bin = atob(r.b64), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'text/csv' }));
+        const a = document.createElement('a'); a.href = url; a.download = r.name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        toast('⬇️ ' + r.name + (r.warn.length ? '（⚠️ 社員番号なし：' + r.warn.join('・') + '）' : ''));
+      } catch (e) { onErr(e); } finally { loading(false); }
+    };
+  }
+
+  // ---- 操作 ----
+  const CONFIRM = {
+    approve: ['✅', 'この申請を承認しますか？\n休日スケジュールに反映され、先生に通知されます。'],
+    reject: ['↩️', 'この申請を却下しますか？\n先生に通知されます。'],
+    cancel: ['🗑️', 'この申請を取り消しますか？\n承認済みなら休日スケジュールからも外し、代診・外来の関係先にも知らせます。'],
+    cxl_ok: ['✅', '取消を承認しますか？\n休日スケジュールから外し、代診・外来の関係先にも知らせます。'],
+    cxl_ng: ['↩️', '取消を差し戻しますか？\n休みはそのまま残ります。'],
+    arranged: ['🚑', '代診を「手配済み」にしますか？'],
+  };
+  async function doAction(id, act, el) {
+    const r = DATA.requests.find(x => x['申請ID'] === id);
+    const [emo, text] = CONFIRM[act];
+    if (!await ask(emo, (r ? r['表示名'] + ' 先生　' + period(r) + '\n\n' : '') + text)) return;
+    el.disabled = true; loading(true);
+    try {
+      const res = await call('adminAction', TOKEN, id, act);
+      await load();
+      toast(res.msg);
+    } catch (e) { onErr(e); el.disabled = false; }
+    finally { loading(false); }
+  }
+
+  // ---- 起動時：前回のログインが残っていれば使う ----
+  (async () => {
+    const t = store.get('admTok');
+    if (!t) return;
+    TOKEN = t; loading(true);
+    try { await load(); $('login').classList.add('hide'); $('app').classList.remove('hide'); }
+    catch (e) { store.del('admTok'); TOKEN = ''; }
+    finally { loading(false); }
+  })();
+</script>
+</body>
+</html>
