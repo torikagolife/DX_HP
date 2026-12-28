@@ -93,7 +93,9 @@ pre.raw{background:#1f3b33;color:#d9f5e7;padding:12px;border-radius:12px;font-si
 .ckcard.ck-err,.ckcard.ck-warn,.ckcard.ck-info{border-color:transparent}
 #ckResult tr[data-idx]:hover td{background:#eef5ff}
 .ckrt tr.off td{opacity:.45}.ckrt select{font-size:12px}
-.ckrt td{white-space:normal}.ckrt td:nth-child(4){min-width:320px}.ckrt td:nth-child(4) div{word-break:break-all}.ckrt td.nw{white-space:nowrap}
+.ckrt td{white-space:normal}.ckrt td:nth-child(5){min-width:320px}.ckrt td:nth-child(5) div{word-break:break-all}
+.cks{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;background:#eef3f1;color:#3d7a60;white-space:nowrap}.cks.o{background:#e7f6ee;color:#17784a}.cks.i{background:#efe9fb;color:#5b3fa0}
+.ckadv{margin:8px 0;border:1px dashed #cdeedd;border-radius:10px;padding:4px 10px}.ckadv summary{cursor:pointer;font-size:12.5px;color:#1d5e43;font-weight:700}.ckrt td.nw{white-space:nowrap}
 #ckResult td{white-space:normal}#ckResult td.nw,#ckResult td.n{white-space:nowrap}
 .ckform .ckf{display:flex;flex-direction:column;gap:2px;margin:6px 0;font-size:13px}.ckform .ckf>span{font-weight:700;color:#1d5e43;font-size:12px}
 .ckform textarea,.ckform input:not([type=checkbox]),.ckform select{font-size:13px;width:100%;box-sizing:border-box}
@@ -639,7 +641,8 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
     <div class="row" style="gap:8px;margin-bottom:6px">
       <button class="btn s pri" id="ckNew">🆕 ルールを足す</button>
       <input id="ckRuleQ" placeholder="🔍 ルールを探す（名前・項目・病名）" style="min-width:220px">
-      <select id="ckRuleCat"><option value="">分野：すべて</option><option>病名</option><option>基本診療</option><option>処置・リハ</option><option>薬</option><option>検査・画像</option><option>その他</option></select>
+      <span id="ckSideBar"></span>
+      <select id="ckRuleCat"><option value="">分野：すべて</option><option>病名</option><option>基本診療</option><option>入院料・指導料</option><option>手術・麻酔</option><option>処置・リハ</option><option>薬</option><option>検査・画像</option><option>その他</option></select>
       <span class="sp"></span>
       <button class="btn s" id="ckAllOn">✅ 全部オン</button>
       <button class="btn s" id="ckStd" title="最初から入っている標準ルールのうち、まだ入っていないものを足します">📦 標準ルールを足す</button>
@@ -1626,19 +1629,24 @@ const DEPT_COLORS = ['#20b26b', '#6cc5f0', '#ffb347', '#b48ef5', '#ff8fb1', '#7f
    ========================================================= */
 const CK_LEVELS = { err: { label: '🔴 エラー', cls: 'ck-err' }, warn: { label: '🟡 警告', cls: 'ck-warn' }, info: { label: '🔵 確認', cls: 'ck-info' } };
 const CK_TYPES = {
-  needDis:     { label: '📋 この項目には、この病名が要る', f: ['items', 'dis', 'allowUtagai', 'unless', 'only', 'nots'] },
-  combo:       { label: '⛔ 一緒に算定できない（同じ日・同じ月）', f: ['items', 'items2', 'scope'] },
-  maxCount:    { label: '🔢 1か月の回数の上限', f: ['items', 'n'] },
-  maxDay:      { label: '📅 1日の回数・単位数の上限', f: ['items', 'n', 'nots'] },
-  maxQty:      { label: '📦 1日の数量（枚数など）の上限', f: ['items', 'n', 'only', 'nots'] },
-  kinds:       { label: '💊 同じ日に何種類まで', f: ['items', 'n', 'only', 'nots'] },
-  interval:    { label: '⏳ 何か月に1回まで（前の月も見る）', f: ['items', 'n'] },
-  nyugai:      { label: '🏥 入院だけ／外来だけの項目', f: ['items', 'nyugai'] },
-  age:         { label: '🎂 年齢の条件がある項目', f: ['items', 'ageMin', 'ageMax'] },
-  sexItem:     { label: '🚻 性別の条件がある項目', f: ['items', 'sex', 'only', 'nots'] },
+  needDis:     { label: '📋 この項目には、この病名が要る', f: ['items', 'dis', 'allowUtagai', 'only', 'diag', 'nots'] },
+  needItem:    { label: '🔗 この項目には、この項目も要る（材料・管理料など）', f: ['items', 'only', 'diag', 'nots', 'items2', 'only2'] },
+  mustItem:    { label: '❗ この項目が必ず要る（入院料など）', f: ['items', 'nots'] },
+  combo:       { label: '⛔ 一緒に算定できない（同じ日・同じ月）', f: ['items', 'items2', 'scope', 'only', 'diag', 'nots'] },
+  maxCount:    { label: '🔢 1か月の回数の上限', f: ['items', 'n', 'only', 'diag', 'nots'] },
+  maxDay:      { label: '📅 1日の回数・単位数の上限', f: ['items', 'n', 'only', 'diag', 'nots'] },
+  dayCount:    { label: '🗓️ 算定した日数の上限（1か月の中で）', f: ['items', 'n', 'only', 'diag', 'nots'] },
+  maxQty:      { label: '📦 1日の数量（枚数など）の上限', f: ['items', 'n', 'only', 'diag', 'nots'] },
+  kinds:       { label: '💊 同じ日に何種類まで', f: ['items', 'n', 'only', 'diag', 'nots'] },
+  interval:    { label: '⏳ 何か月に1回まで（前の月も見る）', f: ['items', 'n', 'only', 'diag', 'nots'] },
+  needCo:      { label: '💬 この項目にはコメント（理由・起算日など）が要る', f: ['items', 'coText', 'only', 'diag', 'nots'] },
+  nyugai:      { label: '🏥 入院だけ／外来だけの項目', f: ['items', 'nyugai', 'only', 'nots'] },
+  age:         { label: '🎂 年齢の条件がある項目', f: ['items', 'ageMin', 'ageMax', 'only', 'nots'] },
+  sexItem:     { label: '🚻 性別の条件がある項目', f: ['items', 'sex', 'only', 'diag', 'nots'] },
   sexDis:      { label: '🚻 性別に合わない病名', f: ['dis', 'sex'] },
-  countVsDays: { label: '📆 回数が実日数より多い', f: ['items'] },
+  countVsDays: { label: '📆 回数が実日数より多い', f: ['items', 'nots'] },
   days0:       { label: '0️⃣ 実日数0なのに算定がある', f: [] },
+  needSj:      { label: '📝 点数が高いのに症状詳記がない', f: ['n'] },
   noDis:       { label: '📋 病名が1つもない', f: [] },
   noMain:      { label: '📋 主病名がない', f: [] },
   uncoded:     { label: '📋 未コード化の病名がある', f: [] },
@@ -1651,9 +1659,13 @@ const CK_TYPES = {
 };
 const CK_FIELDS = {
   items:  { label: '項目（行為・薬・材料）', ph: '名前の一部（カンマ区切りでどれか）。コード9桁・YJ:2649・区分:向精神薬・識別:40 も可' },
-  items2: { label: '一緒にできない項目', ph: '名前の一部（カンマ区切りでどれか）。識別:40＝処置、識別:50＝手術 など' },
+  items2: { label: 'もう1つの項目（一緒にできない／要る）', ph: '名前の一部（カンマ区切りでどれか）。識別:40＝処置、識別:50＝手術 など' },
   dis:    { label: '病名', ph: '病名の一部（カンマ区切りでどれか）。傷病名コード7桁・ICD:M17 も可' },
-  unless: { label: 'これがあれば点検しない', ph: '例：識別:50（手術があるレセプトは除く）' },
+  when:   { label: 'このレセプトだけ点検（これがあるとき）', ph: '例：識別:50（手術があるレセプトだけ）' },
+  unless: { label: 'これがあれば点検しない', ph: '例：識別:50（手術があるレセプトは除く）、回復期リハビリテーション病棟' },
+  diag:   { label: '診療識別で絞る', ph: '例：3（注射）、2（投薬）、50（手術）、23（外用）。カンマ区切りでどれか' },
+  only2:  { label: 'もう1つの項目の種類', opts: { '': 'すべて', SI: '診療行為', IY: '薬', TO: '材料' } },
+  coText: { label: 'コメントに含まれる言葉（空ならコメントがあればOK）', ph: '例：起算日,発症,手術日' },
   nots:   { label: '名前にこれを含むものは除く', ph: '例：テープ,パップ,ゲル（外用薬を除く）' },
   only:   { label: '種類', opts: { '': 'すべて', SI: '診療行為', IY: '薬', TO: '材料' } },
   scope:  { label: '範囲', opts: { day: '同じ日', month: '同じ月' } },
@@ -1664,79 +1676,130 @@ const CK_FIELDS = {
   ageMin: { label: '何歳から', num: true },
   ageMax: { label: '何歳まで', num: true }
 };
-const CK_CATS = ['病名', '基本診療', '処置・リハ', '薬', '検査・画像', 'その他'];
+const CK_CATS = ['病名', '基本診療', '入院料・指導料', '手術・麻酔', '処置・リハ', '薬', '検査・画像', 'その他'];
+const CK_VER = 2;   // 標準ルールの版（上げると、前の版の標準ルールを入れ替える）
 const ckR = (id, level, cat, name, type, o = {}) => Object.assign({ id, on: true, level, cat, name, type, target: '', memo: '', check: false }, o);
-/* 標準ルール（整形外科の外来・入院でよくある所）。check:true＝点数表の数字・解釈を医事課で確認してから使う */
+/* 標準ルール（外来50・入院50、整形外科向け）。check:true＝回数・日数・枚数や併算定の解釈を医事課で確認してから使う
+   診療識別：11初診 12再診 13医学管理 14在宅 2x投薬（21内服 22屯服 23外用）3x注射 40処置 50手術 54麻酔 60検査 70画像 80その他（リハ・処方箋など）90入院料 97食事 */
+const ckO = (id, level, cat, name, type, o = {}) => ckR(id, level, cat, name, type, Object.assign({ target: '外来' }, o));
+const ckI = (id, level, cat, name, type, o = {}) => ckR(id, level, cat, name, type, Object.assign({ target: '入院' }, o));
+const CK_DIS_MOTOR = '骨折,関節,靭帯,靱帯,腱,脊椎,脊髄,椎間板,腰痛,頚椎,頸椎,胸椎,腰椎,変形性,術後,人工,半月板,筋,骨,捻挫,脱臼,神経,ヘルニア,狭窄,すべり,側弯,側彎,肩,膝,股,足,手,肘,廃用,拘縮';
+const CK_RA_DRUG = 'メトトレキサート,リウマトレックス,メトレート,ブシラミン,リマチル,サラゾスルファピリジン,アザルフィジン,イグラチモド,ケアラム,タクロリムス,プログラフ,レフルノミド,アラバ';
+const CK_BIO_DRUG = 'アダリムマブ,ヒュミラ,エタネルセプト,エンブレル,トシリズマブ,アクテムラ,アバタセプト,オレンシア,ゴリムマブ,シンポニー,セルトリズマブ,シムジア,インフリキシマブ,レミケード,サリルマブ,ケブザラ,オゾラリズマブ,ナノゾラ,トファシチニブ,ゼルヤンツ,バリシチニブ,オルミエント,ウパダシチニブ,リンヴォック,ペフィシチニブ,スマイラフ,フィルゴチニブ,ジセレカ';
+const CK_OP_DRUG = 'テリパラチド,フォルテオ,テリボン,プラリア,イベニティ,ロモソズマブ,アバロパラチド,オスタバロ,アレンドロン,ボナロン,フォサマック,リセドロン,ベネット,アクトネル,ミノドロン,ボノテオ,リカルボン,イバンドロン,ボンビバ,ゾレドロン,リクラスト,ラロキシフェン,エビスタ,バゼドキシフェン,ビビアント,エルデカルシトール,エディロール';
+const CK_PPI = 'ランソプラゾール,タケプロン,オメプラゾール,オメプラール,オメプラゾン,ラベプラゾール,パリエット,エソメプラゾール,ネキシウム,ボノプラザン,タケキャブ';
+const CK_PPI_DIS = '胃潰瘍,十二指腸潰瘍,逆流性食道炎,胃食道逆流,吻合部潰瘍,ゾリンジャー,ヘリコバクター,ピロリ';
+const CK_NSAID = 'ロキソプロフェン,ロキソニン,セレコキシブ,セレコックス,ジクロフェナク,ボルタレン,エトドラク,ハイペン,メロキシカム,モービック,ナプロキセン,ナイキサン,イブプロフェン,ブルフェン,ザルトプロフェン,ソレトン,ペオン,ロルノキシカム,ロルカム,アセメタシン,ランツジール,インドメタシン,ナブメトン,レリフェン,オキサプロジン,アルボ';
+const CK_ANTICOAG = 'ワルファリン,ワーファリン,アピキサバン,エリキュース,リバーロキサバン,イグザレルト,エドキサバン,リクシアナ,ダビガトラン,プラザキサ,フォンダパリヌクス,アリクストラ,エノキサパリン,クレキサン';
+const CK_INFECT = '感染,炎,膿,蜂窩織,蜂巣,骨髄炎,肺炎,膀胱炎,腎盂,化膿,創傷,咬傷,敗血症,菌血症,ＭＲＳＡ';
+const CK_DIS_RULES = (f, p) => [
+  f(p + '01', 'err', '病名', '病名が1つもない', 'noDis'),
+  f(p + '02', 'warn', '病名', '主病名がない', 'noMain'),
+  f(p + '03', 'err', '病名', '病名の開始日が診療月より後', 'startAfter'),
+  f(p + '04', 'warn', '病名', '疑い病名が3か月以上続いている（確定・中止の整理）', 'utagaiLong', { n: 3, check: true, memo: '審査で長期の疑い病名は指摘されやすい。院内の運用で月数を決める' }),
+  f(p + '05', 'warn', '病名', '主病名が疑い病名', 'utagaiMain'),
+  f(p + '06', 'info', '病名', '未コード化の病名がある（できればコード化）', 'uncoded'),
+  f(p + '07', 'err', '病名', '男性に女性の病名（閉経後骨粗鬆症・子宮・卵巣・妊娠など）', 'sexDis', { dis: '閉経後,子宮,卵巣,妊娠,月経,分娩,産褥', sex: '男' }),
+  f(p + '08', 'err', '病名', '女性に男性の病名（前立腺・精巣など）', 'sexDis', { dis: '前立腺,精巣,陰嚢,陰茎', sex: '女' })
+];
 const DEFAULT_CHECK_RULES = [
-  // ---- 病名 ----
-  ckR('d01', 'err', '病名', '病名が1つもない', 'noDis'),
-  ckR('d02', 'warn', '病名', '主病名がない', 'noMain'),
-  ckR('d03', 'info', '病名', '未コード化の病名がある（できればコード化）', 'uncoded'),
-  ckR('d04', 'err', '病名', '病名の開始日が診療月より後', 'startAfter'),
-  ckR('d05', 'warn', '病名', '疑い病名が3か月以上続いている（確定・中止の整理）', 'utagaiLong', { n: 3, check: true }),
-  ckR('d06', 'warn', '病名', '主病名が疑い病名', 'utagaiMain'),
-  ckR('d07', 'info', '病名', '同じ病名が2つ以上ある', 'dupDis'),
-  ckR('d08', 'info', '病名', '病名の数が多い（20以上・整理の目安）', 'manyDis', { n: 20 }),
-  ckR('d09', 'err', '病名', '男性に女性の病名（閉経後骨粗鬆症・子宮・卵巣・妊娠など）', 'sexDis', { dis: '閉経後,子宮,卵巣,妊娠,月経,分娩,産褥', sex: '男' }),
-  ckR('d10', 'err', '病名', '女性に男性の病名（前立腺・精巣など）', 'sexDis', { dis: '前立腺,精巣,陰嚢,陰茎', sex: '女' }),
-  // ---- 基本診療 ----
-  ckR('b01', 'err', '基本診療', '初診料が同じ月に2回以上', 'maxCount', { items: '初診料', n: 1, target: '外来', memo: '同じ月に治ゆ後の新たな初診がある場合はOK' }),
-  ckR('b02', 'err', '基本診療', '初診料と再診料が同じ日', 'combo', { items: '初診料', items2: '再診料', scope: 'day' }),
-  ckR('b03', 'err', '基本診療', '外来管理加算が入院レセプトにある', 'nyugai', { items: '外来管理加算', nyugai: '外来' }),
-  ckR('b04', 'err', '基本診療', '外来管理加算と疾患別リハが同じ日', 'combo', { items: '外来管理加算', items2: 'リハビリテーション料', scope: 'day', check: true }),
-  ckR('b05', 'err', '基本診療', '外来管理加算と処置が同じ日', 'combo', { items: '外来管理加算', items2: '識別:40', scope: 'day', check: true }),
-  ckR('b06', 'err', '基本診療', '外来管理加算と手術が同じ日', 'combo', { items: '外来管理加算', items2: '識別:50', scope: 'day', check: true }),
-  ckR('b07', 'err', '基本診療', '外来管理加算と麻酔（神経ブロック等）が同じ日', 'combo', { items: '外来管理加算', items2: '識別:54', scope: 'day', check: true }),
-  ckR('b08', 'err', '基本診療', '処方箋料が入院レセプトにある', 'nyugai', { items: '処方箋料', nyugai: '外来' }),
-  ckR('b09', 'err', '基本診療', '処方料と処方箋料が同じ日', 'combo', { items: '処方料', items2: '処方箋料', scope: 'day', memo: '「処方料」は名前に処方箋料を含まないものだけを見ます' }),
-  ckR('b10', 'err', '基本診療', '入院料（入院基本料など）が外来レセプトにある', 'nyugai', { items: '入院基本料,入院料', nyugai: '入院' }),
-  ckR('b11', 'err', '基本診療', '乳幼児加算が6歳以上', 'age', { items: '乳幼児', ageMax: 5, check: true }),
-  ckR('b12', 'warn', '基本診療', '初診・再診の回数が実日数より多い', 'countVsDays', { items: '初診料,再診料', target: '外来' }),
-  ckR('b13', 'warn', '基本診療', '実日数0なのに算定がある', 'days0', { target: '外来' }),
-  ckR('b14', 'err', '基本診療', '外来迅速検体検査加算が入院レセプトにある', 'nyugai', { items: '外来迅速', nyugai: '外来' }),
-  ckR('b15', 'info', '基本診療', '薬剤情報提供料が同じ月に2回以上（処方変更時はOK）', 'maxCount', { items: '薬剤情報提供料', n: 1, target: '外来', check: true }),
-  // ---- 処置・リハ ----
-  ckR('r01', 'err', '処置・リハ', '消炎鎮痛等処置と疾患別リハが同じ日', 'combo', { items: '消炎鎮痛等処置', items2: 'リハビリテーション料', scope: 'day', check: true }),
-  ckR('r02', 'err', '処置・リハ', '介達牽引と疾患別リハが同じ日', 'combo', { items: '介達牽引', items2: 'リハビリテーション料', scope: 'day', check: true }),
-  ckR('r03', 'warn', '処置・リハ', '介達牽引と消炎鎮痛等処置が同じ日（主たるもののみ）', 'combo', { items: '介達牽引', items2: '消炎鎮痛等処置', scope: 'day', check: true }),
-  ckR('r04', 'warn', '処置・リハ', '疾患別リハが1日6単位を超える', 'maxDay', { items: 'リハビリテーション料', nots: '加算,計画,評価', n: 6, check: true, memo: '別に定める患者は1日9単位まで' }),
-  ckR('r05', 'info', '処置・リハ', '運動器リハが病名の開始日から150日を超えている（起算日を確認）', 'rehaLimit', { items: '運動器リハビリテーション料', nots: '加算,計画,評価', n: 150, check: true, memo: '起算日は手術日・急性増悪日の場合あり。コメントの起算日を確認' }),
-  // ---- 薬（院外処方の薬はUKEに載らないので、院内処方・入院・注射が対象） ----
-  ckR('m01', 'err', '薬', 'ヒアルロン酸の関節注に対象の病名がない', 'needDis', { items: 'ヒアルロン酸,アルツ,スベニール,サイビスク', dis: '変形性膝関節症,膝関節症,肩関節周囲炎,関節リウマチ,ICD:M17', check: true }),
-  ckR('m02', 'err', '薬', '骨粗鬆症の薬に骨粗鬆症の病名がない', 'needDis', { items: 'テリパラチド,フォルテオ,テリボン,プラリア,イベニティ,ロモソズマブ,アレンドロン,ボナロン,フォサマック,リセドロン,ベネット,アクトネル,ミノドロン,ボノテオ,リカルボン,イバンドロン,ボンビバ,ゾレドロン,リクラスト,ラロキシフェン,エビスタ,バゼドキシフェン,ビビアント,エルデカルシトール,エディロール', dis: '骨粗鬆症,骨粗しょう症,ICD:M80,ICD:M81' }),
-  ckR('m03', 'err', '薬', '閉経後骨粗鬆症の薬（SERM）が男性', 'sexItem', { items: 'ラロキシフェン,エビスタ,バゼドキシフェン,ビビアント', sex: '男' }),
-  ckR('m04', 'warn', '薬', 'PPI・P-CABに対象の病名がない', 'needDis', { items: 'ランソプラゾール,タケプロン,オメプラゾール,オメプラール,オメプラゾン,ラベプラゾール,パリエット,エソメプラゾール,ネキシウム,ボノプラザン,タケキャブ', dis: '胃潰瘍,十二指腸潰瘍,逆流性食道炎,胃食道逆流,吻合部潰瘍,ゾリンジャー,ヘリコバクター,ピロリ', check: true, memo: 'NSAIDs・低用量アスピリン投与時の潰瘍再発抑制は「既往」の病名が要る' }),
-  ckR('m05', 'warn', '薬', 'レバミピドに胃炎・胃潰瘍の病名がない', 'needDis', { items: 'レバミピド,ムコスタ', dis: '胃炎,胃潰瘍,胃粘膜' }),
-  ckR('m06', 'warn', '薬', '抗菌薬に感染症の病名がない（手術のあるレセプトは除く）', 'needDis', { items: 'YJ:61,YJ:624', dis: '感染,炎,膿,蜂窩織,蜂巣,骨髄炎,肺炎,膀胱炎,腎盂,化膿,創傷', unless: '識別:50', check: true, memo: '外用薬も拾うので、外用は「除く」に足すと減ります' }),
-  ckR('m07', 'warn', '薬', 'プレガバリン・ミロガバリンに神経障害性疼痛などの病名がない', 'needDis', { items: 'プレガバリン,リリカ,ミロガバリン,タリージェ', dis: '神経障害性疼痛,線維筋痛症,帯状疱疹後神経痛,糖尿病性神経障害' }),
-  ckR('m08', 'warn', '薬', 'トラマドール製剤に疼痛の病名がない', 'needDis', { items: 'トラマドール,トラムセット,ツートラム,トラマール', dis: '疼痛,痛' }),
-  ckR('m09', 'warn', '薬', '湿布が1日（1処方）63枚を超える', 'maxQty', { items: 'パップ,テープ,貼付,プラスター,湿布', only: 'IY', nots: 'サージカル', n: 63, target: '外来', check: true, memo: '超える場合は理由をレセプトに記載' }),
-  ckR('m10', 'warn', '薬', '内服のNSAIDsが同じ日に2種類以上', 'kinds', { items: 'ロキソプロフェン,ロキソニン,セレコキシブ,セレコックス,ジクロフェナク,ボルタレン,エトドラク,ハイペン,メロキシカム,モービック,ナプロキセン,イブプロフェン,ブルフェン,ザルトプロフェン,ソレトン,ペオン,ロルノキシカム,ロルカム,アセメタシン,ランツジール', only: 'IY', nots: 'テープ,パップ,湿布,ゲル,クリーム,ローション,坐,貼付,軟膏,外用,点眼,注', n: 1 }),
-  ckR('m11', 'err', '薬', '尿酸の薬に痛風・高尿酸血症の病名がない', 'needDis', { items: 'フェブキソスタット,フェブリク,アロプリノール,ザイロリック,トピロキソスタット,ウリアデック,トピロリック,ベンズブロマロン,ユリノーム,ドチヌラド,ユリス', dis: '痛風,高尿酸血症' }),
-  ckR('m12', 'warn', '薬', 'コルヒチンに痛風などの病名がない', 'needDis', { items: 'コルヒチン', dis: '痛風,家族性地中海熱' }),
-  ckR('m13', 'err', '薬', 'メトトレキサートに関節リウマチなどの病名がない', 'needDis', { items: 'メトトレキサート,リウマトレックス,メトレート', dis: '関節リウマチ,若年性特発性関節炎,乾癬,白血病,絨毛性' }),
-  ckR('m14', 'err', '薬', '抗リウマチ薬に関節リウマチの病名がない', 'needDis', { items: 'ブシラミン,リマチル,サラゾスルファピリジン,アザルフィジン,イグラチモド,ケアラム', dis: '関節リウマチ,若年性特発性関節炎' }),
-  ckR('m15', 'warn', '薬', '生物学的製剤・JAK阻害薬に関節リウマチなどの病名がない', 'needDis', { items: 'アダリムマブ,ヒュミラ,エタネルセプト,エンブレル,トシリズマブ,アクテムラ,アバタセプト,オレンシア,ゴリムマブ,シンポニー,セルトリズマブ,シムジア,インフリキシマブ,レミケード,サリルマブ,ケブザラ,トファシチニブ,ゼルヤンツ,バリシチニブ,オルミエント,ウパダシチニブ,リンヴォック', dis: '関節リウマチ,若年性特発性関節炎,乾癬,強直性脊椎炎,クローン,潰瘍性大腸炎,ベーチェット', check: true }),
-  ckR('m16', 'warn', '薬', '筋弛緩薬（エペリゾン等）に対象の病名がない', 'needDis', { items: 'エペリゾン,ミオナール,チザニジン,テルネリン,バクロフェン,リオレサール,ギャバロン', dis: '筋緊張,痙性,腰痛,頚肩腕,頸肩腕,肩こり,肩関節周囲炎,脳血管,脊髄,脳性麻痺' }),
-  ckR('m17', 'warn', '薬', '活性型ビタミンDに対象の病名がない', 'needDis', { items: 'アルファカルシドール,アルファロール,ワンアルファ,カルシトリオール,ロカルトロール', dis: '骨粗鬆症,骨粗しょう症,副甲状腺,ビタミンD欠乏,ビタミンＤ欠乏,くる病,骨軟化症,腎不全' }),
-  ckR('m18', 'warn', '薬', '睡眠薬に不眠症の病名がない', 'needDis', { items: 'ゾルピデム,マイスリー,スボレキサント,ベルソムラ,レンボレキサント,デエビゴ,ブロチゾラム,レンドルミン,ゾピクロン,アモバン,エスゾピクロン,ルネスタ,ラメルテオン,ロゼレム,トリアゾラム,ハルシオン', dis: '不眠' }),
-  ckR('m19', 'warn', '薬', '下剤に便秘症の病名がない', 'needDis', { items: 'センノシド,プルゼニド,酸化マグネシウム,マグミット,ルビプロストン,アミティーザ,リナクロチド,リンゼス,エロビキシバット,グーフィス,ナルデメジン,スインプロイク,ピコスルファート,ラキソベロン', dis: '便秘', memo: '酸化マグネシウムは制酸の適応もあり' }),
-  ckR('m20', 'warn', '薬', '抗凝固薬に血栓・塞栓・心房細動などの病名がない', 'needDis', { items: 'ワルファリン,ワーファリン,アピキサバン,エリキュース,リバーロキサバン,イグザレルト,エドキサバン,リクシアナ,ダビガトラン,プラザキサ,フォンダパリヌクス,アリクストラ,エノキサパリン,クレキサン', dis: '血栓,塞栓,心房細動,心房粗動', check: true, memo: '人工関節術後の予防投与は病名の付け方を院内で決めておく' }),
-  ckR('m21', 'info', '薬', 'ビタミンB12に末梢神経障害などの病名がない', 'needDis', { items: 'メコバラミン,メチコバール', dis: '末梢神経,神経痛,神経障害,しびれ,ビタミンB12,ビタミンＢ１２,巨赤芽球' }),
-  ckR('m22', 'info', '薬', '向精神薬が同じ日に3種類以上', 'kinds', { items: '区分:向精神薬', only: 'IY', n: 2, check: true }),
-  // ---- 検査・画像 ----
-  ckR('k01', 'warn', '検査・画像', '骨塩定量検査が4か月以内にもう一度', 'interval', { items: '骨塩定量', n: 4, check: true, memo: '前の月も読み込んでいると見られます' }),
-  ckR('k02', 'warn', '検査・画像', '骨塩定量検査に骨粗鬆症などの病名がない', 'needDis', { items: '骨塩定量', dis: '骨粗鬆症,骨粗しょう症,骨量減少,骨折,骨減少', allowUtagai: true }),
-  ckR('k03', 'warn', '検査・画像', '骨代謝マーカーに骨粗鬆症の病名がない', 'needDis', { items: 'TRACP,NTX,P1NP,BAP,骨型アルカリ,低カルボキシル化オステオカルシン,ucOC,デオキシピリジノリン', dis: '骨粗鬆症,骨粗しょう症,副甲状腺,骨パジェット,骨転移,悪性腫瘍', allowUtagai: true, check: true }),
-  ckR('k04', 'warn', '検査・画像', 'HbA1cに糖尿病の病名がない', 'needDis', { items: 'HbA1c,ヘモグロビンA1c', dis: '糖尿病', allowUtagai: true }),
-  ckR('k05', 'warn', '検査・画像', 'リウマトイド因子・抗CCP抗体に関節リウマチの病名がない', 'needDis', { items: 'リウマトイド因子,RF定量,抗シトルリン化,CCP', dis: '関節リウマチ,膠原病,シェーグレン', allowUtagai: true }),
-  ckR('k06', 'warn', '検査・画像', 'MMP-3に関節リウマチの病名がない', 'needDis', { items: 'MMP3,マトリックスメタロプロテイナーゼ', dis: '関節リウマチ,リウマチ性多発筋痛症', allowUtagai: true }),
-  ckR('k07', 'warn', '検査・画像', '25-ヒドロキシビタミンDに対象の病名がない', 'needDis', { items: '25ヒドロキシビタミン', dis: 'ビタミンD欠乏,ビタミンＤ欠乏,くる病,骨軟化症,骨粗鬆症', allowUtagai: true, check: true }),
-  ckR('k08', 'info', '検査・画像', '甲状腺の検査に甲状腺の病名がない', 'needDis', { items: 'TSH,甲状腺刺激ホルモン,FT4,遊離サイロキシン,FT3,遊離トリヨード', dis: '甲状腺,橋本病,バセドウ', allowUtagai: true }),
-  ckR('k09', 'info', '検査・画像', 'BNPに心不全の病名がない', 'needDis', { items: 'BNP,脳性Na利尿', dis: '心不全', allowUtagai: true }),
-  ckR('k10', 'info', '検査・画像', 'Dダイマーに血栓・塞栓などの病名がない（手術のあるレセプトは除く）', 'needDis', { items: 'Dダイマー', dis: '血栓,塞栓,DIC,播種性血管内凝固', allowUtagai: true, unless: '識別:50' }),
-  ckR('k11', 'info', '検査・画像', 'プロカルシトニンに敗血症の病名がない', 'needDis', { items: 'プロカルシトニン', dis: '敗血症,菌血症', allowUtagai: true }),
-  ckR('k12', 'info', '検査・画像', 'PSAに前立腺の病名がない', 'needDis', { items: 'PSA,前立腺特異抗原', dis: '前立腺', allowUtagai: true })
+  /* ===================== 🚶 外来 50 ===================== */
+  ...CK_DIS_RULES(ckO, 'o'),
+  // ---- 基本診療（14） ----
+  ckO('o09', 'err', '基本診療', '初診料が同じ月に2回以上', 'maxCount', { items: '初診料', n: 1, memo: '治ゆ後に別の病気で初診した場合はOK（病名の転帰・開始日を確認）' }),
+  ckO('o10', 'err', '基本診療', '初診料と再診料が同じ日', 'combo', { items: '初診料', items2: '再診料', scope: 'day' }),
+  ckO('o11', 'warn', '基本診療', '初診・再診の回数が実日数より多い', 'countVsDays', { items: '初診料,再診料', nots: '加算', memo: '同日再診があるときはOK' }),
+  ckO('o12', 'warn', '基本診療', '実日数0なのに算定がある', 'days0', { memo: '電話等再診のみ・前月分の算定などは確認' }),
+  ckO('o13', 'err', '基本診療', '外来管理加算と疾患別リハが同じ日', 'combo', { items: '外来管理加算', items2: 'リハビリテーション料', scope: 'day', check: true }),
+  ckO('o14', 'err', '基本診療', '外来管理加算と処置が同じ日', 'combo', { items: '外来管理加算', items2: '識別:40', scope: 'day', check: true }),
+  ckO('o15', 'err', '基本診療', '外来管理加算と手術が同じ日', 'combo', { items: '外来管理加算', items2: '識別:50', scope: 'day', check: true }),
+  ckO('o16', 'err', '基本診療', '外来管理加算と麻酔（神経ブロック・トリガーポイント等）が同じ日', 'combo', { items: '外来管理加算', items2: '識別:54', scope: 'day', check: true }),
+  ckO('o17', 'warn', '基本診療', '外来管理加算と超音波・筋電図などの検査が同じ日', 'combo', { items: '外来管理加算', items2: '超音波,筋電図,神経伝導,誘発筋電図,内視鏡', scope: 'day', check: true, memo: '外来管理加算が算定できない検査は点数表の通知で確認' }),
+  ckO('o18', 'err', '基本診療', '電話等再診に外来管理加算', 'combo', { items: '外来管理加算', items2: '電話等再診', scope: 'day', check: true }),
+  ckO('o19', 'err', '基本診療', '処方料と処方箋料が同じ日', 'combo', { items: '処方料', items2: '処方箋料', scope: 'day' }),
+  ckO('o20', 'err', '基本診療', '一般名処方加算と院内の処方料が同じ日', 'combo', { items: '一般名処方加算', items2: '処方料', scope: 'day', check: true }),
+  ckO('o21', 'err', '基本診療', '乳幼児加算が6歳以上', 'age', { items: '乳幼児', ageMax: 5, check: true }),
+  ckO('o22', 'warn', '基本診療', '外来迅速検体検査加算が1日5項目を超える', 'maxDay', { items: '外来迅速', n: 5, check: true }),
+  // ---- 処置・リハ（11） ----
+  ckO('o23', 'err', '処置・リハ', '消炎鎮痛等処置と疾患別リハが同じ日', 'combo', { items: '消炎鎮痛等処置', items2: 'リハビリテーション料', scope: 'day', check: true, memo: '疾患別リハを算定した日の消炎鎮痛等処置はリハに含まれる' }),
+  ckO('o24', 'err', '処置・リハ', '介達牽引と疾患別リハが同じ日', 'combo', { items: '介達牽引', items2: 'リハビリテーション料', scope: 'day', check: true }),
+  ckO('o25', 'warn', '処置・リハ', '介達牽引と消炎鎮痛等処置が同じ日（主たるもののみ）', 'combo', { items: '介達牽引', items2: '消炎鎮痛等処置', scope: 'day', check: true }),
+  ckO('o26', 'warn', '処置・リハ', '消炎鎮痛等処置が1日2回以上', 'maxDay', { items: '消炎鎮痛等処置', n: 1, check: true }),
+  ckO('o27', 'warn', '処置・リハ', '疾患別リハが1日6単位を超える', 'maxDay', { items: 'リハビリテーション料', nots: '加算,計画,評価,診療料', n: 6, check: true }),
+  ckO('o28', 'info', '処置・リハ', '運動器リハが病名の開始日から150日を超えている（起算日を確認）', 'rehaLimit', { items: '運動器リハビリテーション料', nots: '加算,計画,評価', n: 150, check: true, memo: '起算日が手術日・急性増悪日の場合あり。150日を超えて続けるときは除外対象か・月13単位までかを確認' }),
+  ckO('o29', 'warn', '処置・リハ', '疾患別リハに起算日などのコメントがない', 'needCo', { items: 'リハビリテーション料', nots: '加算,計画,評価,診療料', coText: '', check: true, memo: '疾患名・起算日（発症日・手術日）の記載が要る。コメントの書き方は院内で確認' }),
+  ckO('o30', 'warn', '処置・リハ', '運動器リハに運動器の病名がない', 'needDis', { items: '運動器リハビリテーション料', dis: CK_DIS_MOTOR }),
+  ckO('o31', 'warn', '処置・リハ', 'ギプス・副子に骨折・脱臼などの病名がない', 'needDis', { items: 'ギプス,副子,シーネ', dis: '骨折,脱臼,捻挫,靭帯,靱帯,腱,損傷,変形,側弯,側彎,内反足' }),
+  ckO('o32', 'warn', '処置・リハ', '創傷処理・創傷処置に創傷の病名がない', 'needDis', { items: '創傷処理,創傷処置,デブリードマン', dis: '創,裂傷,挫傷,切傷,咬傷,刺傷,損傷,潰瘍,熱傷,褥瘡,壊死,術後' }),
+  ckO('o33', 'info', '処置・リハ', '神経ブロック・トリガーポイント注射に痛みの病名がない', 'needDis', { items: 'ブロック,トリガーポイント', diag: '54', dis: '痛,神経,ヘルニア,狭窄,症候群,帯状疱疹,関節症,変形性,すべり,炎' }),
+  // ---- 薬・注射（12）院外処方の薬はUKEに載らないので、院内処方と注射が対象 ----
+  ckO('o34', 'err', '薬', 'ヒアルロン酸の関節注に対象の病名がない', 'needDis', { items: 'ヒアルロン酸,アルツ,スベニール,サイビスク', dis: '変形性膝関節症,膝関節症,肩関節周囲炎,関節リウマチ', check: true, memo: '製品ごとの適応（膝・肩・関節リウマチ）を確認' }),
+  ckO('o35', 'err', '薬', '骨粗鬆症の薬に骨粗鬆症の病名がない', 'needDis', { items: CK_OP_DRUG, dis: '骨粗鬆症,骨粗しょう症,ICD:M80,ICD:M81' }),
+  ckO('o36', 'err', '薬', '閉経後骨粗鬆症の薬（SERM）が男性', 'sexItem', { items: 'ラロキシフェン,エビスタ,バゼドキシフェン,ビビアント', sex: '男' }),
+  ckO('o37', 'warn', '薬', '湿布が1処方63枚を超える（理由の記載を確認）', 'maxQty', { items: 'パップ,テープ,貼付,プラスター,湿布', only: 'IY', diag: '2', nots: 'サージカル', n: 63, check: true, memo: '超える場合はレセプトに理由を記載' }),
+  ckO('o38', 'warn', '薬', '内服のNSAIDsが同じ日に2種類以上', 'kinds', { items: CK_NSAID, only: 'IY', diag: '21,22', nots: 'テープ,パップ,湿布,ゲル,クリーム,ローション,坐,貼付,軟膏,外用,点眼,注', n: 1 }),
+  ckO('o39', 'warn', '薬', 'PPI・P-CABに対象の病名がない', 'needDis', { items: CK_PPI, dis: CK_PPI_DIS, check: true, memo: 'NSAIDs・低用量アスピリン投与時の潰瘍再発抑制は「既往」の病名が要る' }),
+  ckO('o40', 'warn', '薬', '抗菌薬に感染症の病名がない', 'needDis', { items: 'YJ:61,YJ:624', dis: CK_INFECT, unless: '識別:50', check: true, memo: '手術のあるレセプトは除く。外用は「除く」に足すと減ります' }),
+  ckO('o41', 'warn', '薬', 'プレガバリン・ミロガバリンに神経障害性疼痛などの病名がない', 'needDis', { items: 'プレガバリン,リリカ,ミロガバリン,タリージェ', dis: '神経障害性疼痛,線維筋痛症,帯状疱疹後神経痛,糖尿病性神経障害' }),
+  ckO('o42', 'err', '薬', '尿酸の薬に痛風・高尿酸血症の病名がない', 'needDis', { items: 'フェブキソスタット,フェブリク,アロプリノール,ザイロリック,トピロキソスタット,ウリアデック,トピロリック,ベンズブロマロン,ユリノーム,ドチヌラド,ユリス', dis: '痛風,高尿酸血症' }),
+  ckO('o43', 'err', '薬', '抗リウマチ薬（MTX・ブシラミン等）に関節リウマチの病名がない', 'needDis', { items: CK_RA_DRUG, dis: '関節リウマチ,若年性特発性関節炎,乾癬,白血病,絨毛性,ループス,腎移植', memo: 'タクロリムスは移植・腎炎などの適応もあり' }),
+  ckO('o44', 'warn', '薬', '生物学的製剤・JAK阻害薬に関節リウマチなどの病名がない', 'needDis', { items: CK_BIO_DRUG, dis: '関節リウマチ,若年性特発性関節炎,乾癬,強直性脊椎炎,体軸性脊椎関節炎,クローン,潰瘍性大腸炎,ベーチェット,アトピー', check: true }),
+  ckO('o45', 'warn', '薬', '活性型ビタミンDに対象の病名がない', 'needDis', { items: 'アルファカルシドール,アルファロール,ワンアルファ,カルシトリオール,ロカルトロール', dis: '骨粗鬆症,骨粗しょう症,副甲状腺,ビタミンD欠乏,くる病,骨軟化症,腎不全' }),
+  // ---- 検査・画像（5） ----
+  ckO('o46', 'warn', '検査・画像', '骨塩定量検査が4か月以内にもう一度', 'interval', { items: '骨塩定量', n: 4, check: true, memo: '前の月も読み込んでいると見られます' }),
+  ckO('o47', 'warn', '検査・画像', '骨塩定量検査に骨粗鬆症などの病名がない', 'needDis', { items: '骨塩定量', dis: '骨粗鬆症,骨粗しょう症,骨量減少,骨減少,骨折,副甲状腺,ステロイド', allowUtagai: true }),
+  ckO('o48', 'warn', '検査・画像', '骨代謝マーカーに骨粗鬆症などの病名がない', 'needDis', { items: 'TRACP,NTX,P1NP,BAP,骨型アルカリ,低カルボキシル化オステオカルシン,ucOC,デオキシピリジノリン,I型コラーゲン架橋', dis: '骨粗鬆症,骨粗しょう症,副甲状腺,骨パジェット,骨転移,悪性腫瘍', allowUtagai: true, check: true }),
+  ckO('o49', 'warn', '検査・画像', 'HbA1cに糖尿病の病名がない', 'needDis', { items: 'HbA1c,ヘモグロビンA1c', dis: '糖尿病', allowUtagai: true }),
+  ckO('o50', 'warn', '検査・画像', 'リウマトイド因子・抗CCP抗体・MMP-3に関節リウマチの病名がない', 'needDis', { items: 'リウマトイド因子,RF定量,抗シトルリン化,CCP,MMP3,マトリックスメタロプロテイナーゼ', dis: '関節リウマチ,膠原病,シェーグレン,リウマチ性多発筋痛症,乾癬性関節炎', allowUtagai: true }),
+
+  /* ===================== 🛏️ 入院 50 ===================== */
+  ...CK_DIS_RULES(ckI, 'i'),
+  // ---- 入院料・指導料（13） ----
+  ckI('i09', 'err', '入院料・指導料', '入院レセプトに入院料がない', 'mustItem', { items: '入院基本料,入院料,短期滞在手術' }),
+  ckI('i10', 'warn', '入院料・指導料', '入院料の回数が実日数より多い', 'countVsDays', { items: '入院基本料,入院料', nots: '加算,初期,特定' }),
+  ckI('i11', 'warn', '入院料・指導料', '同じ日に入院料が2つ（転棟日などを確認）', 'kinds', { items: '入院基本料,入院料', nots: '加算,初期,特定', only: 'SI', n: 1 }),
+  ckI('i12', 'err', '入院料・指導料', '外来管理加算が入院レセプトにある', 'nyugai', { items: '外来管理加算', nyugai: '外来' }),
+  ckI('i13', 'err', '入院料・指導料', '処方箋料が入院レセプトにある', 'nyugai', { items: '処方箋料', nyugai: '外来' }),
+  ckI('i14', 'err', '入院料・指導料', '外来迅速検体検査加算が入院レセプトにある', 'nyugai', { items: '外来迅速', nyugai: '外来' }),
+  ckI('i15', 'err', '入院料・指導料', '外来リハビリテーション診療料が入院レセプトにある', 'nyugai', { items: '外来リハビリテーション診療料', nyugai: '外来' }),
+  ckI('i16', 'warn', '入院料・指導料', '退院時リハビリテーション指導料が同じ月に2回以上', 'maxCount', { items: '退院時リハビリテーション指導料', n: 1 }),
+  ckI('i17', 'warn', '入院料・指導料', '退院時薬剤情報管理指導料が同じ月に2回以上', 'maxCount', { items: '退院時薬剤情報管理指導料', n: 1 }),
+  ckI('i18', 'warn', '入院料・指導料', '薬剤管理指導料が月4回を超える', 'maxCount', { items: '薬剤管理指導料', nots: '加算', n: 4, check: true, memo: '週1回・月4回まで（間隔6日以上）' }),
+  ckI('i19', 'info', '入院料・指導料', '入退院支援加算が同じ月に2回以上', 'maxCount', { items: '入退院支援加算', n: 1, check: true, memo: '退院時1回' }),
+  ckI('i20', 'warn', '入院料・指導料', '高額レセプト（35万点以上）に症状詳記がない', 'needSj', { n: 350000, check: true, memo: '日計表・症状詳記の要否は審査支払機関の取り扱いを確認' }),
+  ckI('i21', 'warn', '入院料・指導料', '特別食加算に対象の病名がない', 'needDis', { items: '特別食加算', dis: '糖尿病,腎,肝,膵,脂質異常,高脂血症,痛風,貧血,潰瘍,心,高血圧,クローン,潰瘍性大腸炎,肥満,術後', check: true, memo: '高血圧は心臓疾患・妊娠高血圧症候群などの条件あり。食種と病名の対応は栄養科と確認' }),
+  // ---- 手術・麻酔（15） ----
+  ckI('i22', 'warn', '手術・麻酔', '人工関節置換術に人工関節の材料がない', 'needItem', { items: '人工関節置換術', diag: '50', items2: '人工関節,人工股関節,人工膝関節,人工肩関節,人工足関節,人工肘関節,人工骨頭', only2: 'TO', check: true }),
+  ckI('i23', 'warn', '手術・麻酔', '人工関節置換術に対象の病名がない', 'needDis', { items: '人工関節置換術,人工関節再置換術', diag: '50', dis: '変形性,関節症,関節リウマチ,骨壊死,大腿骨頭,骨折,臼蓋形成不全,関節破壊,腱板,ゆるみ,弛み,感染,脱臼' }),
+  ckI('i24', 'warn', '手術・麻酔', '人工骨頭挿入術に骨折・骨壊死などの病名がない', 'needDis', { items: '人工骨頭挿入術', diag: '50', dis: '骨折,骨壊死,大腿骨頭,変形性,偽関節' }),
+  ckI('i25', 'warn', '手術・麻酔', '骨折観血的手術に骨接合の材料がない', 'needItem', { items: '骨折観血的手術', diag: '50', items2: 'プレート,スクリュー,髄内釘,ネイル,ピン,ワイヤー,骨接合,ステープル,ケーブル,ボルト', only2: 'TO', check: true, memo: '材料を使わない術式・償還材料でないものもあるので確認' }),
+  ckI('i26', 'err', '手術・麻酔', '骨折観血的手術・骨折経皮的鋼線刺入固定術に骨折の病名がない', 'needDis', { items: '骨折観血的手術,骨折経皮的鋼線刺入固定術,骨折非観血的整復術', diag: '50', dis: '骨折' }),
+  ckI('i27', 'warn', '手術・麻酔', '脊椎固定術に脊椎の材料がない', 'needItem', { items: '脊椎固定術,脊椎固定', diag: '50', items2: 'スクリュー,ロッド,ケージ,脊椎,椎体,フック,プレート,コネクター', only2: 'TO', check: true }),
+  ckI('i28', 'warn', '手術・麻酔', '脊椎の手術に脊椎の病名がない', 'needDis', { items: '脊椎,椎弓,椎間板,椎体,脊髄', diag: '50', dis: '椎間板,ヘルニア,狭窄,すべり,分離,側弯,側彎,後弯,後彎,脊髄,脊椎,頚椎,頸椎,腰椎,胸椎,骨折,後縦靭帯,後縦靱帯,黄色靭帯,黄色靱帯,症,腫瘍' }),
+  ckI('i29', 'warn', '手術・麻酔', '半月板の手術に半月板の病名がない', 'needDis', { items: '半月板', diag: '50', dis: '半月板' }),
+  ckI('i30', 'warn', '手術・麻酔', '靱帯の手術に靱帯の病名がない', 'needDis', { items: '靱帯,靭帯', diag: '50', dis: '靱帯,靭帯' }),
+  ckI('i31', 'warn', '手術・麻酔', '腱板の手術に腱板の病名がない', 'needDis', { items: '腱板', diag: '50', dis: '腱板' }),
+  ckI('i32', 'warn', '手術・麻酔', '手術の日に処置（同じ日）', 'combo', { items: '識別:50', items2: '識別:40', scope: 'day', check: true, memo: '手術当日に手術に関連して行う処置は手術に含まれる（ギプスなど例外あり）' }),
+  ckI('i33', 'info', '手術・麻酔', '手術があるのに麻酔がない', 'needItem', { items: '識別:50', items2: '識別:54', memo: '局所麻酔が手術に含まれるものはOK' }),
+  ckI('i34', 'info', '手術・麻酔', '全身麻酔なのに麻酔管理料がない', 'needItem', { items: '閉鎖循環式全身麻酔', items2: '麻酔管理料', check: true, memo: '麻酔管理料の届出・麻酔科医の関与を確認' }),
+  ckI('i35', 'info', '手術・麻酔', '輸血に輸血管理料がない', 'needItem', { items: '保存血液輸血,自己血輸血', items2: '輸血管理料', check: true, memo: '輸血管理料の届出を確認' }),
+  ckI('i36', 'warn', '手術・麻酔', '輸血に貧血・出血の病名がない', 'needDis', { items: '保存血液輸血,照射赤血球,赤血球液,ＲＢＣ', dis: '貧血,出血,失血', memo: '術後貧血などの病名を付ける' }),
+  // ---- リハ（7） ----
+  ckI('i37', 'err', '処置・リハ', '疾患別リハが1日9単位を超える', 'maxDay', { items: 'リハビリテーション料', nots: '加算,計画,評価', n: 9, check: true }),
+  ckI('i38', 'warn', '処置・リハ', '疾患別リハが1日6単位を超える（回復期病棟以外）', 'maxDay', { items: 'リハビリテーション料', nots: '加算,計画,評価', n: 6, unless: '回復期リハビリテーション病棟', check: true, memo: '1日9単位まで認められる患者か確認' }),
+  ckI('i39', 'err', '処置・リハ', '消炎鎮痛等処置と疾患別リハが同じ日', 'combo', { items: '消炎鎮痛等処置', items2: 'リハビリテーション料', scope: 'day', check: true }),
+  ckI('i40', 'info', '処置・リハ', '運動器リハが病名の開始日から150日を超えている（起算日を確認）', 'rehaLimit', { items: '運動器リハビリテーション料', nots: '加算,計画,評価', n: 150, check: true }),
+  ckI('i41', 'warn', '処置・リハ', '疾患別リハに起算日などのコメントがない', 'needCo', { items: 'リハビリテーション料', nots: '加算,計画,評価', coText: '', check: true }),
+  ckI('i42', 'info', '処置・リハ', '回復期リハ病棟入院料に対象の病名がない', 'needDis', { items: '回復期リハビリテーション病棟入院料', dis: '骨折,損傷,脊髄,廃用,術後,置換術後,人工関節,靭帯,靱帯,脳梗塞,脳出血,くも膜下,神経,切断', check: true }),
+  ckI('i43', 'warn', '処置・リハ', '運動器リハに運動器の病名がない', 'needDis', { items: '運動器リハビリテーション料', dis: CK_DIS_MOTOR }),
+  // ---- 薬・注射・検査（7） ----
+  ckI('i44', 'warn', '薬', '抗菌薬に感染症の病名がない（手術のない入院）', 'needDis', { items: 'YJ:61,YJ:624', dis: CK_INFECT, unless: '識別:50', check: true }),
+  ckI('i45', 'info', '薬', '抗菌薬の注射が8日以上（手術のある入院・予防投与の期間）', 'dayCount', { items: 'YJ:61', diag: '3', n: 7, when: '識別:50', check: true, memo: '術後感染予防は通常短期間。長いときは感染症の病名・症状詳記を確認' }),
+  ckI('i46', 'err', '薬', '骨粗鬆症の薬に骨粗鬆症の病名がない', 'needDis', { items: CK_OP_DRUG, dis: '骨粗鬆症,骨粗しょう症,ICD:M80,ICD:M81' }),
+  ckI('i47', 'warn', '薬', 'PPI・P-CABに対象の病名がない', 'needDis', { items: CK_PPI, dis: CK_PPI_DIS, check: true }),
+  ckI('i48', 'warn', '薬', '抗凝固薬に血栓・塞栓・心房細動などの病名がない', 'needDis', { items: CK_ANTICOAG, dis: '血栓,塞栓,心房細動,心房粗動', check: true, memo: '人工関節・股関節骨折術後の予防投与は、病名の付け方を院内で決めておく' }),
+  ckI('i49', 'warn', '薬', 'アルブミン製剤に対象の病名がない', 'needDis', { items: 'アルブミン', diag: '3', dis: '低アルブミン,低蛋白,出血性ショック,熱傷,ネフローゼ,肝硬変,腹水,循環血液量', check: true }),
+  ckI('i50', 'warn', '検査・画像', 'HbA1cに糖尿病の病名がない', 'needDis', { items: 'HbA1c,ヘモグロビンA1c', dis: '糖尿病', allowUtagai: true })
 ];
 
 /* ---------- 文字のそろえ方（全角・半角、ハイフン、空白の違いを無視） ---------- */
@@ -1747,7 +1810,7 @@ const ckLastDay = ym => new Date(ym.y, ym.m, 0).getDate();
 const ckYmd = o => o ? o.y * 10000 + o.m * 100 + o.d : 0;
 
 /* 項目のマッチ：l（明細行）と g（グループ＝回数の単位） */
-function ckItemMatcher(v, nots, only) {
+function ckItemMatcher(v, nots, only, diagV) {
   const toks = ckTokens(v); if (!toks.length) return null;
   const codes = new Set(), yj = [], kb = new Set(), diags = [], words = [];
   for (const t of toks) {
@@ -1758,11 +1821,12 @@ function ckItemMatcher(v, nots, only) {
     else if ((m = t.match(/^識別\s*[:：]\s*(\d{1,2})/))) diags.push(m[1]);
     else words.push(ckNorm(t));
   }
-  const ng = ckTokens(nots).map(ckNorm), memo = new Map();
+  const ng = ckTokens(nots).map(ckNorm), memo = new Map(), dgs = ckTokens(diagV).map(x => x.replace(/\D/g, '')).filter(Boolean);
   return l => {
     if (l.t !== 'SI' && l.t !== 'IY' && l.t !== 'TO') return false;
     if (only && l.t !== only) return false;
     const dg = l.diag || '';
+    if (dgs.length && !dgs.some(d => dg.startsWith(d))) return false;
     if (diags.length && diags.some(d => d.length === 1 ? dg.startsWith(d) : dg === d.padStart(2, '0'))) return true;
     let r = memo.get(l.code);
     if (r === undefined) {
@@ -1800,25 +1864,25 @@ const ckDaysOf = arr => { const s = new Map(); for (const x of arr) for (const [
 /* ルール1つを、判定する関数に変える。関数は (r, ctx) → 指摘の文（なければ null） */
 function ckCompile(rule) {
   const t = rule.type, n = rule.n === '' || rule.n == null ? null : +rule.n;
-  const mt = ckItemMatcher(rule.items, rule.nots, rule.only);
+  const mt = ckItemMatcher(rule.items, rule.nots, rule.only, rule.diag);
   const need = f => CK_TYPES[t] && CK_TYPES[t].f.includes(f);
   if (need('items') && !mt) return null;
-  const tgt = rule.target;
-  const wrap = fn => (r, ctx) => (!tgt || r.nyugai === tgt) ? fn(r, ctx) : null;
+  const tgt = rule.target, wh = ckItemMatcher(rule.when), un = ckItemMatcher(rule.unless);
+  const has = (r, m) => r.groups.some(g => g.lines.some(m));
+  const pre = r => (!tgt || r.nyugai === tgt) && (!wh || has(r, wh)) && (!un || !has(r, un));
+  const wrap = fn => (r, ctx) => pre(r) ? fn(r, ctx) : null;
   switch (t) {
     case 'needDis': {
       const dm = ckDisMatcher(rule.dis); if (!dm) return null;
-      const un = ckItemMatcher(rule.unless);
       return wrap(r => {
         const gs = ckGroups(r, mt); if (!gs.length) return null;
-        if (un && r.groups.some(g => g.lines.some(un))) return null;
         if ((r.sy || []).some(s => (rule.allowUtagai || !ckIsUtagai(s)) && dm(s))) return null;
         const ut = (r.sy || []).some(s => ckIsUtagai(s) && dm(s));
         return `${ckNames(gs)} があるのに、病名「${ckTokens(rule.dis).slice(0, 3).join('・')}…」が${ut ? '疑いだけ' : 'ない'}`;
       });
     }
     case 'combo': {
-      const m2 = ckItemMatcher(rule.items2, '', ''); if (!m2) return null;
+      const m2 = ckItemMatcher(rule.items2, '', rule.only2); if (!m2) return null;
       return wrap(r => {
         const a = ckGroups(r, mt); if (!a.length) return null;
         // 「処方料」と「処方箋料」のように、Aの名前がBに含まれるときは、Bに当たる行をAから外す
@@ -1831,6 +1895,22 @@ function ckCompile(rule) {
         return both.length ? `${both.slice(0, 5).join('・')}日に ${ckNames(a2)} と ${ckNames(b)}` : null;
       });
     }
+    case 'needItem': {
+      const m2 = ckItemMatcher(rule.items2, '', rule.only2); if (!m2) return null;
+      return wrap(r => { const gs = ckGroups(r, mt); if (!gs.length) return null; return has(r, l => m2(l) && !mt(l)) ? null : `${ckNames(gs)} があるのに「${ckTokens(rule.items2).slice(0, 3).join('・')}…」がない`; });
+    }
+    case 'mustItem': return wrap(r => ckGroups(r, mt).length ? null : `「${ckTokens(rule.items).slice(0, 3).join('・')}」がない`);
+    case 'dayCount': return wrap(r => { const gs = ckGroups(r, mt); if (!gs.length) return null; const d = ckDaysOf(gs); return n != null && d.size > n ? `${ckNames(gs)} を${d.size}日（目安${n}日まで）` : null; });
+    case 'needCo': {
+      const ws = ckTokens(rule.coText).map(ckNorm);
+      return wrap(r => {
+        const gs = ckGroups(r, mt); if (!gs.length) return null;
+        const dg = new Set(gs.flatMap(x => x.hit.map(l => l.diag || '')));
+        const ok = (r.co || []).some(c => (!c.diag || dg.has(c.diag)) && (!ws.length || ws.some(w => ckNorm(c.text + (codeName(c.code) || '')).includes(w))));
+        return ok ? null : `${ckNames(gs)} に${ws.length ? '「' + ckTokens(rule.coText).slice(0, 3).join('・') + '」の' : ''}コメントがない`;
+      });
+    }
+    case 'needSj': return wrap(r => n != null && r.points >= n && !r.sj ? `${fmt(r.points)}点で症状詳記なし` : null);
     case 'maxCount': return wrap(r => { const gs = ckGroups(r, mt); const c = gs.reduce((a, x) => a + x.times, 0); return n != null && c > n ? `${ckNames(gs)} が月${c}回（上限${n}回）` : null; });
     case 'maxDay': return wrap(r => {
       const d = ckDaysOf(ckGroups(r, mt)); const over = [...d].filter(([, v]) => n != null && v > n).sort((a, b) => a[0] - b[0]);
@@ -1855,7 +1935,7 @@ function ckCompile(rule) {
       return all.size > n ? `同じ月に${all.size}種類（${nm(all)}・日付の情報なし）` : null;
     });
     case 'interval': return (r, ctx) => {
-      if (tgt && r.nyugai !== tgt) return null;
+      if (!pre(r)) return null;
       const gs = ckGroups(r, mt); if (!gs.length) return null;
       const c = gs.reduce((a, x) => a + x.times, 0);
       if (c > 1) return `${ckNames(gs)} が同じ月に${c}回`;
@@ -1863,7 +1943,7 @@ function ckCompile(rule) {
       const prev = (ctx.byPat.get(patKey(r)) || []).filter(x => x !== r && ymKey(x.ym) < k && ymKey(x.ym) >= from && ckGroups(x, mt).length);
       return prev.length ? `${ckNames(gs)}：前回 ${ymLabel(prev.at(-1).ym)}（${n}か月以内）` : null;
     };
-    case 'nyugai': return r => { if (r.nyugai === rule.nyugai) return null; const gs = ckGroups(r, mt); return gs.length ? `${r.nyugai}レセプトに ${ckNames(gs)}（${rule.nyugai}だけの項目）` : null; };
+    case 'nyugai': return r => { if (r.nyugai === rule.nyugai || (wh && !has(r, wh)) || (un && has(r, un))) return null; const gs = ckGroups(r, mt); return gs.length ? `${r.nyugai}レセプトに ${ckNames(gs)}（${rule.nyugai}だけの項目）` : null; };
     case 'age': return wrap(r => {
       const gs = ckGroups(r, mt); if (!gs.length || r.age == null) return null;
       const lo = rule.ageMin === '' || rule.ageMin == null ? -1 : +rule.ageMin, hi = rule.ageMax === '' || rule.ageMax == null ? 999 : +rule.ageMax;
@@ -1871,7 +1951,7 @@ function ckCompile(rule) {
     });
     case 'sexItem': return wrap(r => { if (r.sex !== rule.sex) return null; const gs = ckGroups(r, mt); return gs.length ? `${r.sex}性に ${ckNames(gs)}` : null; });
     case 'sexDis': { const dm = ckDisMatcher(rule.dis); if (!dm) return null; return wrap(r => { if (r.sex !== rule.sex) return null; const s = (r.sy || []).find(dm); return s ? `${r.sex}性に「${disName(s)}」` : null; }); }
-    case 'countVsDays': return wrap(r => { const c = ckGroups(r, mt).reduce((a, x) => a + x.times, 0); return r.days != null && c > r.days ? `回数${c}回 ＞ 実日数${r.days}日` : null; });
+    case 'countVsDays': return wrap(r => { const c = ckGroups(r, mt).reduce((a, x) => a + x.times, 0); if (!c) return null; return r.days != null && c > r.days ? `回数${c}回 ＞ 実日数${r.days}日` : null; });
     case 'days0': return wrap(r => r.days === 0 && r.groups.length ? '実日数0日' : null);
     case 'noDis': return wrap(r => (r.sy || []).length ? null : '病名なし');
     case 'noMain': return wrap(r => !(r.sy || []).length || r.sy.some(s => s.main) ? null : '主病名の印なし');
@@ -1900,7 +1980,9 @@ function ckCompile(rule) {
 
 /* ---------- 実行 ---------- */
 const ckRules = () => Array.isArray(config.checkRules) ? config.checkRules : [];
-let ckResult = null, ckView = 'rule', ckLevelF = '';
+let ckResult = null, ckView = 'rule', ckLevelF = '', ckSide = '';
+const ckSideOf = r => r.target || '共通';
+const ckSideBadge = r => r.target === '外来' ? '<span class="cks o">🚶 外来</span>' : r.target === '入院' ? '<span class="cks i">🛏️ 入院</span>' : '<span class="cks">共通</span>';
 function runCheck() {
   const recs = filtered(), byPat = new Map();
   for (const r of receipts) { const k = patKey(r); if (!byPat.has(k)) byPat.set(k, []); byPat.get(k).push(r); }
@@ -1927,19 +2009,20 @@ function renderCheck() {
   ckResult = runCheck();
   const { recs, rules, byRec } = ckResult;
   const cnt = l => rules.filter(x => x.rule.level === l).reduce((a, x) => a + x.hits.length, 0);
-  const recsBy = l => [...byRec].filter(([, v]) => v.some(h => h.rule.level === l)).length;
+  const recsBy = (l, ny) => [...byRec].filter(([r, v]) => (!ny || r.nyugai === ny) && v.some(h => h.rule.level === l)).length;
   const broken = rules.filter(x => !x.fn);
-  let h = `<div class="panel"><h2>🩺 点検の結果<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">対象：上の絞り込みのレセプト ${fmt(recs.length)}件 ・ ルール ${rules.length}個（オン）</span></h2>
-  <div class="ckcards">${['err', 'warn', 'info'].map(l => `<div class="ckcard ${ckLv(l).cls}${ckLevelF === l ? ' on' : ''}" data-cklevel="${l}"><div class="t">${ckLv(l).label}</div><div class="v">${fmt(cnt(l))}<small>件</small></div><div class="muted">レセプト ${fmt(recsBy(l))}件</div></div>`).join('')}
-  <div class="ckcard" data-cklevel=""><div class="t">📄 指摘のあるレセプト</div><div class="v">${fmt(byRec.size)}<small>件</small></div><div class="muted">${recs.length ? (byRec.size / recs.length * 100).toFixed(1) : 0}%</div></div></div>
+  let h = `<div class="panel"><h2>🩺 点検の結果<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">対象：上の絞り込みのレセプト ${fmt(recs.length)}件（🚶外来 ${fmt(recs.filter(r => r.nyugai === '外来').length)}・🛏️入院 ${fmt(recs.filter(r => r.nyugai === '入院').length)}） ・ ルール ${rules.length}個（オン）</span></h2>
+  <div class="ckcards">${['err', 'warn', 'info'].map(l => `<div class="ckcard ${ckLv(l).cls}${ckLevelF === l ? ' on' : ''}" data-cklevel="${l}"><div class="t">${ckLv(l).label}</div><div class="v">${fmt(cnt(l))}<small>件</small></div><div class="muted">レセプト ${fmt(recsBy(l))}件（🚶${fmt(recsBy(l, '外来'))}・🛏️${fmt(recsBy(l, '入院'))}）</div></div>`).join('')}
+  <div class="ckcard" data-cklevel=""><div class="t">📄 指摘のあるレセプト</div><div class="v">${fmt(byRec.size)}<small>件</small></div><div class="muted">${recs.length ? (byRec.size / recs.length * 100).toFixed(1) : 0}%（🚶${fmt([...byRec.keys()].filter(r => r.nyugai === '外来').length)}・🛏️${fmt([...byRec.keys()].filter(r => r.nyugai === '入院').length)}）</div></div></div>
   <div class="row" style="gap:8px;margin-top:8px"><label><input type="radio" name="ckView" value="rule"${ckView === 'rule' ? ' checked' : ''}> 📏 ルール別</label><label><input type="radio" name="ckView" value="rec"${ckView === 'rec' ? ' checked' : ''}> 📄 レセプト別</label>
   <span class="sp"></span><button class="btn s" id="ckXlsx">📗 Excel出力</button></div>
   ${broken.length ? `<div class="warn" style="margin-top:6px">⚠️ 中身が足りず動いていないルール：${broken.map(x => esc(x.rule.name)).join('、')}（項目・病名が空など）</div>` : ''}
   <div class="muted" style="margin-top:4px">💡 院外処方の薬はUKEに載らないので、薬のルールは院内処方・入院・注射が対象です。名前で判定するので、名称マスターを読み込んでおいてください。</div></div>`;
   const lvOk = l => !ckLevelF || l === ckLevelF;
   if (ckView === 'rule') {
-    const rows = rules.filter(x => x.hits.length && lvOk(x.rule.level)).sort((a, b) => 'err warn info'.indexOf(a.rule.level) - 'err warn info'.indexOf(b.rule.level) || b.hits.length - a.hits.length);
-    h += `<div class="panel"><h2>📏 ルール別</h2>${rows.length ? `<div class="scroll"><table><thead><tr><th>重要度</th><th>分野</th><th>ルール</th><th class="n">件数</th><th class="n">患者</th><th>メモ</th></tr></thead><tbody>${rows.map(x => `<tr><td class="nw">${ckBadge(x.rule.level)}</td><td class="nw">${esc(x.rule.cat)}</td><td>${esc(x.rule.name)}${x.rule.check ? ' <span class="ckchk" title="点数表の数字・解釈を医事課で確認してから使ってください">要確認</span>' : ''}</td><td class="n"><a href="#" data-ckrule="${esc(x.rule.id)}">${fmt(x.hits.length)} 🔍</a></td><td class="n">${fmt(new Set(x.hits.map(y => patKey(y.r))).size)}</td><td class="muted">${esc(x.rule.memo || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="muted">指摘はありません 🎉</div>'}</div>`;
+    const sideN = r => r.target === '外来' ? 0 : r.target === '入院' ? 1 : 2;
+    const rows = rules.filter(x => x.hits.length && lvOk(x.rule.level)).sort((a, b) => sideN(a.rule) - sideN(b.rule) || 'err warn info'.indexOf(a.rule.level) - 'err warn info'.indexOf(b.rule.level) || b.hits.length - a.hits.length);
+    h += `<div class="panel"><h2>📏 ルール別</h2>${rows.length ? `<div class="scroll"><table><thead><tr><th>重要度</th><th>対象</th><th>分野</th><th>ルール</th><th class="n">件数</th><th class="n">患者</th><th>メモ</th></tr></thead><tbody>${rows.map(x => `<tr><td class="nw">${ckBadge(x.rule.level)}</td><td class="nw">${ckSideBadge(x.rule)}</td><td class="nw">${esc(x.rule.cat)}</td><td>${esc(x.rule.name)}${x.rule.check ? ' <span class="ckchk" title="点数表の数字・解釈を医事課で確認してから使ってください">要確認</span>' : ''}</td><td class="n"><a href="#" data-ckrule="${esc(x.rule.id)}">${fmt(x.hits.length)} 🔍</a></td><td class="n">${fmt(new Set(x.hits.map(y => patKey(y.r))).size)}</td><td class="muted">${esc(x.rule.memo || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="muted">指摘はありません 🎉</div>'}</div>`;
   } else {
     const rows = [...byRec].map(([r, hs]) => ({ r, hs: hs.filter(y => lvOk(y.rule.level)) })).filter(x => x.hs.length).sort((a, b) => b.hs.filter(y => y.rule.level === 'err').length - a.hs.filter(y => y.rule.level === 'err').length || b.hs.length - a.hs.length);
     h += `<div class="panel"><h2>📄 レセプト別<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">行をクリックするとレセプトの中身</span></h2>${rows.length ? `<div class="scroll"><table><thead><tr><th>診療年月</th><th>カルテ</th><th>氏名</th><th>入外</th><th>主病名</th><th class="n">指摘</th><th>内容</th></tr></thead><tbody>${rows.slice(0, 3000).map(x => `<tr data-idx="${ridx(x.r)}" style="cursor:pointer"><td class="nw">${ymLabel(x.r.ym)}</td><td>${esc(x.r.karte)}</td><td>${esc(x.r.name)}</td><td>${x.r.nyugai}</td><td>${esc(mainDisName(x.r))}</td><td class="n">${x.hs.length}</td><td style="font-size:12px">${x.hs.slice(0, 4).map(y => `${ckBadge(y.rule.level)} ${esc(y.rule.name)}：<span class="muted">${esc(y.m)}</span>`).join('<br>')}${x.hs.length > 4 ? `<br><span class="muted">ほか${x.hs.length - 4}件</span>` : ''}</td></tr>`).join('')}</tbody></table></div>${rows.length > 3000 ? '<div class="muted">3,000件まで表示（全件はExcelへ）</div>' : ''}` : '<div class="muted">指摘はありません 🎉</div>'}</div>`;
@@ -1976,12 +2059,14 @@ function renderCheckRules() {
   const box = $('#ckRules'); if (!box) return;
   const q = ckNorm($('#ckRuleQ') ? $('#ckRuleQ').value : ''), cat = $('#ckRuleCat') ? $('#ckRuleCat').value : '';
   const hitN = id => { const x = ckResult && ckResult.rules.find(y => y.rule.id === id); return x ? x.hits.length : ''; };
-  const rows = ckRules().filter(r => (!cat || r.cat === cat) && (!q || ckNorm([r.name, r.items, r.items2, r.dis, r.memo].join(' ')).includes(q)));
-  box.innerHTML = `<div class="scroll"><table class="ckrt"><thead><tr><th>オン</th><th>重要度</th><th>分野</th><th>ルール</th><th>型</th><th class="n">件数</th><th></th></tr></thead><tbody>${rows.map(r => `<tr data-ckid="${esc(r.id)}"${r.on ? '' : ' class="off"'}><td><input type="checkbox" data-ckon${r.on ? ' checked' : ''}></td><td><select data-cklv>${Object.entries(CK_LEVELS).map(([k, v]) => `<option value="${k}"${r.level === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select></td><td class="nw">${esc(r.cat)}</td><td>${esc(r.name)}${r.check ? ' <span class="ckchk">要確認</span>' : ''}${r.target ? ` <span class="muted">（${esc(r.target)}のみ）</span>` : ''}<div class="muted" style="font-size:11.5px">${esc([r.items, r.items2 && '× ' + r.items2, r.dis && '病名：' + r.dis].filter(Boolean).join('　').slice(0, 120))}</div></td><td class="nw muted" style="font-size:12px">${esc((CK_TYPES[r.type] || {}).label || r.type)}</td><td class="n">${r.on ? hitN(r.id) : ''}</td><td class="nw"><button class="btn s" data-ckedit>✏️</button> <button class="btn s" data-ckcopy title="コピーして新しいルール">📑</button> <button class="btn s del" data-ckdel>🗑️</button></td></tr>`).join('')}</tbody></table></div><div class="muted" style="margin-top:4px">${rows.length}個表示 ／ 全${ckRules().length}個（オン ${ckRules().filter(r => r.on).length}個）</div>`;
+  const rows = ckRules().filter(r => (!ckSide || ckSideOf(r) === ckSide) && (!cat || r.cat === cat) && (!q || ckNorm([r.name, r.items, r.items2, r.dis, r.memo].join(' ')).includes(q)));
+  const sideCnt = k => ckRules().filter(r => ckSideOf(r) === k).length;
+  const sb = $('#ckSideBar'); if (sb) sb.innerHTML = [['', 'すべて', ckRules().length], ['外来', '🚶 外来', sideCnt('外来')], ['入院', '🛏️ 入院', sideCnt('入院')], ['共通', '共通', sideCnt('共通')]].filter(x => x[0] !== '共通' || x[2]).map(([k, l, c]) => `<button class="btn s${ckSide === k ? ' pri' : ''}" data-ckside="${k}">${l} ${c}</button>`).join(' ');
+  box.innerHTML = `<div class="scroll"><table class="ckrt"><thead><tr><th>オン</th><th>重要度</th><th>対象</th><th>分野</th><th>ルール</th><th>型</th><th class="n">件数</th><th></th></tr></thead><tbody>${rows.map(r => `<tr data-ckid="${esc(r.id)}"${r.on ? '' : ' class="off"'}><td><input type="checkbox" data-ckon${r.on ? ' checked' : ''}></td><td><select data-cklv>${Object.entries(CK_LEVELS).map(([k, v]) => `<option value="${k}"${r.level === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select></td><td class="nw">${ckSideBadge(r)}</td><td class="nw">${esc(r.cat)}</td><td>${esc(r.name)}${r.check ? ' <span class="ckchk">要確認</span>' : ''}<div class="muted" style="font-size:11.5px">${esc([r.items, r.items2 && '× ' + r.items2, r.dis && '病名：' + r.dis].filter(Boolean).join('　').slice(0, 120))}</div></td><td class="nw muted" style="font-size:12px">${esc((CK_TYPES[r.type] || {}).label || r.type)}</td><td class="n">${r.on ? hitN(r.id) : ''}</td><td class="nw"><button class="btn s" data-ckedit>✏️</button> <button class="btn s" data-ckcopy title="コピーして新しいルール">📑</button> <button class="btn s del" data-ckdel>🗑️</button></td></tr>`).join('')}</tbody></table></div><div class="muted" style="margin-top:4px">${rows.length}個表示 ／ 全${ckRules().length}個（オン ${ckRules().filter(r => r.on).length}個）</div>`;
 }
 function editCheckRule(id, copy = false) {
   const src = ckRules().find(r => r.id === id);
-  const r = src ? deepCopy(src) : ckR('', 'warn', 'その他', '', 'needDis');
+  const r = src ? deepCopy(src) : ckR('', 'warn', 'その他', '', 'needDis', { target: ckSide === '外来' || ckSide === '入院' ? ckSide : '' });
   if (copy) { r.id = ''; r.name += '（コピー）'; }
   const fld = (k, v) => {
     const f = CK_FIELDS[k];
@@ -1990,7 +2075,8 @@ function editCheckRule(id, copy = false) {
     if (f.num) return `<label class="ckf"><span>${f.label}</span><input type="number" data-f="${k}" value="${esc(v ?? '')}" style="width:100px"></label>`;
     return `<label class="ckf"><span>${f.label}</span><textarea data-f="${k}" rows="2" placeholder="${esc(f.ph)}">${esc(v ?? '')}</textarea></label>`;
   };
-  const body = () => (CK_TYPES[r.type] || { f: [] }).f.map(k => fld(k, r[k])).join('');
+  const body = () => (CK_TYPES[r.type] || { f: [] }).f.map(k => fld(k, r[k])).join('') +
+    `<details class="ckadv"${r.when || r.unless ? ' open' : ''}><summary>🔧 レセプトで絞る（あれば／なければ点検）</summary>${fld('when', r.when)}${fld('unless', r.unless)}</details>`;
   const h = `<h2 style="font-size:15px;margin:0 0 10px;display:flex;color:#1d5e43">${src && !copy ? '✏️ ルールを直す' : '🆕 ルールを足す'}<span style="flex:1"></span><button class="btn s" id="mClose">✖️ 閉じる</button></h2>
   <div class="ckform">
     <label class="ckf"><span>ルールの名前</span><input data-f="name" value="${esc(r.name)}" placeholder="例：〇〇に△△の病名がない"></label>
@@ -2029,6 +2115,7 @@ function editCheckRule(id, copy = false) {
 function initCheckTab() {
   $('#t-check').addEventListener('click', e => {
     const a = e.target.closest('[data-ckrule]'); if (a) { e.preventDefault(); showCheckHits(a.dataset.ckrule); return; }
+    const sd = e.target.closest('[data-ckside]'); if (sd) { ckSide = sd.dataset.ckside; renderCheckRules(); return; }
     const c = e.target.closest('[data-cklevel]'); if (c) { ckLevelF = ckLevelF === c.dataset.cklevel ? '' : c.dataset.cklevel; renderCheck(); return; }
     const tr = e.target.closest('#ckResult tr[data-idx]'); if (tr) { showDetail(receipts[+tr.dataset.idx]); return; }
     const row = e.target.closest('tr[data-ckid]'); if (!row) return; const id = row.dataset.ckid;
@@ -2136,6 +2223,7 @@ const DEFAULT_CONFIG = {
   beds: [],        // 病床数（適用開始の年月ごと）
   queries: null,   // 🔎条件検索のテンプレート（null＝初期のサンプルを入れる）
   checkRules: null,   // 🩺点検のルール（null＝標準ルールを入れる）
+  checkRulesVer: 0,
   yj: {},          // 医薬品コード → YJコード（薬効分類で拾うため）
   drugKb: {},      // 医薬品コード → 麻薬等の区分（1麻薬 2毒薬 3覚醒剤原料 5向精神薬）
   facilityNames: {},  // 医療機関コード → 表示名（全体会議資料）
@@ -2206,6 +2294,12 @@ function normalizeConfig(c) {
   ['kogaku', 'meal'].forEach(k => { if (!Array.isArray(out.rateTables[k])) out.rateTables[k] = deepCopy(DEFAULT_RATE_TABLES[k]); });
   if (!Array.isArray(out.queries)) out.queries = deepCopy(DEFAULT_QUERIES);
   if (!Array.isArray(out.checkRules)) out.checkRules = deepCopy(DEFAULT_CHECK_RULES);
+  else if ((out.checkRulesVer || 1) < CK_VER) {
+    // 前の版の標準ルール（d01・b01・m01…）を外して、新しい標準ルール（外来o・入院i）に入れ替える。自分で足したルール（u…）は残す
+    const oldStd = /^[dbrmk]\d\d$/;
+    out.checkRules = out.checkRules.filter(r => r && !oldStd.test(r.id)).concat(deepCopy(DEFAULT_CHECK_RULES).filter(d => !out.checkRules.some(r => r && r.id === d.id)));
+  }
+  out.checkRulesVer = CK_VER;
   delete out.mealUnit;
   return out;
 }
@@ -2278,7 +2372,7 @@ function parseUke(text, fileName) {
           birth: parseYmd(f[6]), kyufu: numOrNull(f[7]),
           nyuinDate: (f[8] || '').trim(), kensaku: (f[18] || '').trim(), futanKubun: (f[10] || '').trim(), tokki: (f[11] || '').trim(), karte: (f[13] || '').trim(),
           depts: [f[21], f[26], f[31]].map(x => String(x || '').trim()).filter(Boolean).map(x => x.padStart(2, '0')),
-          admit: parseYmd(f[8]), sy: [], jd: null,
+          admit: parseYmd(f[8]), sy: [], co: [], sj: 0, jd: null,
           ho: null, ko: [], raw: [line], details: [], _diag: ''
         };
         break;
@@ -2316,6 +2410,13 @@ function parseUke(text, fileName) {
         cur.details.push(d);
         break;
       }
+      case 'CO':   // コメント（🩺点検で「理由・起算日のコメントがあるか」を見る）
+        if (!cur) break;
+        cur.co.push({ diag: (f[1] || '').trim() || cur._diag || '', code: (f[3] || '').trim(), text: (f[4] || '').trim() });
+        break;
+      case 'SJ':   // 症状詳記（中身は持たず、あるかどうかだけ）
+        if (cur) cur.sj++;
+        break;
       case 'SY':
         if (!cur) break;
         cur.sy.push({ code: (f[1] || '').trim(), start: parseYmd(f[2]), tenki: (f[3] || '').trim(), mod: (f[4] || '').trim(), name: (f[5] || '').trim(), main: (f[6] || '').trim() === '01' });
@@ -5190,7 +5291,7 @@ function helpHtml() {
   sec('💡 便利な使い方',
     '<ul><li><b>🔍 内訳</b>：<span class="lk">青い数字・名前</span>や、右上に🔍の付いたカードをクリックすると、元のレセプトの一覧が開きます。一覧の行をクリックするとレセプトの中身が見られます。</li>' +
     '<li><b>📗 Excel出力</b>：表ごとの「📗」、または上の「📗 Excel一括出力」でまとめて出せます。</li>' +
-    '<li><b>🩺 点検</b>：病名漏れ・併算定・回数などをルールで点検（簡易レセプトチェッカー）。ルールは追加・修正・オンオフでき、設定JSONに入ります。「要確認」の付いたルールは医事課で確認してから使ってください。</li>' +
+    '<li><b>🩺 点検</b>：病名漏れ・併算定・回数などをルールで点検（簡易レセプトチェッカー）。標準ルールは整形外科向けに🚶外来50・🛏️入院50。ルールは追加・修正・オンオフでき、設定JSONに入ります。「要確認」の付いたルールは医事課で確認してから使ってください。</li>' +
     '<li><b>🔎 条件検索</b>：「○○を算定している患者」「この薬を使った患者」などをテンプレートから探せます。</li>' +
     '<li><b>⚙️ 設定</b>：チーム・算定チェック項目・手術の分類ルールなどを病院の運用に合わせて変えられます。変えたら「💾 JSONを保存」で設定ファイルに残すと、次回も同じ設定で出せます。</li>' +
     '<li><b>👨‍⚕️ 医師別</b>：予約情報CSVと手術予定CSVも入れると、人事提出用のExcel（3ファイル）をまとめて出せます。</li></ul>') +
