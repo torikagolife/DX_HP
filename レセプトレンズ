@@ -85,6 +85,32 @@ input[type=checkbox]{accent-color:var(--accent)}
 .hidden{display:none !important}
 pre.raw{background:#1f3b33;color:#d9f5e7;padding:12px;border-radius:12px;font-size:11px;overflow:auto;max-height:320px;white-space:pre}
 .modal{position:fixed;inset:0;background:rgba(20,60,45,.35);display:flex;align-items:center;justify-content:center;z-index:10}
+.ckb{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;white-space:nowrap}
+.ck-err{background:#fdecec;color:#b42318}.ck-warn{background:#fff6dd;color:#8a5a00}.ck-info{background:#e8f1fd;color:#1a5fb4}
+.ckchk{display:inline-block;border-radius:6px;padding:0 6px;font-size:10.5px;background:#f2f2f2;color:#666;border:1px solid #ddd}
+.ckcards{display:flex;gap:10px;flex-wrap:wrap}.ckcard{flex:1;min-width:150px;border:1px solid #cdeedd;border-radius:12px;padding:10px 14px;cursor:pointer;background:#fff}
+.ckcard .t{font-size:12.5px;font-weight:700}.ckcard .v{font-size:26px;font-weight:800}.ckcard .v small{font-size:12px;margin-left:2px}.ckcard.on{outline:3px solid #20b26b}
+.ckcard.ck-err,.ckcard.ck-warn,.ckcard.ck-info{border-color:transparent}
+#ckResult tr[data-idx]:hover td{background:#eef5ff}
+.ckrt tr.off td{opacity:.45}.ckrt select{font-size:12px}
+.ckrt td{white-space:normal}.ckrt td:nth-child(4){min-width:320px}.ckrt td:nth-child(4) div{word-break:break-all}.ckrt td.nw{white-space:nowrap}
+#ckResult td{white-space:normal}#ckResult td.nw,#ckResult td.n{white-space:nowrap}
+.ckform .ckf{display:flex;flex-direction:column;gap:2px;margin:6px 0;font-size:13px}.ckform .ckf>span{font-weight:700;color:#1d5e43;font-size:12px}
+.ckform textarea,.ckform input:not([type=checkbox]),.ckform select{font-size:13px;width:100%;box-sizing:border-box}
+.ckform .row .ckf{width:auto}
+.help details.hsec{border:1px solid #cdeedd;border-radius:12px;margin:0 0 10px;background:#fff}
+.help summary{cursor:pointer;padding:10px 14px;font-weight:700;color:#1d5e43;font-size:15px}
+.help .hbody{padding:0 16px 12px;font-size:13.5px;line-height:1.75}
+.help .htb{border-collapse:collapse;width:100%;font-size:13px}
+.help .htb th,.help .htb td{border-bottom:1px solid #e4f4ea;padding:5px 8px;text-align:left;vertical-align:top}
+.help .htb th{background:#eefaf3}
+.help .htb th,.help .htb td{white-space:normal}
+.help code{white-space:normal;word-break:break-all}
+.help .htb td:first-child{white-space:nowrap}
+.help code{background:#f5fcf8;border:1px solid #cdeedd;border-radius:5px;padding:1px 5px;font-size:12px}
+.help .tg{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;background:#eef3f1;color:#3d7a60;white-space:nowrap}
+.help .tg.g{background:#20b26b;color:#fff}
+header #btnHelp{margin-left:auto}
 .modal .box{background:#fff;border-radius:18px;padding:18px;width:min(900px,94vw);max-height:90vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.18)}
 .kv{display:grid;grid-template-columns:140px 1fr 140px 1fr;gap:5px 10px;font-size:12px;margin-bottom:10px}
 .kv div:nth-child(odd){color:var(--sub)}
@@ -190,6 +216,7 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
 <header>
   <h1>💚 レセプトレンズ🔎</h1>
   <span class="note">🔒 ローカル処理のみ・外部通信なし（ファイルはこのPC内で読むだけ）</span>
+  <button class="btn" id="btnHelp">❓ ヘルプ</button>
 </header>
 <nav id="tabs">
   <button data-t="sum" class="on">📊 集計</button>
@@ -204,6 +231,7 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
   <button data-t="dept">🏥 診療科別</button>
   <button data-t="disease">🩺 病名別</button>
   <button data-t="proc">🦴 手術・材料・リハ</button>
+  <button data-t="doc">👨‍⚕️ 医師別</button>
   <button data-t="team" id="tabTeam" class="hidden">🏅 チーム別</button>
   <button data-t="kubun">🧮 診療区分別</button>
   <button data-t="santei">📋 算定状況</button>
@@ -213,6 +241,7 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
   <button data-t="jihi">💴 自費</button>
   <span class="tsep" title="ツール"></span>
   <button data-t="list">📋 レセプト一覧</button>
+  <button data-t="check">🩺 点検</button>
   <button data-t="query">🔎 条件検索</button>
   <button data-t="cfg">⚙️ 設定</button>
 </nav>
@@ -249,14 +278,16 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
   </div>
   <!-- 3段目：ドロップエリアと読込ファイル一覧（未読込のときだけ開いている） -->
   <div id="dropWrap">
-    <div class="drop" id="drop"><span class="big">📂✨</span>UKEファイル（RECEIPTC.UKE など）をここにドロップ、またはクリックして選択<br><span class="muted">複数OK！社保・国保まとめて、増減点連絡書・返戻ファイル・マスターCSVも一緒にどうぞ 🙆</span>
+    <div class="drop" id="drop"><span class="big">📂✨</span>UKEファイル（RECEIPTC.UKE など）や<b>月ごとのフォルダ</b>をここにドロップ、またはクリックして選択<br><span class="muted">複数OK！フォルダごと（中のサブフォルダも全部）読み込めます。社保・国保まとめて、増減点連絡書・返戻ファイル・マスターCSVも一緒にどうぞ 🙆</span>
       <input type="file" id="fileIn" multiple accept=".uke,.UKE,.csv,.CSV,.txt,.hen,.HEN" class="hidden">
+      <input type="file" id="folderIn" webkitdirectory directory multiple class="hidden">
     </div>
-    <div class="row" style="margin-top:8px" id="dropTools"><span style="flex:1"></span><button class="btn s" id="btnSample">🧪 サンプルで試す</button></div>
+    <div class="row" style="margin-top:8px" id="dropTools"><button class="btn s" id="btnFolder">📁 フォルダを選んで読み込む</button><span style="flex:1"></span><button class="btn s" id="btnSample">🧪 サンプルで試す</button></div>
     <div class="files" id="fileList"></div>
   </div>
 </div>
 <div id="dragHint">📂 ここにドロップしてファイルを追加</div>
+<div id="loadProg" class="muted" style="font-size:12px"></div>
 <div id="msgs"></div>
 
 <!-- ===== 集計 ===== -->
@@ -445,6 +476,40 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
 </section>
 
 <!-- ===== 診療区分別 ===== -->
+<!-- ===== 👨‍⚕️ 医師別 ===== -->
+<section id="t-doc" class="hidden">
+  <div class="panel">
+    <h2>👨‍⚕️ 医師別（外来：予約 ／ 手術：執刀医）<span class="sp"></span>
+      <span class="muted">期間：</span><select id="docFrom"></select><span class="muted">〜</span><select id="docTo"></select>
+      <button class="btn" id="btnDocExport">📥 人事提出用Excel（3ファイル）</button></h2>
+    <div class="muted" id="docNote" style="margin-bottom:6px"></div>
+    <div class="cards" id="docCards"></div>
+    <div class="muted" style="margin-top:10px">💡 読み込むもの：① UKE（病院・クリニック） ② DWHの<b>予約情報</b>CSV（患者番号・予約日付・予約科目名称。氏名・生年月日は不要） ③ <b>手術予定（FD）</b>CSV。
+      外来は「患者番号＋診療日」でUKEの算定と予約をつなぎ、予約科目名称（「(船ＣＬ)」などは外す）をその日の医師にします。同じ日に予約が複数あるときは医師の診察予約を優先。手術は執刀医（2人なら先頭）のチームで分け、術式を下のルールで分類します。このタブは上の絞り込み（診療年月など）ではなく、右上の期間で集計します。</div>
+  </div>
+  <div class="panel"><h2>🚶 外来：初診・再診・外来管理加算<span class="sp"></span><button class="btn s" data-csv="docOut">⬇️ CSV</button></h2>
+    <div class="muted" style="margin-bottom:6px">外来数＝予約の「患者×日×医師」（その日にUKEで初診料があれば初診）。件数・売上＝UKEの算定（売上は点数×10円。初診の加算は初診料に、再診区分のほかの加算は再診料/外来管理加算に含む）。予約とつながらなかった算定は「（予約なし）」。</div>
+    <div class="scroll" id="tblDocOut" style="max-height:560px"></div></div>
+  <div class="panel"><h2>🔪 手術実績（執刀医 × 術式分類）<span class="sp"></span>
+      <select id="docSurgMode"><option value="n">件数</option><option value="y">売上（円）</option></select>
+      <button class="btn s" data-csv="docSurgN">⬇️ 件数CSV</button><button class="btn s" data-csv="docSurgY">⬇️ 売上CSV</button></h2>
+    <div class="muted" style="margin-bottom:6px">手術進捗は 🏅チーム別 と同じ「数える手術進捗」だけ。売上＝手術日の手術・麻酔区分の点数×10円（材料・薬剤込み）。数字をクリックで手術の一覧。</div>
+    <div class="scroll" id="tblDocSurg" style="max-height:560px"></div></div>
+  <div class="panel"><h2>🔍 術式分類の確認<span class="sp"></span>
+      <select id="docClsFilter"><option value="">すべて</option><option value="other">「その他」・機種不明だけ</option><option value="noUke">UKEなしがあるものだけ</option></select>
+      <button class="btn s" data-csv="docCls">⬇️ CSV</button></h2>
+    <div class="muted" style="margin-bottom:6px">術式ごとにどの分類になったか。黄色＝どのルールにも当たらず「その他」。分類がおかしいときは下のルールを直して「保存して再集計」。</div>
+    <div class="scroll" id="tblDocCls" style="max-height:420px"></div></div>
+  <div class="panel"><h2>⚙️ 手術の分類ルール</h2>
+    <div class="muted" style="margin-bottom:6px">1行＝「グループ | 分類名 | 術式の正規表現」。上から順に当てはめます。機種（ATTUNE・PERSONAなど）はUKEの材料の商品名と、手術FDの機器・コメント欄から探します。設定ファイル（JSON）にも保存されます。</div>
+    <div class="grid2">
+      <div><b style="font-size:12.5px">分類ルール</b><textarea id="docRules" spellcheck="false" style="width:100%;height:300px;font-family:monospace;font-size:12px"></textarea></div>
+      <div><b style="font-size:12.5px">機種</b><textarea id="docBrands" spellcheck="false" style="width:100%;height:300px;font-family:monospace;font-size:12px"></textarea></div>
+    </div>
+    <div style="margin-top:6px"><button class="btn" id="btnDocRuleSave">💾 保存して再集計</button> <button class="btn s" id="btnDocRuleReset">↩️ 最初の状態に戻す</button> <span id="docRuleMsg" style="color:#c0392b;font-size:12.5px"></span></div>
+  </div>
+</section>
+
 <section id="t-team" class="hidden">
   <div class="panel">
     <h2>🏅 チーム別の手術件数<span class="sp"></span><span class="muted" id="teamNote"></span></h2>
@@ -566,6 +631,25 @@ table.mt-t{margin-top:4px;font-size:8.6pt}table.mt-t td,table.mt-t th{padding:3p
   </div>
 </section>
 
+<!-- ===== 🩺 点検 ===== -->
+<section id="t-check" class="hidden">
+  <div id="ckResult"></div>
+  <div class="panel">
+    <h2>📏 点検ルール<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">ルールは設定JSONに入ります（⚙️設定の「💾 JSONを保存」で配れます）</span></h2>
+    <div class="row" style="gap:8px;margin-bottom:6px">
+      <button class="btn s pri" id="ckNew">🆕 ルールを足す</button>
+      <input id="ckRuleQ" placeholder="🔍 ルールを探す（名前・項目・病名）" style="min-width:220px">
+      <select id="ckRuleCat"><option value="">分野：すべて</option><option>病名</option><option>基本診療</option><option>処置・リハ</option><option>薬</option><option>検査・画像</option><option>その他</option></select>
+      <span class="sp"></span>
+      <button class="btn s" id="ckAllOn">✅ 全部オン</button>
+      <button class="btn s" id="ckStd" title="最初から入っている標準ルールのうち、まだ入っていないものを足します">📦 標準ルールを足す</button>
+      <button class="btn s" id="ckExport">⬇️ 書き出し</button><button class="btn s" id="ckImport">📥 取り込み</button><input type="file" id="ckImportIn" accept=".json" class="hidden">
+      <button class="btn s del" id="ckReset">↩️ 標準に戻す</button>
+    </div>
+    <div class="muted" style="font-size:12px;margin-bottom:6px">⚠️ 「要確認」の付いたルールは、点数表の回数・日数・枚数や併算定の解釈を医事課で確認してから使ってください（改定で変わります）。院内で返戻・査定になった項目からルールを足していくのがおすすめです。</div>
+    <div id="ckRules"></div>
+  </div>
+</section>
 <!-- ===== 設定 ===== -->
 <section id="t-query" class="hidden">
   <div class="panel">
@@ -1315,7 +1399,7 @@ const opeKeys = new Set();
 const OPE_COLS = {
   date: ['手術日', '手術年月日', '実施日'], pid: ['患者番号', '患者ID', '患者ＩＤ', 'カルテ番号'], shujii: ['主治医'], shitou: ['執刀医', '術者'],
   jutsu: ['術後術式', '実施術式', '術式', '術前術式'], status: ['手術進捗', '進捗', '状態'], ka: ['依頼科', '診療科'], no: ['手術番号'],
-  room: ['手術室'], masui: ['麻酔方法'], byoto: ['依頼病棟'], nyuin: ['入院日']
+  room: ['手術室'], masui: ['麻酔方法'], byoto: ['依頼病棟'], nyuin: ['入院日'], kiki: ['機器'], cmt: ['コメント']
 };
 const DEFAULT_TEAMS = [
   { name: '脊椎G', doctors: '', memo: '' }, { name: '上肢G', doctors: '', memo: '' }, { name: '下肢G', doctors: '', memo: '' },
@@ -1349,7 +1433,7 @@ function tryLoadOpeCsv(text, fileName) {
     const f = parseCsvLine(line), g = k => c[k] >= 0 ? String(f[c[k]] ?? '').trim() : '';
     const d = parseOpeDate(g('date')); if (!d) continue;
     const row = { file: fileName, date: d, ym: `${d.y}${pad2(d.m)}`, pid: g('pid'), shujii: g('shujii'), shitou: g('shitou'), jutsu: g('jutsu'),
-      status: g('status'), ka: g('ka'), no: g('no'), room: g('room'), masui: g('masui'), byoto: g('byoto') };
+      status: g('status'), ka: g('ka'), no: g('no'), room: g('room'), masui: g('masui'), byoto: g('byoto'), kiki: g('kiki'), cmt: g('cmt') };
     const key = row.no ? `no:${row.no}|${ymdLabel(d)}` : [ymdLabel(d), row.pid, row.jutsu, row.shujii].join('|');
     if (opeKeys.has(key)) { dup++; continue; }
     opeKeys.add(key); opes.push(row); n++;
@@ -1534,6 +1618,451 @@ const DEFAULT_DEPTS = [
   { name: '皮膚科', codes: '19', memo: '' }
 ];
 const DEPT_COLORS = ['#20b26b', '#6cc5f0', '#ffb347', '#b48ef5', '#ff8fb1', '#7fb3e8', '#ffd166', '#5fd6a0', '#f47c7c', '#8e9cf5', '#8fd0c8'];
+/* =========================================================
+   🩺 点検（簡易レセプトチェッカー）
+   ・ルールは config.checkRules（設定JSONに入る）。⚙️設定と同じく追加・修正・オンオフできる
+   ・項目・病名は「名前の一部」で書く（名称マスターの名前で判定）。コード9桁・YJ:・区分:・識別:も使える
+   ・点数表の回数・日数・枚数などは改定で変わるので、標準ルールには「要確認」の印を付けている
+   ========================================================= */
+const CK_LEVELS = { err: { label: '🔴 エラー', cls: 'ck-err' }, warn: { label: '🟡 警告', cls: 'ck-warn' }, info: { label: '🔵 確認', cls: 'ck-info' } };
+const CK_TYPES = {
+  needDis:     { label: '📋 この項目には、この病名が要る', f: ['items', 'dis', 'allowUtagai', 'unless', 'only', 'nots'] },
+  combo:       { label: '⛔ 一緒に算定できない（同じ日・同じ月）', f: ['items', 'items2', 'scope'] },
+  maxCount:    { label: '🔢 1か月の回数の上限', f: ['items', 'n'] },
+  maxDay:      { label: '📅 1日の回数・単位数の上限', f: ['items', 'n', 'nots'] },
+  maxQty:      { label: '📦 1日の数量（枚数など）の上限', f: ['items', 'n', 'only', 'nots'] },
+  kinds:       { label: '💊 同じ日に何種類まで', f: ['items', 'n', 'only', 'nots'] },
+  interval:    { label: '⏳ 何か月に1回まで（前の月も見る）', f: ['items', 'n'] },
+  nyugai:      { label: '🏥 入院だけ／外来だけの項目', f: ['items', 'nyugai'] },
+  age:         { label: '🎂 年齢の条件がある項目', f: ['items', 'ageMin', 'ageMax'] },
+  sexItem:     { label: '🚻 性別の条件がある項目', f: ['items', 'sex', 'only', 'nots'] },
+  sexDis:      { label: '🚻 性別に合わない病名', f: ['dis', 'sex'] },
+  countVsDays: { label: '📆 回数が実日数より多い', f: ['items'] },
+  days0:       { label: '0️⃣ 実日数0なのに算定がある', f: [] },
+  noDis:       { label: '📋 病名が1つもない', f: [] },
+  noMain:      { label: '📋 主病名がない', f: [] },
+  uncoded:     { label: '📋 未コード化の病名がある', f: [] },
+  dupDis:      { label: '📋 同じ病名が2つ以上ある', f: [] },
+  manyDis:     { label: '📋 病名の数が多い', f: ['n'] },
+  utagaiLong:  { label: '📋 疑い病名が長く続いている', f: ['n'] },
+  utagaiMain:  { label: '📋 主病名が疑い病名', f: [] },
+  startAfter:  { label: '📋 病名の開始日が診療月より後', f: [] },
+  rehaLimit:   { label: '🏃 リハの日数（病名の開始日から）', f: ['items', 'n', 'nots'] }
+};
+const CK_FIELDS = {
+  items:  { label: '項目（行為・薬・材料）', ph: '名前の一部（カンマ区切りでどれか）。コード9桁・YJ:2649・区分:向精神薬・識別:40 も可' },
+  items2: { label: '一緒にできない項目', ph: '名前の一部（カンマ区切りでどれか）。識別:40＝処置、識別:50＝手術 など' },
+  dis:    { label: '病名', ph: '病名の一部（カンマ区切りでどれか）。傷病名コード7桁・ICD:M17 も可' },
+  unless: { label: 'これがあれば点検しない', ph: '例：識別:50（手術があるレセプトは除く）' },
+  nots:   { label: '名前にこれを含むものは除く', ph: '例：テープ,パップ,ゲル（外用薬を除く）' },
+  only:   { label: '種類', opts: { '': 'すべて', SI: '診療行為', IY: '薬', TO: '材料' } },
+  scope:  { label: '範囲', opts: { day: '同じ日', month: '同じ月' } },
+  nyugai: { label: '算定できるのは', opts: { '外来': '外来だけ', '入院': '入院だけ' } },
+  sex:    { label: 'NGの性別', opts: { '男': '男性ならNG', '女': '女性ならNG' } },
+  allowUtagai: { label: '疑い病名でもOK', chk: true },
+  n:      { label: '数', num: true },
+  ageMin: { label: '何歳から', num: true },
+  ageMax: { label: '何歳まで', num: true }
+};
+const CK_CATS = ['病名', '基本診療', '処置・リハ', '薬', '検査・画像', 'その他'];
+const ckR = (id, level, cat, name, type, o = {}) => Object.assign({ id, on: true, level, cat, name, type, target: '', memo: '', check: false }, o);
+/* 標準ルール（整形外科の外来・入院でよくある所）。check:true＝点数表の数字・解釈を医事課で確認してから使う */
+const DEFAULT_CHECK_RULES = [
+  // ---- 病名 ----
+  ckR('d01', 'err', '病名', '病名が1つもない', 'noDis'),
+  ckR('d02', 'warn', '病名', '主病名がない', 'noMain'),
+  ckR('d03', 'info', '病名', '未コード化の病名がある（できればコード化）', 'uncoded'),
+  ckR('d04', 'err', '病名', '病名の開始日が診療月より後', 'startAfter'),
+  ckR('d05', 'warn', '病名', '疑い病名が3か月以上続いている（確定・中止の整理）', 'utagaiLong', { n: 3, check: true }),
+  ckR('d06', 'warn', '病名', '主病名が疑い病名', 'utagaiMain'),
+  ckR('d07', 'info', '病名', '同じ病名が2つ以上ある', 'dupDis'),
+  ckR('d08', 'info', '病名', '病名の数が多い（20以上・整理の目安）', 'manyDis', { n: 20 }),
+  ckR('d09', 'err', '病名', '男性に女性の病名（閉経後骨粗鬆症・子宮・卵巣・妊娠など）', 'sexDis', { dis: '閉経後,子宮,卵巣,妊娠,月経,分娩,産褥', sex: '男' }),
+  ckR('d10', 'err', '病名', '女性に男性の病名（前立腺・精巣など）', 'sexDis', { dis: '前立腺,精巣,陰嚢,陰茎', sex: '女' }),
+  // ---- 基本診療 ----
+  ckR('b01', 'err', '基本診療', '初診料が同じ月に2回以上', 'maxCount', { items: '初診料', n: 1, target: '外来', memo: '同じ月に治ゆ後の新たな初診がある場合はOK' }),
+  ckR('b02', 'err', '基本診療', '初診料と再診料が同じ日', 'combo', { items: '初診料', items2: '再診料', scope: 'day' }),
+  ckR('b03', 'err', '基本診療', '外来管理加算が入院レセプトにある', 'nyugai', { items: '外来管理加算', nyugai: '外来' }),
+  ckR('b04', 'err', '基本診療', '外来管理加算と疾患別リハが同じ日', 'combo', { items: '外来管理加算', items2: 'リハビリテーション料', scope: 'day', check: true }),
+  ckR('b05', 'err', '基本診療', '外来管理加算と処置が同じ日', 'combo', { items: '外来管理加算', items2: '識別:40', scope: 'day', check: true }),
+  ckR('b06', 'err', '基本診療', '外来管理加算と手術が同じ日', 'combo', { items: '外来管理加算', items2: '識別:50', scope: 'day', check: true }),
+  ckR('b07', 'err', '基本診療', '外来管理加算と麻酔（神経ブロック等）が同じ日', 'combo', { items: '外来管理加算', items2: '識別:54', scope: 'day', check: true }),
+  ckR('b08', 'err', '基本診療', '処方箋料が入院レセプトにある', 'nyugai', { items: '処方箋料', nyugai: '外来' }),
+  ckR('b09', 'err', '基本診療', '処方料と処方箋料が同じ日', 'combo', { items: '処方料', items2: '処方箋料', scope: 'day', memo: '「処方料」は名前に処方箋料を含まないものだけを見ます' }),
+  ckR('b10', 'err', '基本診療', '入院料（入院基本料など）が外来レセプトにある', 'nyugai', { items: '入院基本料,入院料', nyugai: '入院' }),
+  ckR('b11', 'err', '基本診療', '乳幼児加算が6歳以上', 'age', { items: '乳幼児', ageMax: 5, check: true }),
+  ckR('b12', 'warn', '基本診療', '初診・再診の回数が実日数より多い', 'countVsDays', { items: '初診料,再診料', target: '外来' }),
+  ckR('b13', 'warn', '基本診療', '実日数0なのに算定がある', 'days0', { target: '外来' }),
+  ckR('b14', 'err', '基本診療', '外来迅速検体検査加算が入院レセプトにある', 'nyugai', { items: '外来迅速', nyugai: '外来' }),
+  ckR('b15', 'info', '基本診療', '薬剤情報提供料が同じ月に2回以上（処方変更時はOK）', 'maxCount', { items: '薬剤情報提供料', n: 1, target: '外来', check: true }),
+  // ---- 処置・リハ ----
+  ckR('r01', 'err', '処置・リハ', '消炎鎮痛等処置と疾患別リハが同じ日', 'combo', { items: '消炎鎮痛等処置', items2: 'リハビリテーション料', scope: 'day', check: true }),
+  ckR('r02', 'err', '処置・リハ', '介達牽引と疾患別リハが同じ日', 'combo', { items: '介達牽引', items2: 'リハビリテーション料', scope: 'day', check: true }),
+  ckR('r03', 'warn', '処置・リハ', '介達牽引と消炎鎮痛等処置が同じ日（主たるもののみ）', 'combo', { items: '介達牽引', items2: '消炎鎮痛等処置', scope: 'day', check: true }),
+  ckR('r04', 'warn', '処置・リハ', '疾患別リハが1日6単位を超える', 'maxDay', { items: 'リハビリテーション料', nots: '加算,計画,評価', n: 6, check: true, memo: '別に定める患者は1日9単位まで' }),
+  ckR('r05', 'info', '処置・リハ', '運動器リハが病名の開始日から150日を超えている（起算日を確認）', 'rehaLimit', { items: '運動器リハビリテーション料', nots: '加算,計画,評価', n: 150, check: true, memo: '起算日は手術日・急性増悪日の場合あり。コメントの起算日を確認' }),
+  // ---- 薬（院外処方の薬はUKEに載らないので、院内処方・入院・注射が対象） ----
+  ckR('m01', 'err', '薬', 'ヒアルロン酸の関節注に対象の病名がない', 'needDis', { items: 'ヒアルロン酸,アルツ,スベニール,サイビスク', dis: '変形性膝関節症,膝関節症,肩関節周囲炎,関節リウマチ,ICD:M17', check: true }),
+  ckR('m02', 'err', '薬', '骨粗鬆症の薬に骨粗鬆症の病名がない', 'needDis', { items: 'テリパラチド,フォルテオ,テリボン,プラリア,イベニティ,ロモソズマブ,アレンドロン,ボナロン,フォサマック,リセドロン,ベネット,アクトネル,ミノドロン,ボノテオ,リカルボン,イバンドロン,ボンビバ,ゾレドロン,リクラスト,ラロキシフェン,エビスタ,バゼドキシフェン,ビビアント,エルデカルシトール,エディロール', dis: '骨粗鬆症,骨粗しょう症,ICD:M80,ICD:M81' }),
+  ckR('m03', 'err', '薬', '閉経後骨粗鬆症の薬（SERM）が男性', 'sexItem', { items: 'ラロキシフェン,エビスタ,バゼドキシフェン,ビビアント', sex: '男' }),
+  ckR('m04', 'warn', '薬', 'PPI・P-CABに対象の病名がない', 'needDis', { items: 'ランソプラゾール,タケプロン,オメプラゾール,オメプラール,オメプラゾン,ラベプラゾール,パリエット,エソメプラゾール,ネキシウム,ボノプラザン,タケキャブ', dis: '胃潰瘍,十二指腸潰瘍,逆流性食道炎,胃食道逆流,吻合部潰瘍,ゾリンジャー,ヘリコバクター,ピロリ', check: true, memo: 'NSAIDs・低用量アスピリン投与時の潰瘍再発抑制は「既往」の病名が要る' }),
+  ckR('m05', 'warn', '薬', 'レバミピドに胃炎・胃潰瘍の病名がない', 'needDis', { items: 'レバミピド,ムコスタ', dis: '胃炎,胃潰瘍,胃粘膜' }),
+  ckR('m06', 'warn', '薬', '抗菌薬に感染症の病名がない（手術のあるレセプトは除く）', 'needDis', { items: 'YJ:61,YJ:624', dis: '感染,炎,膿,蜂窩織,蜂巣,骨髄炎,肺炎,膀胱炎,腎盂,化膿,創傷', unless: '識別:50', check: true, memo: '外用薬も拾うので、外用は「除く」に足すと減ります' }),
+  ckR('m07', 'warn', '薬', 'プレガバリン・ミロガバリンに神経障害性疼痛などの病名がない', 'needDis', { items: 'プレガバリン,リリカ,ミロガバリン,タリージェ', dis: '神経障害性疼痛,線維筋痛症,帯状疱疹後神経痛,糖尿病性神経障害' }),
+  ckR('m08', 'warn', '薬', 'トラマドール製剤に疼痛の病名がない', 'needDis', { items: 'トラマドール,トラムセット,ツートラム,トラマール', dis: '疼痛,痛' }),
+  ckR('m09', 'warn', '薬', '湿布が1日（1処方）63枚を超える', 'maxQty', { items: 'パップ,テープ,貼付,プラスター,湿布', only: 'IY', nots: 'サージカル', n: 63, target: '外来', check: true, memo: '超える場合は理由をレセプトに記載' }),
+  ckR('m10', 'warn', '薬', '内服のNSAIDsが同じ日に2種類以上', 'kinds', { items: 'ロキソプロフェン,ロキソニン,セレコキシブ,セレコックス,ジクロフェナク,ボルタレン,エトドラク,ハイペン,メロキシカム,モービック,ナプロキセン,イブプロフェン,ブルフェン,ザルトプロフェン,ソレトン,ペオン,ロルノキシカム,ロルカム,アセメタシン,ランツジール', only: 'IY', nots: 'テープ,パップ,湿布,ゲル,クリーム,ローション,坐,貼付,軟膏,外用,点眼,注', n: 1 }),
+  ckR('m11', 'err', '薬', '尿酸の薬に痛風・高尿酸血症の病名がない', 'needDis', { items: 'フェブキソスタット,フェブリク,アロプリノール,ザイロリック,トピロキソスタット,ウリアデック,トピロリック,ベンズブロマロン,ユリノーム,ドチヌラド,ユリス', dis: '痛風,高尿酸血症' }),
+  ckR('m12', 'warn', '薬', 'コルヒチンに痛風などの病名がない', 'needDis', { items: 'コルヒチン', dis: '痛風,家族性地中海熱' }),
+  ckR('m13', 'err', '薬', 'メトトレキサートに関節リウマチなどの病名がない', 'needDis', { items: 'メトトレキサート,リウマトレックス,メトレート', dis: '関節リウマチ,若年性特発性関節炎,乾癬,白血病,絨毛性' }),
+  ckR('m14', 'err', '薬', '抗リウマチ薬に関節リウマチの病名がない', 'needDis', { items: 'ブシラミン,リマチル,サラゾスルファピリジン,アザルフィジン,イグラチモド,ケアラム', dis: '関節リウマチ,若年性特発性関節炎' }),
+  ckR('m15', 'warn', '薬', '生物学的製剤・JAK阻害薬に関節リウマチなどの病名がない', 'needDis', { items: 'アダリムマブ,ヒュミラ,エタネルセプト,エンブレル,トシリズマブ,アクテムラ,アバタセプト,オレンシア,ゴリムマブ,シンポニー,セルトリズマブ,シムジア,インフリキシマブ,レミケード,サリルマブ,ケブザラ,トファシチニブ,ゼルヤンツ,バリシチニブ,オルミエント,ウパダシチニブ,リンヴォック', dis: '関節リウマチ,若年性特発性関節炎,乾癬,強直性脊椎炎,クローン,潰瘍性大腸炎,ベーチェット', check: true }),
+  ckR('m16', 'warn', '薬', '筋弛緩薬（エペリゾン等）に対象の病名がない', 'needDis', { items: 'エペリゾン,ミオナール,チザニジン,テルネリン,バクロフェン,リオレサール,ギャバロン', dis: '筋緊張,痙性,腰痛,頚肩腕,頸肩腕,肩こり,肩関節周囲炎,脳血管,脊髄,脳性麻痺' }),
+  ckR('m17', 'warn', '薬', '活性型ビタミンDに対象の病名がない', 'needDis', { items: 'アルファカルシドール,アルファロール,ワンアルファ,カルシトリオール,ロカルトロール', dis: '骨粗鬆症,骨粗しょう症,副甲状腺,ビタミンD欠乏,ビタミンＤ欠乏,くる病,骨軟化症,腎不全' }),
+  ckR('m18', 'warn', '薬', '睡眠薬に不眠症の病名がない', 'needDis', { items: 'ゾルピデム,マイスリー,スボレキサント,ベルソムラ,レンボレキサント,デエビゴ,ブロチゾラム,レンドルミン,ゾピクロン,アモバン,エスゾピクロン,ルネスタ,ラメルテオン,ロゼレム,トリアゾラム,ハルシオン', dis: '不眠' }),
+  ckR('m19', 'warn', '薬', '下剤に便秘症の病名がない', 'needDis', { items: 'センノシド,プルゼニド,酸化マグネシウム,マグミット,ルビプロストン,アミティーザ,リナクロチド,リンゼス,エロビキシバット,グーフィス,ナルデメジン,スインプロイク,ピコスルファート,ラキソベロン', dis: '便秘', memo: '酸化マグネシウムは制酸の適応もあり' }),
+  ckR('m20', 'warn', '薬', '抗凝固薬に血栓・塞栓・心房細動などの病名がない', 'needDis', { items: 'ワルファリン,ワーファリン,アピキサバン,エリキュース,リバーロキサバン,イグザレルト,エドキサバン,リクシアナ,ダビガトラン,プラザキサ,フォンダパリヌクス,アリクストラ,エノキサパリン,クレキサン', dis: '血栓,塞栓,心房細動,心房粗動', check: true, memo: '人工関節術後の予防投与は病名の付け方を院内で決めておく' }),
+  ckR('m21', 'info', '薬', 'ビタミンB12に末梢神経障害などの病名がない', 'needDis', { items: 'メコバラミン,メチコバール', dis: '末梢神経,神経痛,神経障害,しびれ,ビタミンB12,ビタミンＢ１２,巨赤芽球' }),
+  ckR('m22', 'info', '薬', '向精神薬が同じ日に3種類以上', 'kinds', { items: '区分:向精神薬', only: 'IY', n: 2, check: true }),
+  // ---- 検査・画像 ----
+  ckR('k01', 'warn', '検査・画像', '骨塩定量検査が4か月以内にもう一度', 'interval', { items: '骨塩定量', n: 4, check: true, memo: '前の月も読み込んでいると見られます' }),
+  ckR('k02', 'warn', '検査・画像', '骨塩定量検査に骨粗鬆症などの病名がない', 'needDis', { items: '骨塩定量', dis: '骨粗鬆症,骨粗しょう症,骨量減少,骨折,骨減少', allowUtagai: true }),
+  ckR('k03', 'warn', '検査・画像', '骨代謝マーカーに骨粗鬆症の病名がない', 'needDis', { items: 'TRACP,NTX,P1NP,BAP,骨型アルカリ,低カルボキシル化オステオカルシン,ucOC,デオキシピリジノリン', dis: '骨粗鬆症,骨粗しょう症,副甲状腺,骨パジェット,骨転移,悪性腫瘍', allowUtagai: true, check: true }),
+  ckR('k04', 'warn', '検査・画像', 'HbA1cに糖尿病の病名がない', 'needDis', { items: 'HbA1c,ヘモグロビンA1c', dis: '糖尿病', allowUtagai: true }),
+  ckR('k05', 'warn', '検査・画像', 'リウマトイド因子・抗CCP抗体に関節リウマチの病名がない', 'needDis', { items: 'リウマトイド因子,RF定量,抗シトルリン化,CCP', dis: '関節リウマチ,膠原病,シェーグレン', allowUtagai: true }),
+  ckR('k06', 'warn', '検査・画像', 'MMP-3に関節リウマチの病名がない', 'needDis', { items: 'MMP3,マトリックスメタロプロテイナーゼ', dis: '関節リウマチ,リウマチ性多発筋痛症', allowUtagai: true }),
+  ckR('k07', 'warn', '検査・画像', '25-ヒドロキシビタミンDに対象の病名がない', 'needDis', { items: '25ヒドロキシビタミン', dis: 'ビタミンD欠乏,ビタミンＤ欠乏,くる病,骨軟化症,骨粗鬆症', allowUtagai: true, check: true }),
+  ckR('k08', 'info', '検査・画像', '甲状腺の検査に甲状腺の病名がない', 'needDis', { items: 'TSH,甲状腺刺激ホルモン,FT4,遊離サイロキシン,FT3,遊離トリヨード', dis: '甲状腺,橋本病,バセドウ', allowUtagai: true }),
+  ckR('k09', 'info', '検査・画像', 'BNPに心不全の病名がない', 'needDis', { items: 'BNP,脳性Na利尿', dis: '心不全', allowUtagai: true }),
+  ckR('k10', 'info', '検査・画像', 'Dダイマーに血栓・塞栓などの病名がない（手術のあるレセプトは除く）', 'needDis', { items: 'Dダイマー', dis: '血栓,塞栓,DIC,播種性血管内凝固', allowUtagai: true, unless: '識別:50' }),
+  ckR('k11', 'info', '検査・画像', 'プロカルシトニンに敗血症の病名がない', 'needDis', { items: 'プロカルシトニン', dis: '敗血症,菌血症', allowUtagai: true }),
+  ckR('k12', 'info', '検査・画像', 'PSAに前立腺の病名がない', 'needDis', { items: 'PSA,前立腺特異抗原', dis: '前立腺', allowUtagai: true })
+];
+
+/* ---------- 文字のそろえ方（全角・半角、ハイフン、空白の違いを無視） ---------- */
+const ckNorm = s => String(s || '').normalize('NFKC').toUpperCase().replace(/[\s\-‐‑–—―−・･]/g, '');
+const ckTokens = v => String(v || '').split(/[,、\n]+/).map(x => x.trim()).filter(Boolean);
+const ckIsUtagai = s => { const m = String(s.mod || ''); for (let i = 0; i + 4 <= m.length; i += 4) if (m.slice(i, i + 4) === '8002') return true; return /疑い/.test(s.name || ''); };
+const ckLastDay = ym => new Date(ym.y, ym.m, 0).getDate();
+const ckYmd = o => o ? o.y * 10000 + o.m * 100 + o.d : 0;
+
+/* 項目のマッチ：l（明細行）と g（グループ＝回数の単位） */
+function ckItemMatcher(v, nots, only) {
+  const toks = ckTokens(v); if (!toks.length) return null;
+  const codes = new Set(), yj = [], kb = new Set(), diags = [], words = [];
+  for (const t of toks) {
+    let m;
+    if (/^\d{9}$/.test(t)) codes.add(t);
+    else if ((m = t.match(/^YJ\s*[:：]\s*(\S+)/i))) yj.push(m[1].toUpperCase());
+    else if ((m = t.match(/^区分\s*[:：]\s*(\S+)/))) kb.add(DRUG_KB_REV[m[1]] || m[1]);
+    else if ((m = t.match(/^識別\s*[:：]\s*(\d{1,2})/))) diags.push(m[1]);
+    else words.push(ckNorm(t));
+  }
+  const ng = ckTokens(nots).map(ckNorm), memo = new Map();
+  return l => {
+    if (l.t !== 'SI' && l.t !== 'IY' && l.t !== 'TO') return false;
+    if (only && l.t !== only) return false;
+    const dg = l.diag || '';
+    if (diags.length && diags.some(d => d.length === 1 ? dg.startsWith(d) : dg === d.padStart(2, '0'))) return true;
+    let r = memo.get(l.code);
+    if (r === undefined) {
+      const nm = ckNorm(codeName(l.code));
+      r = codes.has(l.code) || (!!nm && words.some(w => nm.includes(w)));
+      if (!r && l.t === 'IY' && (yj.length || kb.size)) { const y = yjOf(l.code); r = (!!y && yj.some(p => y.startsWith(p))) || kb.has(drugKbOf(l.code)); }
+      if (r && ng.length && ng.some(w => nm.includes(w))) r = false;
+      memo.set(l.code, r);
+    }
+    return r;
+  };
+}
+function ckDisMatcher(v) {
+  const toks = ckTokens(v); if (!toks.length) return null;
+  const icds = toks.filter(t => /^ICD\s*[:：]/i.test(t)).map(t => t.replace(/^ICD\s*[:：]\s*/i, '').toUpperCase().replace('.', ''));
+  const codes = new Set(toks.filter(t => /^\d{7}$/.test(t)));
+  const words = toks.filter(t => !/^ICD\s*[:：]/i.test(t) && !codes.has(t)).map(ckNorm);
+  return s => codes.has(s.code) || (icds.length > 0 && icds.some(p => icdOf(s.code).replace('.', '').startsWith(p))) || words.some(w => ckNorm(disName(s)).includes(w));
+}
+/* レセプトの中で、項目に当たったグループ（回数の単位）と日ごとの回数 */
+function ckGroups(r, mt) {
+  const out = [];
+  for (const g of r.groups) {
+    const hit = g.lines.filter(mt); if (!hit.length) continue;
+    const ddl = g.lines.find(l => l.dd);
+    const days = new Map(); if (ddl) for (let i = 0; i < ddl.dd.length; i += 2) days.set(ddl.dd[i], ddl.dd[i + 1]);
+    out.push({ g, hit, times: g.times || 1, days });
+  }
+  return out;
+}
+const ckName = x => x.hit.map(l => codeName(l.code) || l.code)[0];
+const ckNames = arr => [...new Set(arr.map(ckName))].slice(0, 3).join('・');
+const ckDaysOf = arr => { const s = new Map(); for (const x of arr) for (const [d, n] of x.days) s.set(d, (s.get(d) || 0) + n); return s; };
+
+/* ルール1つを、判定する関数に変える。関数は (r, ctx) → 指摘の文（なければ null） */
+function ckCompile(rule) {
+  const t = rule.type, n = rule.n === '' || rule.n == null ? null : +rule.n;
+  const mt = ckItemMatcher(rule.items, rule.nots, rule.only);
+  const need = f => CK_TYPES[t] && CK_TYPES[t].f.includes(f);
+  if (need('items') && !mt) return null;
+  const tgt = rule.target;
+  const wrap = fn => (r, ctx) => (!tgt || r.nyugai === tgt) ? fn(r, ctx) : null;
+  switch (t) {
+    case 'needDis': {
+      const dm = ckDisMatcher(rule.dis); if (!dm) return null;
+      const un = ckItemMatcher(rule.unless);
+      return wrap(r => {
+        const gs = ckGroups(r, mt); if (!gs.length) return null;
+        if (un && r.groups.some(g => g.lines.some(un))) return null;
+        if ((r.sy || []).some(s => (rule.allowUtagai || !ckIsUtagai(s)) && dm(s))) return null;
+        const ut = (r.sy || []).some(s => ckIsUtagai(s) && dm(s));
+        return `${ckNames(gs)} があるのに、病名「${ckTokens(rule.dis).slice(0, 3).join('・')}…」が${ut ? '疑いだけ' : 'ない'}`;
+      });
+    }
+    case 'combo': {
+      const m2 = ckItemMatcher(rule.items2, '', ''); if (!m2) return null;
+      return wrap(r => {
+        const a = ckGroups(r, mt); if (!a.length) return null;
+        // 「処方料」と「処方箋料」のように、Aの名前がBに含まれるときは、Bに当たる行をAから外す
+        const b = ckGroups(r, m2); if (!b.length) return null;
+        const a2 = a.filter(x => !x.hit.every(m2)); if (!a2.length) return null;
+        if (rule.scope === 'month') return `同じ月に ${ckNames(a2)} と ${ckNames(b)}`;
+        const da = ckDaysOf(a2), db = ckDaysOf(b);
+        if (!da.size || !db.size) return `同じ月に ${ckNames(a2)} と ${ckNames(b)}（日付の情報なし・同じ日か確認）`;
+        const both = [...da.keys()].filter(d => db.has(d)).sort((x, y) => x - y);
+        return both.length ? `${both.slice(0, 5).join('・')}日に ${ckNames(a2)} と ${ckNames(b)}` : null;
+      });
+    }
+    case 'maxCount': return wrap(r => { const gs = ckGroups(r, mt); const c = gs.reduce((a, x) => a + x.times, 0); return n != null && c > n ? `${ckNames(gs)} が月${c}回（上限${n}回）` : null; });
+    case 'maxDay': return wrap(r => {
+      const d = ckDaysOf(ckGroups(r, mt)); const over = [...d].filter(([, v]) => n != null && v > n).sort((a, b) => a[0] - b[0]);
+      return over.length ? `${over.slice(0, 5).map(([k, v]) => `${k}日 ${v}`).join('・')}（上限${n}）` : null;
+    });
+    case 'maxQty': return wrap(r => {
+      const m = new Map(); let noDay = 0;
+      for (const x of ckGroups(r, mt)) for (const l of x.hit) {
+        if (!x.days.size) { noDay = Math.max(noDay, (l.qty || 0)); continue; }
+        for (const [d, k] of x.days) m.set(d, (m.get(d) || 0) + (l.qty || 0) * k);
+      }
+      const over = [...m].filter(([, v]) => n != null && v > n).sort((a, b) => a[0] - b[0]);
+      if (over.length) return `${over.slice(0, 5).map(([k, v]) => `${k}日 ${v}`).join('・')}（上限${n}）`;
+      return n != null && noDay > n ? `1回 ${noDay}（上限${n}）` : null;
+    });
+    case 'kinds': return wrap(r => {
+      const gs = ckGroups(r, mt); if (!gs.length) return null;
+      const byDay = new Map(), all = new Set();
+      for (const x of gs) for (const l of x.hit) { all.add(l.code); for (const d of x.days.keys()) { if (!byDay.has(d)) byDay.set(d, new Set()); byDay.get(d).add(l.code); } }
+      const nm = s => [...s].slice(0, 4).map(c => codeName(c) || c).join('・');
+      if (byDay.size) { const over = [...byDay].filter(([, s]) => s.size > n).sort((a, b) => a[0] - b[0]); return over.length ? `${over[0][0]}日に${over[0][1].size}種類（${nm(over[0][1])}）${over.length > 1 ? ` ほか${over.length - 1}日` : ''}` : null; }
+      return all.size > n ? `同じ月に${all.size}種類（${nm(all)}・日付の情報なし）` : null;
+    });
+    case 'interval': return (r, ctx) => {
+      if (tgt && r.nyugai !== tgt) return null;
+      const gs = ckGroups(r, mt); if (!gs.length) return null;
+      const c = gs.reduce((a, x) => a + x.times, 0);
+      if (c > 1) return `${ckNames(gs)} が同じ月に${c}回`;
+      const k = ymKey(r.ym), from = ymPrev(k, (n || 1) - 1);
+      const prev = (ctx.byPat.get(patKey(r)) || []).filter(x => x !== r && ymKey(x.ym) < k && ymKey(x.ym) >= from && ckGroups(x, mt).length);
+      return prev.length ? `${ckNames(gs)}：前回 ${ymLabel(prev.at(-1).ym)}（${n}か月以内）` : null;
+    };
+    case 'nyugai': return r => { if (r.nyugai === rule.nyugai) return null; const gs = ckGroups(r, mt); return gs.length ? `${r.nyugai}レセプトに ${ckNames(gs)}（${rule.nyugai}だけの項目）` : null; };
+    case 'age': return wrap(r => {
+      const gs = ckGroups(r, mt); if (!gs.length || r.age == null) return null;
+      const lo = rule.ageMin === '' || rule.ageMin == null ? -1 : +rule.ageMin, hi = rule.ageMax === '' || rule.ageMax == null ? 999 : +rule.ageMax;
+      return r.age < lo || r.age > hi ? `${r.age}歳に ${ckNames(gs)}（${lo >= 0 ? lo + '歳から' : ''}${hi < 999 ? hi + '歳まで' : ''}）` : null;
+    });
+    case 'sexItem': return wrap(r => { if (r.sex !== rule.sex) return null; const gs = ckGroups(r, mt); return gs.length ? `${r.sex}性に ${ckNames(gs)}` : null; });
+    case 'sexDis': { const dm = ckDisMatcher(rule.dis); if (!dm) return null; return wrap(r => { if (r.sex !== rule.sex) return null; const s = (r.sy || []).find(dm); return s ? `${r.sex}性に「${disName(s)}」` : null; }); }
+    case 'countVsDays': return wrap(r => { const c = ckGroups(r, mt).reduce((a, x) => a + x.times, 0); return r.days != null && c > r.days ? `回数${c}回 ＞ 実日数${r.days}日` : null; });
+    case 'days0': return wrap(r => r.days === 0 && r.groups.length ? '実日数0日' : null);
+    case 'noDis': return wrap(r => (r.sy || []).length ? null : '病名なし');
+    case 'noMain': return wrap(r => !(r.sy || []).length || r.sy.some(s => s.main) ? null : '主病名の印なし');
+    case 'uncoded': return wrap(r => { const u = (r.sy || []).filter(s => s.code === UNCODED); return u.length ? `${u.slice(0, 3).map(s => s.name || '（名称なし）').join('・')}` : null; });
+    case 'dupDis': return wrap(r => { const m = new Map(); for (const s of r.sy || []) { const k = disKey(s) + '|' + s.mod; m.set(k, (m.get(k) || 0) + 1); } const d = [...m].filter(([, v]) => v > 1); return d.length ? (r.sy.find(s => disKey(s) + '|' + s.mod === d[0][0]) ? `「${disName(r.sy.find(s => disKey(s) + '|' + s.mod === d[0][0]))}」が${d[0][1]}つ` : '重複あり') : null; });
+    case 'manyDis': return wrap(r => n != null && (r.sy || []).length >= n ? `病名${r.sy.length}個` : null);
+    case 'utagaiLong': return wrap(r => {
+      // 例：10月のレセプトで3か月なら、8月1日より前に始まった疑い病名（8・9・10月をまたいで続いている）
+      const k = ymPrev(ymKey(r.ym), (n || 3) - 1), limN = +k * 100 + 1;
+      const s = (r.sy || []).find(s => ckIsUtagai(s) && s.start && ckYmd(s.start) < limN && (!s.tenki || s.tenki === '1'));
+      return s ? `「${disName(s)}（疑い）」開始 ${ymdLabel(s.start)}` : null;
+    });
+    case 'utagaiMain': return wrap(r => { const s = (r.sy || []).find(s => s.main && ckIsUtagai(s)); return s ? `主病名「${disName(s)}（疑い）」` : null; });
+    case 'startAfter': return wrap(r => { const lim = r.ym.y * 10000 + r.ym.m * 100 + ckLastDay(r.ym); const s = (r.sy || []).find(s => s.start && ckYmd(s.start) > lim); return s ? `「${disName(s)}」開始 ${ymdLabel(s.start)}` : null; });
+    case 'rehaLimit': return wrap(r => {
+      const gs = ckGroups(r, mt); if (!gs.length) return null;
+      const st = (r.sy || []).filter(s => s.start && !ckIsUtagai(s)).map(s => ckYmd(s.start)).sort().at(-1); if (!st) return null;
+      const d = ckDaysOf(gs), day = d.size ? Math.min(...d.keys()) : 1;
+      const t0 = new Date(Math.floor(st / 10000), Math.floor(st / 100) % 100 - 1, st % 100), t1 = new Date(r.ym.y, r.ym.m - 1, day);
+      const el = Math.round((t1 - t0) / 864e5) + 1;
+      return n != null && el > n ? `いちばん新しい病名の開始日から${el}日目（目安${n}日）` : null;
+    });
+  }
+  return null;
+}
+
+/* ---------- 実行 ---------- */
+const ckRules = () => Array.isArray(config.checkRules) ? config.checkRules : [];
+let ckResult = null, ckView = 'rule', ckLevelF = '';
+function runCheck() {
+  const recs = filtered(), byPat = new Map();
+  for (const r of receipts) { const k = patKey(r); if (!byPat.has(k)) byPat.set(k, []); byPat.get(k).push(r); }
+  for (const a of byPat.values()) a.sort((x, y) => ymKey(x.ym).localeCompare(ymKey(y.ym)));
+  const ctx = { byPat };
+  const rules = ckRules().filter(x => x.on).map(x => { let fn = null; try { fn = ckCompile(x); } catch (e) { } return { rule: x, fn, hits: [] }; });
+  const byRec = new Map();
+  for (const r of recs) for (const x of rules) {
+    if (!x.fn) continue;
+    let m = null; try { m = x.fn(r, ctx); } catch (e) { m = null; }
+    if (!m) continue;
+    x.hits.push({ r, m });
+    if (!byRec.has(r)) byRec.set(r, []); byRec.get(r).push({ rule: x.rule, m });
+  }
+  return { recs, rules, byRec, at: new Date() };
+}
+
+/* ---------- 画面 ---------- */
+const ckLv = l => CK_LEVELS[l] || CK_LEVELS.info;
+const ckBadge = l => `<span class="ckb ${ckLv(l).cls}">${ckLv(l).label}</span>`;
+function renderCheck() {
+  const box = $('#ckResult'); if (!box) return;
+  if (!receipts.length) { box.innerHTML = '<div class="panel muted">レセプト（UKE）を読み込むと点検します。</div>'; renderCheckRules(); return; }
+  ckResult = runCheck();
+  const { recs, rules, byRec } = ckResult;
+  const cnt = l => rules.filter(x => x.rule.level === l).reduce((a, x) => a + x.hits.length, 0);
+  const recsBy = l => [...byRec].filter(([, v]) => v.some(h => h.rule.level === l)).length;
+  const broken = rules.filter(x => !x.fn);
+  let h = `<div class="panel"><h2>🩺 点検の結果<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">対象：上の絞り込みのレセプト ${fmt(recs.length)}件 ・ ルール ${rules.length}個（オン）</span></h2>
+  <div class="ckcards">${['err', 'warn', 'info'].map(l => `<div class="ckcard ${ckLv(l).cls}${ckLevelF === l ? ' on' : ''}" data-cklevel="${l}"><div class="t">${ckLv(l).label}</div><div class="v">${fmt(cnt(l))}<small>件</small></div><div class="muted">レセプト ${fmt(recsBy(l))}件</div></div>`).join('')}
+  <div class="ckcard" data-cklevel=""><div class="t">📄 指摘のあるレセプト</div><div class="v">${fmt(byRec.size)}<small>件</small></div><div class="muted">${recs.length ? (byRec.size / recs.length * 100).toFixed(1) : 0}%</div></div></div>
+  <div class="row" style="gap:8px;margin-top:8px"><label><input type="radio" name="ckView" value="rule"${ckView === 'rule' ? ' checked' : ''}> 📏 ルール別</label><label><input type="radio" name="ckView" value="rec"${ckView === 'rec' ? ' checked' : ''}> 📄 レセプト別</label>
+  <span class="sp"></span><button class="btn s" id="ckXlsx">📗 Excel出力</button></div>
+  ${broken.length ? `<div class="warn" style="margin-top:6px">⚠️ 中身が足りず動いていないルール：${broken.map(x => esc(x.rule.name)).join('、')}（項目・病名が空など）</div>` : ''}
+  <div class="muted" style="margin-top:4px">💡 院外処方の薬はUKEに載らないので、薬のルールは院内処方・入院・注射が対象です。名前で判定するので、名称マスターを読み込んでおいてください。</div></div>`;
+  const lvOk = l => !ckLevelF || l === ckLevelF;
+  if (ckView === 'rule') {
+    const rows = rules.filter(x => x.hits.length && lvOk(x.rule.level)).sort((a, b) => 'err warn info'.indexOf(a.rule.level) - 'err warn info'.indexOf(b.rule.level) || b.hits.length - a.hits.length);
+    h += `<div class="panel"><h2>📏 ルール別</h2>${rows.length ? `<div class="scroll"><table><thead><tr><th>重要度</th><th>分野</th><th>ルール</th><th class="n">件数</th><th class="n">患者</th><th>メモ</th></tr></thead><tbody>${rows.map(x => `<tr><td class="nw">${ckBadge(x.rule.level)}</td><td class="nw">${esc(x.rule.cat)}</td><td>${esc(x.rule.name)}${x.rule.check ? ' <span class="ckchk" title="点数表の数字・解釈を医事課で確認してから使ってください">要確認</span>' : ''}</td><td class="n"><a href="#" data-ckrule="${esc(x.rule.id)}">${fmt(x.hits.length)} 🔍</a></td><td class="n">${fmt(new Set(x.hits.map(y => patKey(y.r))).size)}</td><td class="muted">${esc(x.rule.memo || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="muted">指摘はありません 🎉</div>'}</div>`;
+  } else {
+    const rows = [...byRec].map(([r, hs]) => ({ r, hs: hs.filter(y => lvOk(y.rule.level)) })).filter(x => x.hs.length).sort((a, b) => b.hs.filter(y => y.rule.level === 'err').length - a.hs.filter(y => y.rule.level === 'err').length || b.hs.length - a.hs.length);
+    h += `<div class="panel"><h2>📄 レセプト別<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">行をクリックするとレセプトの中身</span></h2>${rows.length ? `<div class="scroll"><table><thead><tr><th>診療年月</th><th>カルテ</th><th>氏名</th><th>入外</th><th>主病名</th><th class="n">指摘</th><th>内容</th></tr></thead><tbody>${rows.slice(0, 3000).map(x => `<tr data-idx="${ridx(x.r)}" style="cursor:pointer"><td class="nw">${ymLabel(x.r.ym)}</td><td>${esc(x.r.karte)}</td><td>${esc(x.r.name)}</td><td>${x.r.nyugai}</td><td>${esc(mainDisName(x.r))}</td><td class="n">${x.hs.length}</td><td style="font-size:12px">${x.hs.slice(0, 4).map(y => `${ckBadge(y.rule.level)} ${esc(y.rule.name)}：<span class="muted">${esc(y.m)}</span>`).join('<br>')}${x.hs.length > 4 ? `<br><span class="muted">ほか${x.hs.length - 4}件</span>` : ''}</td></tr>`).join('')}</tbody></table></div>${rows.length > 3000 ? '<div class="muted">3,000件まで表示（全件はExcelへ）</div>' : ''}` : '<div class="muted">指摘はありません 🎉</div>'}</div>`;
+  }
+  box.innerHTML = h;
+  renderCheckRules();
+}
+function showCheckHits(id) {
+  const x = ckResult && ckResult.rules.find(y => y.rule.id === id); if (!x) return;
+  const hs = [...x.hits].sort((a, b) => ymKey(b.r.ym).localeCompare(ymKey(a.r.ym)));
+  let h = `<h2 style="font-size:15px;margin:0 0 10px;display:flex;color:#1d5e43">${ckBadge(x.rule.level)}&nbsp;${esc(x.rule.name)}（${fmt(hs.length)}件）<span style="flex:1"></span><button class="btn s" id="mClose">✖️ 閉じる</button></h2>`;
+  h += '<div class="scroll"><table><thead><tr><th>診療年月</th><th>カルテ</th><th>氏名</th><th>年齢</th><th>入外</th><th>主病名</th><th>内容</th></tr></thead><tbody>' +
+    hs.slice(0, 5000).map(y => `<tr data-idx="${ridx(y.r)}" style="cursor:pointer"><td class="nw">${ymLabel(y.r.ym)}</td><td>${esc(y.r.karte)}</td><td>${esc(y.r.name)}</td><td>${y.r.age ?? ''}</td><td>${y.r.nyugai}</td><td>${esc(mainDisName(y.r))}</td><td style="font-size:12px">${esc(y.m)}</td></tr>`).join('') + '</tbody></table></div>';
+  h += `<div class="muted" style="margin-top:6px">行をクリックするとレセプト詳細を開きます。${x.rule.memo ? '📝 ' + esc(x.rule.memo) : ''}</div>`;
+  $('#modalBox').innerHTML = h; $('#modal').classList.remove('hidden');
+  $('#mClose').onclick = () => $('#modal').classList.add('hidden');
+}
+function checkXlsx() {
+  if (!ckResult) return;
+  const lv = l => ckLv(l).label.replace(/^\S+\s/, '');
+  const s1 = [['重要度', '分野', 'ルール', '件数', '患者数', '要確認', 'メモ'], ...ckResult.rules.filter(x => x.hits.length).map(x => [lv(x.rule.level), x.rule.cat, x.rule.name, x.hits.length, new Set(x.hits.map(y => patKey(y.r))).size, x.rule.check ? '要確認' : '', x.rule.memo || ''])];
+  const s2 = [['重要度', '分野', 'ルール', '診療年月', '審査支払', 'カルテ', '氏名', '年齢', '入外', '主病名', '内容']];
+  for (const x of ckResult.rules) for (const y of x.hits) s2.push([lv(x.rule.level), x.rule.cat, x.rule.name, ymKey(y.r.ym), y.r.kikan, y.r.karte, y.r.name, y.r.age ?? '', y.r.nyugai, mainDisName(y.r), y.m]);
+  const s3 = [['オン', '重要度', '分野', 'ルール', '型', '項目', '一緒にできない項目', '病名', '数', '対象', '要確認', 'メモ'], ...ckRules().map(r => [r.on ? '○' : '', lv(r.level), r.cat, r.name, (CK_TYPES[r.type] || {}).label || r.type, r.items || '', r.items2 || '', r.dis || '', r.n ?? '', r.target || '', r.check ? '要確認' : '', r.memo || ''])];
+  const blob = buildXlsx([{ name: '点検_ルール別', rows: s1 }, { name: '点検_明細', rows: s2 }, { name: '点検ルール一覧', rows: s3 }]);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); const d = new Date();
+  a.download = `レセプト点検_${$('#fYm').value || 'all'}_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.xlsx`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ---------- ルール一覧（追加・修正・オンオフ） ---------- */
+function ckSaved(rerun = true) { cfgVer++; saveConfigLocal(); $('#cfgState') && ($('#cfgState').textContent = cfgFileHandle ? `編集中：${cfgFileHandle.name}（未保存の変更あり）` : 'ブラウザに保持中'); if (rerun) renderCheck(); else renderCheckRules(); }
+function renderCheckRules() {
+  const box = $('#ckRules'); if (!box) return;
+  const q = ckNorm($('#ckRuleQ') ? $('#ckRuleQ').value : ''), cat = $('#ckRuleCat') ? $('#ckRuleCat').value : '';
+  const hitN = id => { const x = ckResult && ckResult.rules.find(y => y.rule.id === id); return x ? x.hits.length : ''; };
+  const rows = ckRules().filter(r => (!cat || r.cat === cat) && (!q || ckNorm([r.name, r.items, r.items2, r.dis, r.memo].join(' ')).includes(q)));
+  box.innerHTML = `<div class="scroll"><table class="ckrt"><thead><tr><th>オン</th><th>重要度</th><th>分野</th><th>ルール</th><th>型</th><th class="n">件数</th><th></th></tr></thead><tbody>${rows.map(r => `<tr data-ckid="${esc(r.id)}"${r.on ? '' : ' class="off"'}><td><input type="checkbox" data-ckon${r.on ? ' checked' : ''}></td><td><select data-cklv>${Object.entries(CK_LEVELS).map(([k, v]) => `<option value="${k}"${r.level === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select></td><td class="nw">${esc(r.cat)}</td><td>${esc(r.name)}${r.check ? ' <span class="ckchk">要確認</span>' : ''}${r.target ? ` <span class="muted">（${esc(r.target)}のみ）</span>` : ''}<div class="muted" style="font-size:11.5px">${esc([r.items, r.items2 && '× ' + r.items2, r.dis && '病名：' + r.dis].filter(Boolean).join('　').slice(0, 120))}</div></td><td class="nw muted" style="font-size:12px">${esc((CK_TYPES[r.type] || {}).label || r.type)}</td><td class="n">${r.on ? hitN(r.id) : ''}</td><td class="nw"><button class="btn s" data-ckedit>✏️</button> <button class="btn s" data-ckcopy title="コピーして新しいルール">📑</button> <button class="btn s del" data-ckdel>🗑️</button></td></tr>`).join('')}</tbody></table></div><div class="muted" style="margin-top:4px">${rows.length}個表示 ／ 全${ckRules().length}個（オン ${ckRules().filter(r => r.on).length}個）</div>`;
+}
+function editCheckRule(id, copy = false) {
+  const src = ckRules().find(r => r.id === id);
+  const r = src ? deepCopy(src) : ckR('', 'warn', 'その他', '', 'needDis');
+  if (copy) { r.id = ''; r.name += '（コピー）'; }
+  const fld = (k, v) => {
+    const f = CK_FIELDS[k];
+    if (f.opts) return `<label class="ckf"><span>${f.label}</span><select data-f="${k}">${Object.entries(f.opts).map(([a, b]) => `<option value="${a}"${(v ?? '') === a ? ' selected' : ''}>${b}</option>`).join('')}</select></label>`;
+    if (f.chk) return `<label class="ckf"><span>${f.label}</span><input type="checkbox" data-f="${k}"${v ? ' checked' : ''}></label>`;
+    if (f.num) return `<label class="ckf"><span>${f.label}</span><input type="number" data-f="${k}" value="${esc(v ?? '')}" style="width:100px"></label>`;
+    return `<label class="ckf"><span>${f.label}</span><textarea data-f="${k}" rows="2" placeholder="${esc(f.ph)}">${esc(v ?? '')}</textarea></label>`;
+  };
+  const body = () => (CK_TYPES[r.type] || { f: [] }).f.map(k => fld(k, r[k])).join('');
+  const h = `<h2 style="font-size:15px;margin:0 0 10px;display:flex;color:#1d5e43">${src && !copy ? '✏️ ルールを直す' : '🆕 ルールを足す'}<span style="flex:1"></span><button class="btn s" id="mClose">✖️ 閉じる</button></h2>
+  <div class="ckform">
+    <label class="ckf"><span>ルールの名前</span><input data-f="name" value="${esc(r.name)}" placeholder="例：〇〇に△△の病名がない"></label>
+    <label class="ckf"><span>型</span><select id="ckType">${Object.entries(CK_TYPES).map(([k, v]) => `<option value="${k}"${r.type === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select></label>
+    <div class="row" style="gap:12px"><label class="ckf"><span>重要度</span><select data-f="level">${Object.entries(CK_LEVELS).map(([k, v]) => `<option value="${k}"${r.level === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select></label>
+    <label class="ckf"><span>分野</span><input data-f="cat" value="${esc(r.cat)}" list="ckCatList" style="width:120px"></label>
+    <label class="ckf"><span>対象</span><select data-f="target"><option value="">入院・外来</option><option value="外来"${r.target === '外来' ? ' selected' : ''}>外来だけ</option><option value="入院"${r.target === '入院' ? ' selected' : ''}>入院だけ</option></select></label>
+    <label class="ckf"><span>要確認の印</span><input type="checkbox" data-f="check"${r.check ? ' checked' : ''}></label></div>
+    <div id="ckTypeBody">${body()}</div>
+    <label class="ckf"><span>メモ（根拠・注意）</span><textarea data-f="memo" rows="2">${esc(r.memo || '')}</textarea></label>
+    <datalist id="ckCatList">${CK_CATS.map(c => `<option value="${c}">`).join('')}</datalist>
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn pri" id="ckOk">💾 保存</button><button class="btn s" id="ckTry">🧪 試しに数える</button><span class="muted" id="ckTryOut"></span></div>
+    <div class="muted" style="font-size:12px;margin-top:6px">💡 名前はカンマ区切りで「どれか」。全角・半角、ハイフンの違いは無視します。<code>識別:40</code>＝処置、<code>識別:50</code>＝手術、<code>識別:54</code>＝麻酔、<code>識別:80</code>＝リハなど。薬は <code>YJ:2649</code>（薬効の頭）、<code>区分:向精神薬</code> も使えます。</div>
+  </div>`;
+  $('#modalBox').innerHTML = h; $('#modal').classList.remove('hidden');
+  $('#mClose').onclick = () => $('#modal').classList.add('hidden');
+  const read = () => {
+    $('#modalBox').querySelectorAll('[data-f]').forEach(el => { const k = el.dataset.f; r[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? (el.value === '' ? '' : +el.value) : el.value.trim(); });
+    return r;
+  };
+  $('#ckType').onchange = e => { read(); r.type = e.target.value; $('#ckTypeBody').innerHTML = body(); };
+  $('#ckTry').onclick = () => {
+    read(); const fn = ckCompile(r); if (!fn) { $('#ckTryOut').textContent = '⚠️ 項目・病名などが足りません'; return; }
+    const byPat = new Map(); for (const x of receipts) { const k = patKey(x); if (!byPat.has(k)) byPat.set(k, []); byPat.get(k).push(x); }
+    let n = 0, ex = ''; for (const x of filtered()) { const m = fn(x, { byPat }); if (m) { n++; if (!ex) ex = m; } }
+    $('#ckTryOut').textContent = `${fmt(n)}件${ex ? '（例：' + ex.slice(0, 60) + '）' : ''}`;
+  };
+  $('#ckOk').onclick = () => {
+    read(); if (!r.name) { alert('ルールの名前を入れてね'); return; }
+    if (!ckCompile(r)) { alert('項目・病名など、その型に必要な欄が空です'); return; }
+    if (!r.id) { r.id = 'u' + Date.now().toString(36); r.on = true; config.checkRules = ckRules().concat([r]); }
+    else config.checkRules = ckRules().map(x => x.id === r.id ? r : x);
+    $('#modal').classList.add('hidden'); ckSaved();
+  };
+}
+function initCheckTab() {
+  $('#t-check').addEventListener('click', e => {
+    const a = e.target.closest('[data-ckrule]'); if (a) { e.preventDefault(); showCheckHits(a.dataset.ckrule); return; }
+    const c = e.target.closest('[data-cklevel]'); if (c) { ckLevelF = ckLevelF === c.dataset.cklevel ? '' : c.dataset.cklevel; renderCheck(); return; }
+    const tr = e.target.closest('#ckResult tr[data-idx]'); if (tr) { showDetail(receipts[+tr.dataset.idx]); return; }
+    const row = e.target.closest('tr[data-ckid]'); if (!row) return; const id = row.dataset.ckid;
+    if (e.target.closest('[data-ckedit]')) editCheckRule(id);
+    else if (e.target.closest('[data-ckcopy]')) editCheckRule(id, true);
+    else if (e.target.closest('[data-ckdel]')) { const r = ckRules().find(x => x.id === id); if (r && confirm(`「${r.name}」を削除しますか？（📦標準ルールを足す で戻せます）`)) { config.checkRules = ckRules().filter(x => x.id !== id); ckSaved(); } }
+  });
+  $('#t-check').addEventListener('change', e => {
+    if (e.target.name === 'ckView') { ckView = e.target.value; renderCheck(); return; }
+    const row = e.target.closest('tr[data-ckid]');
+    if (row) { const r = ckRules().find(x => x.id === row.dataset.ckid); if (!r) return; if (e.target.matches('[data-ckon]')) r.on = e.target.checked; if (e.target.matches('[data-cklv]')) r.level = e.target.value; ckSaved(); return; }
+    if (e.target.id === 'ckRuleCat') renderCheckRules();
+  });
+  $('#t-check').addEventListener('input', e => { if (e.target.id === 'ckRuleQ') renderCheckRules(); });
+  document.addEventListener('click', e => { if (e.target.id === 'ckXlsx') checkXlsx(); });
+  $('#ckNew').onclick = () => editCheckRule('');
+  $('#ckAllOn').onclick = () => { ckRules().forEach(r => r.on = true); ckSaved(); };
+  $('#ckStd').onclick = () => { const have = new Set(ckRules().map(r => r.id)); const add = DEFAULT_CHECK_RULES.filter(r => !have.has(r.id)); if (!add.length) { alert('標準ルールは全部入っています'); return; } config.checkRules = ckRules().concat(deepCopy(add)); ckSaved(); alert(`📦 ${add.length}個足しました`); };
+  $('#ckReset').onclick = () => { if (!confirm('ルールを標準に戻しますか？（自分で足したルール・変更は消えます）')) return; config.checkRules = deepCopy(DEFAULT_CHECK_RULES); ckSaved(); };
+  $('#ckExport').onclick = () => { const blob = new Blob([JSON.stringify({ kind: 'receipt_lens_check_rules', ver: 1, rules: ckRules() }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '点検ルール.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  $('#ckImport').onclick = () => $('#ckImportIn').click();
+  $('#ckImportIn').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const j = JSON.parse(await f.text()); const list = Array.isArray(j) ? j : j.rules; if (!Array.isArray(list)) throw new Error('ルールが見つかりません');
+      const ok = list.filter(r => r && r.type && CK_TYPES[r.type] && r.name);
+      const mode = confirm(`${ok.length}個のルールがあります。\nOK＝今のルールに足す（同じIDは上書き）\nキャンセル＝やめる`);
+      if (!mode) return;
+      const m = new Map(ckRules().map(r => [r.id, r])); ok.forEach(r => m.set(r.id || 'u' + Math.random().toString(36).slice(2, 8), Object.assign(ckR('', 'warn', 'その他', '', 'needDis'), r)));
+      config.checkRules = [...m.values()]; ckSaved();
+    } catch (err) { alert('読み込めませんでした：' + err.message); }
+  };
+}
+
 /* 🔎 条件検索の初期テンプレート（サンプル） */
 const DEFAULT_QUERIES = [
   { id: 'q_sample_reha', ver: 1, name: 'リハ総合評価の月次件数', folder: 'リハビリ', memo: 'リハビリテーション総合計画評価料のレセプト件数を月ごとに（外来だけなら入外を「外来」に）', unit: 'receipt', period: { type: 'last12' },
@@ -1606,6 +2135,7 @@ const DEFAULT_CONFIG = {
   rehaByName: true,
   beds: [],        // 病床数（適用開始の年月ごと）
   queries: null,   // 🔎条件検索のテンプレート（null＝初期のサンプルを入れる）
+  checkRules: null,   // 🩺点検のルール（null＝標準ルールを入れる）
   yj: {},          // 医薬品コード → YJコード（薬効分類で拾うため）
   drugKb: {},      // 医薬品コード → 麻薬等の区分（1麻薬 2毒薬 3覚醒剤原料 5向精神薬）
   facilityNames: {},  // 医療機関コード → 表示名（全体会議資料）
@@ -1675,6 +2205,7 @@ function normalizeConfig(c) {
   if (!out.rateTables || typeof out.rateTables !== 'object') out.rateTables = deepCopy(DEFAULT_RATE_TABLES);
   ['kogaku', 'meal'].forEach(k => { if (!Array.isArray(out.rateTables[k])) out.rateTables[k] = deepCopy(DEFAULT_RATE_TABLES[k]); });
   if (!Array.isArray(out.queries)) out.queries = deepCopy(DEFAULT_QUERIES);
+  if (!Array.isArray(out.checkRules)) out.checkRules = deepCopy(DEFAULT_CHECK_RULES);
   delete out.mealUnit;
   return out;
 }
@@ -1779,6 +2310,9 @@ function parseUke(text, fileName) {
         if (dg) cur._diag = dg;
         const d = { t: id, diag: cur._diag, code: (f[3] || '').trim(), qty: parseFloat(f[4]) || 0, pts: numOrNull(f[5]), times: numOrNull(f[6]) };
         if (id === 'TO') d.item = (f[10] || '').trim();
+        // 1日〜31日の情報（SI・IYは14列目から、TOは18列目から）：何日に何回か。医師別の集計で使う
+        const off = id === 'TO' ? 17 : 13;
+        if (f.length > off) { let dd = null; for (let i = 0; i < 31; i++) { const v = f[off + i]; if (v) { const n = +v; if (n > 0 && n < 1000) (dd || (dd = [])).push(i + 1, n); } } if (dd) d.dd = dd; }
         cur.details.push(d);
         break;
       }
@@ -3240,11 +3774,11 @@ function zipStore(files) {   // files: [{name, data(Uint8Array)}] 無圧縮ZIP
 const xesc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
 function colName(i) { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
 const dispLen = s => [...String(s ?? '')].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 2 : 1), 0);
-function sheetXml(rows) {
+function sheetXml(rows, plain = false) {
   const nCols = Math.max(1, ...rows.map(r => r.length));
   const widths = Array.from({ length: nCols }, (_, c) => Math.min(60, Math.max(6, ...rows.slice(0, 500).map(r => dispLen(r[c])))) + 2);
   let x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
-  x += '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+  if (!plain) x += '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
   x += '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols><sheetData>';
   // 年月・番号・コードの列は3桁区切りを付けない（202610 → 202,610 にならないように）
   const idCol = (rows[0] || []).map(h => /年月|診療月|^月$|番号|コード|カルテ|法別|箇所|受付|検索|保険者|種別|公費/.test(String(h ?? '')));
@@ -3260,7 +3794,7 @@ function sheetXml(rows) {
     x += '</row>';
   });
   x += '</sheetData>';
-  if (rows.length > 1) x += `<autoFilter ref="A1:${colName(nCols - 1)}${rows.length}"/>`;
+  if (rows.length > 1 && !plain) x += `<autoFilter ref="A1:${colName(nCols - 1)}${rows.length}"/>`;
   return x + '</worksheet>';
 }
 function buildXlsx(sheets) {   // sheets: [{name, rows}]
@@ -3277,7 +3811,7 @@ function buildXlsx(sheets) {   // sheets: [{name, rows}]
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`) });
   files.push({ name: 'xl/styles.xml', data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.0#"/></numFmts><fonts count="2"><font><sz val="10"/><name val="Meiryo UI"/></font><font><b/><sz val="10"/><color rgb="FF1D5E43"/><name val="Meiryo UI"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE4F8EC"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF9FDCBC"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`) });
-  sheets.forEach((s, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: enc.encode(sheetXml(s.rows)) }));
+  sheets.forEach((s, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: enc.encode(sheetXml(s.rows, !!s.plain)) }));
   return zipStore(files);
 }
 function exportExcel() {
@@ -3294,6 +3828,7 @@ function exportExcel() {
   const sheets = [{ name: 'サマリー', rows: summary }];
   const add = (name, key) => { const r = lastTables[key]; if (r && r.length > 1) sheets.push({ name, rows: r.map(row => row.map(v => typeof v === 'string' ? stripTags(v) : v)) }); };
   add('社保国保×入院外来', 'kikanNyugai'); add('保険区分別', 'cat'); add('負担割合別', 'ratio'); add('入院外来', 'nyugai'); add('保険者別', 'ins'); add('公費別', 'kohi'); add('施設別_外来', 'facGai'); add('施設別_全体', 'fac'); add('月別×施設', 'facMonth'); add('施設×診療区分', 'facKubun'); add('施設別_主病名', 'facDis'); add('外来_月別', 'gaiMonth'); add('外来_曜日別', 'gaiDow'); add('外来_受診日数', 'gaiFreq'); add('外来_再来率', 'gaiRet'); add('外来_診療区分', 'gaiKubun'); add('外来_年代別', 'gaiAge'); add('外来_算定項目', 'gaiItem'); add('診療科別', 'dept'); add('診療科×診療区分', 'deptKubun'); add('月別×診療科', 'deptMonth');
+  add('医師別_外来', 'docOut'); add('医師別_手術件数', 'docSurgN'); add('医師別_手術売上', 'docSurgY');
   if (opes.length) { add('チーム別', 'teamSum'); add('月別×チーム', 'teamMonth'); add('チーム_医師別', 'teamDoc'); add('チーム_年度比較', 'teamFy'); }
   if ((config.beds || []).some(b => b.from && (+b.acute || +b.kaifuku))) add('病床稼働率', 'beds');
   add('入院_月別', 'stayMonth'); add('入院_術式別1入院', 'staySurg'); add('入院_在院日数', 'stayLos'); add('入院_入院料', 'stayWard'); add('入院_長期', 'stayLong');
@@ -3329,8 +3864,8 @@ async function copyTable(key, btn) {
    描画
    ========================================================= */
 /* 重いタブは「開いているタブだけ」集計し、ほかは開いたときに集計する（大量データでも固まらないように） */
-const LAZY_TABS = { ins: () => { renderIns(); renderKohi(); }, fac: () => renderFac(), gai: () => renderGai(), dept: () => renderDept(), stay: () => { renderStay(); renderBeds(); }, disease: () => renderDisease(),
-  shinkan: () => renderShinkan(), santei: () => renderSantei(), proc: () => renderProc(), kubun: () => renderKubun(), month: () => renderMonth(), list: () => renderList(), jihi: () => renderJihi(), query: () => renderQueryTab() };
+const LAZY_TABS = { doc: () => renderDoc(), ins: () => { renderIns(); renderKohi(); }, fac: () => renderFac(), gai: () => renderGai(), dept: () => renderDept(), stay: () => { renderStay(); renderBeds(); }, disease: () => renderDisease(),
+  shinkan: () => renderShinkan(), santei: () => renderSantei(), proc: () => renderProc(), kubun: () => renderKubun(), month: () => renderMonth(), list: () => renderList(), jihi: () => renderJihi(), query: () => renderQueryTab(), check: () => renderCheck() };
 let dirtyTabs = new Set();
 const activeTab = () => (document.querySelector('#tabs button.on') || {}).dataset?.t || 'sum';
 function renderAll(full = false) {
@@ -3348,7 +3883,7 @@ let ymSig = '';   // 診療年月の選択肢の構成（変わったら最新�
 function renderFiles() {
   $('#fileList').innerHTML = fileInfos.map(f => `<span>${esc(f.fileName)}（${esc(f.kikan)} ${f.count}件）</span>`).join('') +
     satei.files.map(f => `<span>${esc(f.name)}（${{ zogn: '増減点', henr: '返戻内訳', hen: '返戻UKE' }[f.kind]} ${f.n}件）</span>`).join('') +
-    opeFiles.map(f => `<span>${esc(f.name)}（手術予定 ${f.n}件）</span>`).join('');
+    opeFiles.map(f => `<span>${esc(f.name)}（手術予定 ${f.n}件）</span>`).join('') + resvFiles.map(f => `<span>${esc(f.name)}（予約情報 ${fmt(f.n)}件）</span>`).join('');
   const has = fileInfos.length > 0 || satei.files.length > 0 || opes.length > 0;
   const open = dropOpen === null ? !has : dropOpen;
   $('#dropWrap').classList.toggle('hidden', !open);
@@ -3479,7 +4014,7 @@ function renderKohi() {
 const FAC_COLORS = ['#20b26b', '#4f8fd6', '#f0a020', '#e8524a', '#8e6cf0', '#16a3b8', '#c06c84', '#7f8c8d'];
 const DOW = ['日', '月', '火', '水', '木', '金', '土'];
 /* クリックで内訳（data-gx="番号"）：描画のたびに作り直す */
-let gxStore = { fac: [], gai: [] };
+let gxStore = { fac: [], gai: [], doc: [] };
 const gx = (tab, title, recs) => { gxStore[tab].push({ title, recs }); return `${tab}:${gxStore[tab].length - 1}`; };
 const gxTd = (tab, title, recs, v, cls = 'n') => recs && recs.length ? `<td class="${cls}" data-gx="${gx(tab, title, recs)}">${v}</td>` : `<td class="${cls}">${v}</td>`;
 document.addEventListener('click', e => {
@@ -3712,6 +4247,441 @@ function renderGai() {
   lastTables.gaiItem = [['順位', 'コード', '名称', '区分', '算定回数', 'レセプト', '点数'], ...top.map((e, i) => [i + 1, e.code, codeName(e.code), SHINRYO_SHIKIBETSU[e.diag] || e.diag, e.times, e.recs.size, e.pts])];
 }
 
+
+/* =========================================================
+   👨‍⚕️ 医師別（予約データ＋手術FD＋UKE）
+   - 外来：予約情報CSV（予約科目名称＝医師）を「患者番号＋診療日」でUKEとつなぐ
+   - 手術：手術予定（FD）CSVの執刀医（2人なら先頭）× 術式分類。売上はその日の手術・麻酔の点数×10円
+   ========================================================= */
+let resv = [], resvFiles = [], resvIdx = null, docCache = null;
+const resvKeys = new Set();
+const RESV_COLS = { fac: ['施設コード'], pid: ['患者番号', '患者ID', 'カルテ番号'], date: ['予約日付', '予約日'], kamoku: ['予約科目名称', '予約項目名称'],
+  time: ['予約時間'], shin: ['診察予約'], chu: ['注射予約'], raiin: ['来院区分名称'], valid: ['有効区分'], ka: ['診療科'] };
+const normPid = s => String(s || '').normalize('NFKC').replace(/\D/g, '').replace(/^0+/, '');
+const ymdNum = d => d.y * 10000 + d.m * 100 + d.d;
+/* 予約科目名称「高橋　憲正(船ＣＬ)」→ 表示名「高橋　憲正」 */
+const resvDocDisp = s => String(s || '').replace(/\s*[（(][^()（）]*[)）]\s*$/, '').trim() || '（予約科目なし）';
+function tryLoadResvCsv(text, fileName) {
+  const lines = text.split(/\r\n|\n|\r/);
+  let hi = -1, hdr = null;
+  for (let i = 0; i < Math.min(10, lines.length); i++) {
+    const f = parseCsvLine(lines[i]).map(x => x.trim().normalize('NFKC'));
+    if (f.some(x => /予約(科目|項目)名称/.test(x)) && f.some(x => /予約日/.test(x)) && f.some(x => /患者番号|患者ID|カルテ番号/.test(x))) { hi = i; hdr = f; break; }
+  }
+  if (hi < 0) return 0;
+  const c = {}; for (const k in RESV_COLS) c[k] = findCol(hdr, RESV_COLS[k].map(x => x.normalize('NFKC')));
+  let n = 0, dup = 0;
+  for (let li = hi + 1; li < lines.length; li++) {
+    const line = lines[li]; if (!line.trim()) continue;
+    const f = parseCsvLine(line), g = k => c[k] >= 0 ? String(f[c[k]] ?? '').trim() : '';
+    const d = parseOpeDate(g('date')); if (!d) continue;
+    const pid = normPid(g('pid')); if (!pid) continue;
+    const kamoku = g('kamoku'), ymd = ymdNum(d);
+    const key = [g('fac'), pid, ymd, kamoku, g('time')].join('|');
+    if (resvKeys.has(key)) { dup++; continue; }
+    resvKeys.add(key);
+    const disp = resvDocDisp(kamoku);
+    resv.push({ fac: g('fac'), pid, ymd, ym: String(Math.floor(ymd / 100)), kamoku, disp, key: normDoc(disp) || disp, time: g('time'),
+      shin: g('shin'), chu: g('chu'), raiin: g('raiin'), valid: g('valid'), ka: g('ka') });
+    n++;
+  }
+  resvFiles.push({ name: fileName, n, dup });
+  resvIdx = null; docCache = null;
+  return n || -1;
+}
+function resvIndex() {
+  if (resvIdx) return resvIdx;
+  const m = new Map();
+  for (const r of resv) { const k = r.pid + '|' + r.ymd; let a = m.get(k); if (!a) m.set(k, a = []); a.push(r); }
+  return resvIdx = m;
+}
+/* 予約が「医師以外の枠」っぽいか（予約外・診察なしDrなど）。同じ日に医師の予約があればそちらを優先する */
+const RESV_SPECIAL = /予約外|診察なし|ブロック|授動術|検査|リハ|注射|処置|看護|栄養|相談/;
+function pickResv(list, facOk) {
+  const a = list.filter(x => facOk(x.fac));
+  if (!a.length) return null;
+  return a.find(x => x.shin !== 'N' && !RESV_SPECIAL.test(x.disp)) || a.find(x => !RESV_SPECIAL.test(x.disp)) || a[0];
+}
+/* 剤（グループ）が何日に何回あったか。UKEの「1日〜31日の情報」があればそれ、なければ受診日（JD）から推定 */
+function groupDays(r, g) {
+  for (let i = g.lines.length - 1; i >= 0; i--) {
+    const dd = g.lines[i].dd;
+    if (dd) { const out = []; for (let k = 0; k < dd.length; k += 2) out.push([dd[k], dd[k + 1]]); return out; }
+  }
+  const jd = (r.jd || []).slice().sort((a, b) => a - b);
+  if (!jd.length) return [[0, g.times]];
+  if (g.diag === '11') return [[jd[0], g.times]];
+  let days = jd;
+  if (g.diag === '12' && jd.length > 1 && r.groups.some(x => x.diag === '11')) days = jd.slice(1);
+  const m = new Map();
+  for (let i = 0; i < Math.max(1, g.times); i++) { const d = days[i % days.length]; m.set(d, (m.get(d) || 0) + 1); }
+  return [...m.entries()];
+}
+const hasDayInfo = () => receipts.some(r => r.details.some(d => d.dd));
+/* 予約の施設コード ↔ UKEの医療機関コード を、患者番号＋日付の一致から自動で対応づける */
+function resvFacMap() {
+  const idx = resvIndex(), cnt = new Map();
+  for (const r of receipts) {
+    if (r.nyugai === '入院' || !r.jd) continue;
+    const pid = normPid(r.karte), ym = ymKey(r.ym); if (!pid || !ym) continue;
+    for (const d of r.jd) {
+      const a = idx.get(pid + '|' + (+ym * 100 + d)); if (!a) continue;
+      for (const x of new Set(a.map(y => y.fac))) { const k = x + '>' + r.hosp; cnt.set(k, (cnt.get(k) || 0) + 1); }
+    }
+  }
+  const best = new Map();
+  for (const [k, n] of cnt) { const [f, h] = k.split('>'); const b = best.get(f); if (!b || n > b.n) best.set(f, { h, n }); }
+  const map = new Map([...best].map(([f, b]) => [f, b.h]));
+  return { map, hosps: new Set(map.values()) };
+}
+
+/* ---- 初診・再診・外来管理加算の見分け（名称で。名称がなければコードと点数で推定） ---- */
+function saisinKind(g) {
+  const code = g.lines[0].code, nm = codeName(code);
+  if (g.diag === '11') {
+    if (nm) return /初診料/.test(nm) && !/加算/.test(nm) ? 'shoshin' : 'shoshinOther';
+    return g.pts >= 200 ? 'shoshin' : 'shoshinOther';
+  }
+  if (g.diag === '12') {
+    if (nm) return /外来管理加算/.test(nm) ? 'kanri' : (/再診料|外来診療料/.test(nm) && !/加算/.test(nm)) ? 'saishin' : 'saishinOther';
+    return code === '112011010' ? 'kanri' : g.pts >= 60 ? 'saishin' : 'saishinOther';
+  }
+  return '';
+}
+
+/* ---- 手術の分類ルール（⚙️ この画面の下で編集できる） ---- */
+const DEFAULT_SURG_RULES = `# グループ | 分類名 | 術式（正規表現） … 上から順に当てはめ、最初に当たったものになる。当たらなければ「その他」
+# グループ＝執刀医のチーム（肩：名前に「肩・上肢」、人工関節：「人工」、脊椎：「脊椎」、膝：「膝・下肢」を含むチーム）。* は全グループ共通（各グループの最後に使う）
+# {機種} は材料の商品名（UKE）・手術FDの機器/コメントから下の「機種」表で判定。分からなければ空になる（例：TKA）
+# {ケージ}・{ナビ} は 有／無（UKEの材料・加算の名称、手術FDの機器/コメントから）
+肩 | 抜去 | 抜去|異物除去
+肩 | リビジョン | 再置換|リビジョン
+肩 | RSA（{機種}） | リバース|反転型
+肩 | TSA | 人工関節置換.*肩|肩.*人工関節|人工肩関節
+肩 | ARCR | 腱板|棘上筋|棘下筋|肩甲下筋
+肩 | バンカート | バンカート|BANKART|制動術|関節唇
+肩 | AS肘 | (?=.*肘)(?=.*関節鏡)
+肩 | 外傷 | 骨折|脱臼
+肩 | 手の外科 | 手根管|腱鞘切開|ばね指|母指|指|手関節|尺骨神経|ガングリオン|腱移行|腱縫合
+人工関節 | 抜去 | 抜去|異物除去
+人工関節 | リビジョン | 再置換|リビジョン
+人工関節 | 摺動面修復術 | 摺動面|ライナー
+人工関節 | 股関節鏡 | (?=.*股)(?=.*関節鏡)
+人工関節 | THA | 人工股関節|人工骨頭|人工関節置換.*股
+人工関節 | UKA | 単顆|UKA
+人工関節 | TKA（{機種}） | 人工膝関節|人工関節置換.*膝
+人工関節 | HTO（人工関節チーム） | 骨切り
+人工関節 | アキレス腱縫合 | アキレス
+人工関節 | 外傷 | 骨折|脱臼
+脊椎 | BKP | 椎体形成|BKP|経皮的椎体
+脊椎 | UBE | UBE|二孔|両側進入
+脊椎 | PED | PED|経皮的内視鏡|内視鏡下椎間板
+脊椎 | 固定（ｹｰｼﾞ{ケージ}）ﾅﾋﾞ{ナビ} | 固定術
+脊椎 | 除圧（椎弓切除）・LOVE法 | 椎弓切除|椎弓形成|椎間板摘出|LOVE|ラブ法|開窓
+膝 | 抜去 | 抜去|異物除去
+膝 | BTB | BTB|骨付き膝蓋腱
+膝 | ACL | 靭帯再建|靱帯再建
+膝 | 半月板縫合 | 半月板縫合
+膝 | 半月板切除 | 半月板切除
+膝 | UKA | 単顆|UKA
+膝 | TKA（{機種}） | 人工膝関節|人工関節置換.*膝
+膝 | HTO（膝チーム） | 骨切り
+膝 | AS足関節 | (?=.*足)(?=.*関節鏡)
+膝 | アキレス腱縫合 | アキレス
+膝 | 外傷 | 骨折|脱臼
+* | 抜去 | 抜去|異物除去
+* | 外傷 | 骨折|脱臼`;
+const DEFAULT_SURG_BRANDS = `# 機種名 | 見つける文字（正規表現・大文字小文字は区別しない）
+ATTUNE | ATTUNE|アチューン|ｱﾁｭｰﾝ|アテューン
+PERSONA | PERSONA|ペルソナ|パーソナ
+NexGen | NEXGEN|ネクスジェン
+TRULIANT | TRULIANT|トゥルリアント|トルリアント
+VANGUARD | VANGUARD|バンガード|ヴァンガード
+FINE | FINE
+ｲｸﾞｻﾞｸﾃｯｸ | EXACTECH|EQUINOXE|イグザクテック|エクイノクス
+ﾒﾀﾞｸﾀ | MEDACTA|メダクタ`;
+const SURG_GROUP_ORDER = ['肩', '人工関節', '脊椎', '膝'];
+const surgGroupOfTeam = t => /肩|上肢/.test(t) ? '肩' : /人工/.test(t) ? '人工関節' : /脊椎/.test(t) ? '脊椎' : /膝|下肢/.test(t) ? '膝' : (t || TEAM_OTHER);
+function parseRuleText(txt, cols) {
+  const out = [];
+  for (const raw of String(txt || '').split(/\r?\n/)) {
+    const line = raw.trim(); if (!line || line.startsWith('#')) continue;
+    const p = line.split('|').map(s => s.trim());
+    if (p.length < cols) continue;
+    const pat = p.slice(cols - 1).join('|');
+    try { out.push({ a: p[0], b: p[1], re: new RegExp(pat.normalize('NFKC'), 'i'), src: pat }); } catch (e) { out.push({ a: p[0], b: p[1], bad: e.message, src: pat }); }
+  }
+  return out;
+}
+const surgRules = () => parseRuleText(config.surgRules || DEFAULT_SURG_RULES, 3).map(x => ({ group: x.a, label: x.b, re: x.re, bad: x.bad, src: x.src }));
+const surgBrands = () => parseRuleText(config.surgBrands || DEFAULT_SURG_BRANDS, 2).map(x => ({ label: x.a, re: x.re, bad: x.bad }));
+const NAVI_RE = /ナビ|NAVI|画像等手術支援|O-?ARM|Oアーム|ステルス|STEALTH/i, CAGE_RE = /ケージ|CAGE|スペーサー|椎体間/i;
+function classifySurg(group, jutsu, extra, uke, rules, brands) {
+  const t = String(jutsu || '').normalize('NFKC'), all = (t + ' ' + extra).normalize('NFKC');
+  const list = [...rules.filter(r => r.group === group), ...rules.filter(r => r.group === '*')];
+  for (const r of list) {
+    if (!r.re || !(r.re.test(t) || (r.label === 'BTB' && r.re.test(all)))) continue;
+    let lab = r.label;
+    if (lab.includes('{機種}')) {
+      const b = brands.find(x => x.re && x.re.test(uke.mat.normalize('NFKC'))) || brands.find(x => x.re && x.re.test(all));
+      lab = lab.replace('{機種}', b ? b.label : '').replace(/[（(]\s*[)）]/g, '');
+    }
+    if (lab.includes('{ケージ}')) lab = lab.replace('{ケージ}', CAGE_RE.test(uke.mat) || CAGE_RE.test(all) ? '有' : '無');
+    if (lab.includes('{ナビ}')) lab = lab.replace('{ナビ}', NAVI_RE.test(uke.act) || NAVI_RE.test(all) ? '有' : '無');
+    return { label: lab, rule: r };
+  }
+  return { label: 'その他', rule: null };
+}
+/* 手術の日の手術（50）・麻酔（54）の点数と材料・加算の名称をUKEから拾う */
+function surgUkeIndex() {
+  const m = new Map();
+  for (const r of receipts) {
+    const pid = normPid(r.karte), ym = ymKey(r.ym); if (!pid || !ym) continue;
+    const k = pid + '|' + ym; let a = m.get(k); if (!a) m.set(k, a = []); a.push(r);
+  }
+  return m;
+}
+function surgUke(idx, op, opsSameMonth) {
+  const rs = idx.get(normPid(op.pid) + '|' + op.ym) || [];
+  let pts = 0, mat = '', act = '', hit = false;
+  for (const r of rs) for (const g of r.groups) {
+    if (g.diag !== '50' && g.diag !== '54') continue;
+    const days = groupDays(r, g), known = days.some(([d]) => d > 0) && g.lines.some(l => l.dd);
+    let share;
+    if (known) share = days.filter(([d]) => d === op.date.d).reduce((a, [, n]) => a + n, 0);
+    else share = g.times / Math.max(1, opsSameMonth);   // 日がわからない：同じ月の手術数で割る
+    if (!share) continue;
+    hit = true; pts += g.pts * share;
+    for (const l of g.lines) {
+      const nm = (l.t === 'TO' ? (l.item || '') + ' ' : '') + codeName(l.code);
+      if (l.t === 'TO') mat += ' ' + nm; else act += ' ' + nm;
+    }
+  }
+  return { hit, yen: Math.round(pts * 10), mat, act };
+}
+
+/* ---- 期間 ---- */
+function docMonths() {
+  const s = new Set();
+  receipts.forEach(r => { const k = ymKey(r.ym); if (k) s.add(k); });
+  resv.forEach(x => s.add(x.ym)); opes.forEach(o => s.add(o.ym));
+  return [...s].sort();
+}
+function docRange() {
+  const ms = docMonths(); if (!ms.length) return { from: '', to: '', ms };
+  let to = $('#docTo').value, from = $('#docFrom').value;
+  if (!ms.includes(to)) to = ms.at(-1);
+  if (!ms.includes(from)) from = ms[Math.max(0, ms.indexOf(to) - 11)];
+  if (from > to) [from, to] = [to, from];
+  return { from, to, ms };
+}
+const ymDots = k => k ? `${k.slice(0, 4)}.${+k.slice(4)}` : '';
+
+// 両膝・両股の手術は2件で数える（術後術式に「右…膝」と「左…膝」（股も同じ）の両方があるとき。人事提出の数え方）
+function surgCountWeight(jutsu, label) {
+  // ACL（BTBは除く）で半月板縫合も一緒なら2件（半月板切除は1件）
+  if (label === 'ACL' && String(jutsu || '').includes('半月板縫合')) return 2;
+  const ps = String(jutsu || '').split(/[,，、]/).map(x => x.trim());
+  for (const kw of ['膝', '股']) if (ps.some(x => /^右/.test(x) && x.includes(kw)) && ps.some(x => /^左/.test(x) && x.includes(kw))) return 2;
+  return 1;
+}
+function computeDoc() {
+  const { from, to } = docRange(), inR = k => k && k >= from && k <= to;
+  const { map: facMap, hosps } = resvFacMap(), idx = resvIndex();
+  const facOkFor = hosp => f => !facMap.size || !facMap.has(f) || facMap.get(f) === hosp;
+  const docs = new Map();
+  const D = (key, disp) => { let e = docs.get(key); if (!e) docs.set(key, e = { key, disp, vShin: 0, vSai: 0, shoshin: 0, saishin: 0, kanri: 0, yShin: 0, ySai: 0, recs: new Set() }); return e; };
+  // ① UKE：初診・再診・外来管理加算（算定）
+  const shinDays = new Set(); let gShin = 0, gSaiAll = 0, matched = 0, unmatched = 0, outRecs = 0, noDayInfo = !hasDayInfo();
+  const nameMissing = receipts.some(r => r.nyugai !== '入院' && r.groups.some(g => (g.diag === '11' || g.diag === '12') && !codeName(g.lines[0].code)));
+  for (const r of receipts) {
+    if (r.nyugai === '入院') continue;
+    const ym = ymKey(r.ym); if (!inR(ym)) continue;
+    if (hosps.size && !hosps.has(r.hosp)) continue;
+    const pid = normPid(r.karte); outRecs++;
+    for (const g of r.groups) {
+      const kind = saisinKind(g); if (!kind) continue;
+      for (const [d, n] of groupDays(r, g)) {
+        const ymd = +ym * 100 + d;
+        if (kind === 'shoshin') shinDays.add(pid + '|' + ymd);
+        const x = d ? pickResv(idx.get(pid + '|' + ymd) || [], facOkFor(r.hosp)) : null;
+        const e = x ? D(x.key, x.disp) : D('（予約なし）', '（予約なし）');
+        if (kind === 'shoshin' || kind === 'saishin' || kind === 'kanri') { if (x) matched += n; else unmatched += n; }
+        const yen = g.pts * n * 10;
+        if (kind === 'shoshin') { e.shoshin += n; e.yShin += yen; gShin += n; }
+        else if (kind === 'shoshinOther') e.yShin += yen;
+        else if (kind === 'saishin') { e.saishin += n; e.ySai += yen; gSaiAll += n; }
+        else if (kind === 'kanri') { e.kanri += n; e.ySai += yen; }
+        else e.ySai += yen;
+        e.recs.add(r);
+      }
+    }
+  }
+  // ② 予約：外来数（初診／再診）＝患者×日×医師。その日にUKEで初診料があれば初診
+  const seen = new Set(); let vTotal = 0;
+  for (const x of resv) {
+    if (!inR(x.ym)) continue;
+    const k = x.pid + '|' + x.ymd + '|' + x.key; if (seen.has(k)) continue; seen.add(k);
+    const e = D(x.key, x.disp); vTotal++;
+    if (shinDays.has(x.pid + '|' + x.ymd)) e.vShin++; else e.vSai++;
+  }
+  const docRows = [...docs.values()].sort((a, b) => (a.key === '（予約なし）') - (b.key === '（予約なし）') || a.disp.localeCompare(b.disp, 'ja'));
+  // ③ 手術
+  const rules = surgRules(), brands = surgBrands(), sIdx = surgUkeIndex();
+  const ops = opes.filter(o => !isExcludedOpe(o) && inR(o.ym));
+  const perPatMonth = new Map(); ops.forEach(o => { const k = normPid(o.pid) + '|' + o.ym; perPatMonth.set(k, (perPatMonth.get(k) || 0) + 1); });
+  const surg = [], cols = new Map(), noUke = [];
+  for (const o of ops) {
+    const raw = String(o.shitou || '').split(/[\/／、,，;；]/)[0].trim() || '（執刀医なし）';
+    const team = teamOf(Object.assign({}, o, { shujii: raw, shitou: raw }));
+    const group = surgGroupOfTeam(team);
+    const u = surgUke(sIdx, o, perPatMonth.get(normPid(o.pid) + '|' + o.ym) || 1);
+    const c = classifySurg(group, o.jutsu, [o.kiki, o.cmt].join(' '), u, rules, brands);
+    const s = { o, doc: raw, key: normDoc(raw) || raw, team, group, label: c.label, rule: c.rule, yen: u.yen, hit: u.hit, w: surgCountWeight(o.jutsu, c.label) };
+    surg.push(s); if (!u.hit) noUke.push(s);
+    if (!cols.has(group)) cols.set(group, new Set()); cols.get(group).add(c.label);
+  }
+  // 列の順番：グループはいつもの順、分類はルールの順（機種などの派生は名前順）
+  const order = new Map(); rules.forEach((r, i) => { const base = r.label.replace(/[（(]?\{.+?\}[)）]?/g, ''); if (!order.has(r.group + '|' + base)) order.set(r.group + '|' + base, i); });
+  const rank = (g, lab) => { for (const [k, i] of order) { const [gg, base] = k.split('|'); if ((gg === g || gg === '*') && base && lab.startsWith(base)) return i; } return lab === 'その他' ? 9998 : 9000; };
+  const groups = [...cols.keys()].sort((a, b) => (SURG_GROUP_ORDER.indexOf(a) + 1 || 99) - (SURG_GROUP_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b, 'ja'));
+  const colList = groups.flatMap(g => [...cols.get(g)].sort((a, b) => rank(g, a) - rank(g, b) || a.localeCompare(b, 'ja')).map(l => ({ group: g, label: l })));
+  const surgDocs = new Map();
+  for (const s of surg) { let e = surgDocs.get(s.key); if (!e) surgDocs.set(s.key, e = { key: s.key, disp: s.doc, n: new Map(), y: new Map(), list: [] }); const ck = s.group + '|' + s.label; e.n.set(ck, (e.n.get(ck) || 0) + s.w); e.y.set(ck, (e.y.get(ck) || 0) + s.yen); e.list.push(s); }
+  const surgRows = [...surgDocs.values()].sort((a, b) => a.disp.localeCompare(b.disp, 'ja'));
+  return docCache = { from, to, facMap, docRows, vTotal, gShin, gSaiAll, matched, unmatched, outRecs, noDayInfo, nameMissing, surg, colList, surgRows, noUke, rules };
+}
+
+function renderDoc() {
+  const has = resv.length || opes.length;
+  const { from, to, ms } = docRange();
+  const opt = sel => ms.map(k => `<option value="${k}"${k === sel ? ' selected' : ''}>${ymLabelK(k)}</option>`).join('');
+  $('#docFrom').innerHTML = opt(from); $('#docTo').innerHTML = opt(to);
+  if (!has || !receipts.length) {
+    $('#docNote').textContent = '';
+    $('#docCards').innerHTML = '';
+    ['#tblDocOut', '#tblDocSurg', '#tblDocCls'].forEach(id => $(id).innerHTML = `<div class="empty">🌱 ${!receipts.length ? 'UKEと、' : ''}${!resv.length ? '予約情報CSV（DWH）' : ''}${!resv.length && !opes.length ? '・' : ''}${!opes.length ? '手術予定（FD）CSV' : ''}を読み込むと出ます</div>`);
+    ['docOut', 'docSurgN', 'docSurgY', 'docCls'].forEach(k => lastTables[k] = null);
+    renderDocRules(); return;
+  }
+  const c = computeDoc();
+  $('#docNote').textContent = `${ymLabelK(c.from)}〜${ymLabelK(c.to)}`;
+  const tot = (k) => c.docRows.reduce((a, e) => a + e[k], 0);
+  const rate = c.matched + c.unmatched ? c.matched / (c.matched + c.unmatched) * 100 : 0;
+  const warn = [];
+  if (c.noDayInfo) warn.push('UKEに日ごとの算定（1日〜31日の情報）がないので、受診日（JD）から日付を推定しています');
+  if (c.nameMissing) warn.push('初診料・再診料の名称がないコードがあります（点数で推定）。⚙️設定でマスターCSVを読み込むと正確になります');
+  if (resv.length && c.facMap.size) warn.push('予約の施設コード → UKEの医療機関：' + [...c.facMap].map(([f, h]) => `${esc(f)}→${esc(facName(h))}`).join('、'));
+  $('#docCards').innerHTML = [
+    ['🗓️ 予約（外来数）', fmt(c.vTotal), '件', `予約CSV ${fmt(resv.length)}件中、期間内`],
+    ['🆕 初診料', fmt(c.gShin), '件', `再診料 ${fmt(c.gSaiAll)}件`],
+    ['🔗 予約とつながった算定', rate.toFixed(1), '%', `つながらない ${fmt(c.unmatched)}件 →（予約なし）`],
+    ['🔪 手術', fmt(c.surg.reduce((a, s) => a + s.w, 0)), '件', `両膝・両股・ACL＋半月板縫合は2件で数える（2件の手術 ${fmt(c.surg.filter(s => s.w === 2).length)}件・手術 ${fmt(c.surg.length)}回）／UKEの点数なし ${fmt(c.noUke.length)}件`]
+  ].map(([k, v, u, s]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}<span class="u">${u}</span></div><div class="muted">${s}</div></div>`).join('') +
+    (warn.length ? `<div class="muted" style="flex-basis:100%;margin-top:6px">${warn.map(w => '・' + w).join('<br>')}</div>` : '');
+  // 外来
+  gxStore.doc = [];
+  const oc = ['医師', '外来数 初診', '外来数 再診', '初診料 件数', '再診料 件数', '外来管理加算 件数', '件数 総計', '初診料 売上', '再診料/外来管理加算 売上', '売上 総計'];
+  $('#tblDocOut').innerHTML = resv.length ? `<table><thead><tr>${oc.map((h, i) => `<th${i ? ' class="n"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>` +
+    c.docRows.map(e => `<tr${e.key === '（予約なし）' ? ' style="color:#8a6d00"' : ''}><td class="nw">${esc(e.disp)}</td><td class="n">${fmt(e.vShin)}</td><td class="n">${fmt(e.vSai)}</td>${gxTd('doc', `👨‍⚕️ ${esc(e.disp)} の外来レセプト`, [...e.recs], fmt(e.shoshin))}<td class="n">${fmt(e.saishin)}</td><td class="n">${fmt(e.kanri)}</td><td class="n sel">${fmt(e.shoshin + e.saishin + e.kanri)}</td><td class="n">${fmt(e.yShin)}</td><td class="n">${fmt(e.ySai)}</td><td class="n sel">${fmt(e.yShin + e.ySai)}</td></tr>`).join('') +
+    `<tr class="tot"><td>総計</td>${['vShin', 'vSai', 'shoshin', 'saishin', 'kanri'].map(k => `<td class="n">${fmt(tot(k))}</td>`).join('')}<td class="n">${fmt(tot('shoshin') + tot('saishin') + tot('kanri'))}</td><td class="n">${fmt(tot('yShin'))}</td><td class="n">${fmt(tot('ySai'))}</td><td class="n">${fmt(tot('yShin') + tot('ySai'))}</td></tr></tbody></table>`
+    : '<div class="empty">予約情報CSV（DWHの予約情報：患者番号・予約日付・予約科目名称）を読み込むと出ます</div>';
+  lastTables.docOut = resv.length ? [oc, ...c.docRows.map(e => [e.disp, e.vShin, e.vSai, e.shoshin, e.saishin, e.kanri, e.shoshin + e.saishin + e.kanri, e.yShin, e.ySai, e.yShin + e.ySai])] : null;
+  // 手術
+  const mode = $('#docSurgMode').value, cl = c.colList;
+  if (opes.length) {
+    const grpHead = []; cl.forEach((x, i) => { if (!i || cl[i - 1].group !== x.group) grpHead.push({ g: x.group, n: cl.filter(y => y.group === x.group).length }); });
+    const val = (e, x) => (mode === 'y' ? e.y : e.n).get(x.group + '|' + x.label) || 0;
+    const fm = v => v ? fmt(v) : '';
+    $('#tblDocSurg').innerHTML = `<table><thead><tr><th rowspan="2">執刀医</th>${grpHead.map(h => `<th colspan="${h.n}" style="text-align:center;border-left:2px solid #cfe3d8">${esc(h.g)}</th>`).join('')}<th rowspan="2" class="n sel">総計</th></tr><tr>${cl.map((x, i) => `<th class="n" style="font-size:11px${!i || cl[i - 1].group !== x.group ? ';border-left:2px solid #cfe3d8' : ''}">${esc(x.label)}</th>`).join('')}</tr></thead><tbody>` +
+      c.surgRows.map(e => `<tr><td class="nw">${esc(e.disp)}</td>${cl.map((x, i) => { const v = val(e, x); const ss = e.list.filter(s => s.group === x.group && s.label === x.label); return v ? `<td class="n" data-docop="${esc(e.key)}|${esc(x.group)}|${esc(x.label)}"${!i || cl[i - 1].group !== x.group ? ' style="border-left:2px solid #cfe3d8"' : ''}>${fm(v)}</td>` : `<td${!i || cl[i - 1].group !== x.group ? ' style="border-left:2px solid #cfe3d8"' : ''}></td>`; }).join('')}<td class="n sel">${fmt(cl.reduce((a, x) => a + val(e, x), 0))}</td></tr>`).join('') +
+      `<tr class="tot"><td>総計</td>${cl.map(x => `<td class="n">${fm(c.surgRows.reduce((a, e) => a + val(e, x), 0))}</td>`).join('')}<td class="n sel">${fmt(c.surgRows.reduce((a, e) => a + cl.reduce((b, x) => b + val(e, x), 0), 0))}</td></tr></tbody></table>`;
+    const mk = m => { const v = (e, x) => (m === 'y' ? e.y : e.n).get(x.group + '|' + x.label) || 0;
+      const r1 = [''], r2 = ['']; cl.forEach((x, i) => { r1.push(!i || cl[i - 1].group !== x.group ? x.group : ''); r2.push(x.label); }); r1.push('総計'); r2.push('');
+      return [r1, r2, ...c.surgRows.map(e => [e.disp, ...cl.map(x => v(e, x) || ''), cl.reduce((a, x) => a + v(e, x), 0)]), ['総計', ...cl.map(x => c.surgRows.reduce((a, e) => a + v(e, x), 0) || ''), c.surgRows.reduce((a, e) => a + cl.reduce((b, x) => b + v(e, x), 0), 0)]]; };
+    lastTables.docSurgN = mk('n'); lastTables.docSurgY = mk('y');
+    // 分類の確認（術式ごと）
+    const m = new Map();
+    for (const s of c.surg) { const k = s.group + '|' + s.label + '|' + (s.o.jutsu || ''); let e = m.get(k); if (!e) m.set(k, e = { group: s.group, label: s.label, jutsu: s.o.jutsu || '（術式なし）', n: 0, yen: 0, noUke: 0 }); e.n += s.w; e.yen += s.yen; if (!s.hit) e.noUke++; }
+    const rows = [...m.values()].sort((a, b) => (a.label === 'その他') - (b.label === 'その他') ? ((b.label === 'その他') - (a.label === 'その他')) : b.n - a.n);
+    const flt = $('#docClsFilter').value;
+    const shown = rows.filter(e => !flt || (flt === 'other' ? e.label === 'その他' || /^TKA$|^RSA$/.test(e.label) : flt === 'noUke' ? e.noUke : true));
+    $('#tblDocCls').innerHTML = `<table><thead><tr><th>グループ</th><th>分類</th><th>術式（手術FDの術後術式）</th><th class="n">件数</th><th class="n">売上</th><th class="n">UKEなし</th></tr></thead><tbody>` +
+      shown.slice(0, 400).map(e => `<tr${e.label === 'その他' ? ' style="background:#fff8e1"' : ''}><td>${esc(e.group)}</td><td class="nw"><b>${esc(e.label)}</b></td><td>${esc(e.jutsu)}</td><td class="n">${fmt(e.n)}</td><td class="n">${fmt(e.yen)}</td><td class="n">${e.noUke ? fmt(e.noUke) : ''}</td></tr>`).join('') + '</tbody></table>' +
+      (shown.length > 400 ? `<div class="muted">ほか ${fmt(shown.length - 400)}行（CSVで全部出せます）</div>` : '');
+    lastTables.docCls = [['グループ', '分類', '術式', '件数', '売上', 'UKEなし'], ...rows.map(e => [e.group, e.label, e.jutsu, e.n, e.yen, e.noUke])];
+  } else {
+    $('#tblDocSurg').innerHTML = $('#tblDocCls').innerHTML = '<div class="empty">手術予定（FD）CSVを読み込むと出ます</div>';
+    ['docSurgN', 'docSurgY', 'docCls'].forEach(k => lastTables[k] = null);
+  }
+  renderDocRules();
+}
+function renderDocRules() {
+  if (document.activeElement && ['docRules', 'docBrands'].includes(document.activeElement.id)) return;
+  $('#docRules').value = config.surgRules || DEFAULT_SURG_RULES;
+  $('#docBrands').value = config.surgBrands || DEFAULT_SURG_BRANDS;
+  const bad = [...surgRules(), ...surgBrands()].filter(r => r.bad);
+  $('#docRuleMsg').innerHTML = bad.length ? `⚠️ 書き方が間違っている行：${bad.map(b => esc(b.src)).join('、')}` : '';
+}
+/* 人事提出用：去年と同じ形の3ファイル */
+function exportDocFiles() {
+  if (!docCache) computeDoc();
+  const c = docCache, per = `${ymDots(c.from)}~${ymDots(c.to)}`, per2 = `${c.from.slice(2, 4)}${pad2(+c.from.slice(4))}-${c.to.slice(2, 4)}${pad2(+c.to.slice(4))}`;
+  const dl = (name, sheets, wait) => setTimeout(() => { const a = document.createElement('a'); a.href = URL.createObjectURL(buildXlsx(sheets)); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, wait);
+  let n = 0;
+  // 予約外・診察なしＤｒなど医師ではない枠は総計から外し、下に参考として出す
+  const isSp = e => e.key === '（予約なし）' || RESV_SPECIAL.test(e.disp);
+  const rows = c.docRows.filter(e => !isSp(e));
+  const sp = c.docRows.filter(e => isSp(e) && e.key !== '（予約なし）');
+  const nashi = c.docRows.find(e => e.key === '（予約なし）');
+  const SPNOTE = '（参考）医師以外の予約枠・予約なし ※総計には含めていません';
+  if (resv.length) {
+    const s = k => rows.reduce((a, e) => a + e[k], 0);
+    const ref = [...sp, ...(nashi ? [nashi] : [])];
+    dl(`1.医師別初再診数(${per}).xlsx`, [{ name: 'まとめ', plain: true, rows: [['外来数'], ['', '初診', '再診'], ...rows.map(e => [e.disp, e.vShin, e.vSai]), ['総計', s('vShin'), s('vSai')],
+      ...(sp.length ? [[], [SPNOTE], ...sp.map(e => [e.disp, e.vShin, e.vSai])] : [])] }], 0);
+    const cnt = [['件数', '初診料', '再診料', '外来管理加算', '総計'], ...rows.map(e => [e.disp, e.shoshin, e.saishin, e.kanri, e.shoshin + e.saishin + e.kanri]),
+      ['総計', s('shoshin'), s('saishin'), s('kanri'), s('shoshin') + s('saishin') + s('kanri')],
+      ...(ref.length ? [[], [SPNOTE], ...ref.map(e => [e.disp, e.shoshin, e.saishin, e.kanri, e.shoshin + e.saishin + e.kanri])] : [])];
+    const yen = [['売上', '初診料', '再診料/\n外来管理加算', '総計'], ...rows.map(e => [e.disp, e.yShin, e.ySai, e.yShin + e.ySai]),
+      ['総計', s('yShin'), s('ySai'), s('yShin') + s('ySai')],
+      ...(ref.length ? [[], [SPNOTE], ...ref.map(e => [e.disp, e.yShin, e.ySai, e.yShin + e.ySai])] : [])];
+    dl(`2_初診料_再診料_外来管理加算${per2}.xlsx`, [{ name: '件数', plain: true, rows: cnt }, { name: '売上', plain: true, rows: yen }], 700);
+    n += 2;
+  }
+  if (opes.length && lastTables.docSurgN) {
+    dl(`手術実績${per2}.xlsx`, [{ name: '見える化(件数)', plain: true, rows: lastTables.docSurgN }, { name: '見える化(売上)', plain: true, rows: lastTables.docSurgY }, { name: '術式分類の確認', rows: lastTables.docCls }], 1400);
+    n++;
+  }
+  msg(n ? `📗 人事提出用のExcelを${n}ファイル出力しました（ダウンロードが止められたら、ブラウザの「複数ファイルのダウンロードを許可」をオンに）` : '出力できるデータがありません', 'panel');
+}
+$('#docFrom').addEventListener('change', () => renderDoc());
+$('#docTo').addEventListener('change', () => renderDoc());
+$('#docSurgMode').addEventListener('change', () => renderDoc());
+$('#docClsFilter').addEventListener('change', () => renderDoc());
+$('#btnDocExport').addEventListener('click', () => busy('⏳ 出力中…', () => { renderDoc(); exportDocFiles(); }));
+$('#btnDocRuleSave').addEventListener('click', () => {
+  const r = $('#docRules').value.trim(), b = $('#docBrands').value.trim();
+  config.surgRules = r && r !== DEFAULT_SURG_RULES ? r : null; config.surgBrands = b && b !== DEFAULT_SURG_BRANDS ? b : null;
+  saveConfigLocal(); busy('⏳ 集計中…', () => renderDoc()); msg('💾 手術の分類ルールを保存しました（設定ファイルにも入ります）', 'panel');
+});
+$('#btnDocRuleReset').addEventListener('click', () => { if (!confirm('分類ルールと機種の表を最初の状態に戻しますか？')) return; config.surgRules = null; config.surgBrands = null; saveConfigLocal(); $('#docRules').value = DEFAULT_SURG_RULES; $('#docBrands').value = DEFAULT_SURG_BRANDS; renderDoc(); });
+$('#t-doc').addEventListener('click', e => {
+  const t = e.target.closest('[data-docop]'); if (!t || !docCache) return;
+  const [key, g, lab] = t.dataset.docop.split('|');
+  const ss = docCache.surg.filter(s => s.key === key && s.group === g && s.label === lab);
+  showDocOpeList(`🔪 ${esc(ss[0] ? ss[0].doc : key)}：${esc(g)} ${esc(lab)}（${ss.length}件）`, ss);
+});
+function showDocOpeList(title, ss) {
+  let h = `<h2 style="font-size:15px;margin:0 0 10px;display:flex;color:#1d5e43">${title}<span style="flex:1"></span><button class="btn s" id="mClose">✖️ 閉じる</button></h2>`;
+  h += `<div class="scroll"><table><thead><tr><th>手術日</th><th>患者番号</th><th>チーム</th><th>術式</th><th>機器・コメント</th><th class="n">件数</th><th class="n">売上（UKE）</th></tr></thead><tbody>` +
+    ss.map(s => `<tr><td class="nw">${ymdLabel(s.o.date)}</td><td>${esc(s.o.pid)}</td><td>${esc(s.team)}</td><td>${esc(s.o.jutsu)}</td><td class="muted">${esc([s.o.kiki, s.o.cmt].filter(Boolean).join(' / '))}</td><td class="n">${s.w === 2 ? '<b>2</b>' : 1}</td><td class="n">${s.hit ? fmt(s.yen) : '<span class="muted">UKEなし</span>'}</td></tr>`).join('') + '</tbody></table></div>';
+  h += '<div class="muted" style="margin-top:6px">売上＝手術日の手術（50）・麻酔（54）区分の点数×10円（材料・薬剤を含む）。「UKEなし」はその月のUKEにその患者の手術が見つからなかったもの。</div>';
+  $('#modalBox').innerHTML = h;
+  $('#modal').classList.remove('hidden');
+  $('#mClose').onclick = () => $('#modal').classList.add('hidden');
+}
+
 const LIST_COLS = [
   ['reNo', 'レセ番号', 'n'], ['kikan', '審査', ''], ['ymk', '診療月', ''], ['karte', 'カルテ', ''], ['name', '氏名', ''],
   ['age', '年齢', 'n'], ['nyugai', '入外', ''], ['shubetsu', '種別', ''], ['cat', '区分', ''], ['insNo', '保険者番号', ''],
@@ -3840,33 +4810,41 @@ function downloadCsv(name, rows) {
    読み込み
    ========================================================= */
 let loadTally = {};
+let pendingLoadNote = '';   // フォルダから読んだときのお知らせ（loadFilesの最初に出す）
 async function loadFiles(files) {
   $('#msgs').innerHTML = ''; loadTally = {};
+  if (pendingLoadNote) { msg(pendingLoadNote, 'panel'); pendingLoadNote = ''; }
+  const total = files.length; let done = 0;
   for (const file of files) {
+    const fname = file._path || file.name;
+    if (total > 3) $('#loadProg') && ($('#loadProg').textContent = `📂 読み込み中… ${++done} / ${total}（${fname}）`);
     try {
       const text = await readFileText(file);
-      const on = tryLoadOpeCsv(text, file.name);
-      if (on) { if (on < 0) msg(`${esc(file.name)}：手術予定CSVですが、新しい行がありません（読込済みの可能性）`); else loadTally['手術予定CSV'] = (loadTally['手術予定CSV'] || 0) + 1; continue; }
+      const rv = tryLoadResvCsv(text, fname);
+      if (rv) { if (rv < 0) msg(`${esc(fname)}：予約情報CSVですが、新しい行がありません（読込済みの可能性）`); else loadTally['予約情報CSV'] = (loadTally['予約情報CSV'] || 0) + 1; continue; }
+      const on = tryLoadOpeCsv(text, fname);
+      if (on) { if (on < 0) msg(`${esc(fname)}：手術予定CSVですが、新しい行がありません（読込済みの可能性）`); else loadTally['手術予定CSV'] = (loadTally['手術予定CSV'] || 0) + 1; continue; }
       if (await loadSateiFile(file, text)) continue;
       const first = (text.split(/\r\n|\n|\r/).find(l => l.trim()) || '').slice(0, 3);
       if (!/^(IR|RE|HO|KO|GO),/.test(first)) {
         const n = tryLoadMaster(text);
         if (n) { loadTally['マスターCSV'] = (loadTally['マスターCSV'] || 0) + 1; continue; }
       }
-      const { info, list } = parseUke(text, file.name);
-      if (!list.length) { msg(`${esc(file.name)}：REレコードが見つかりません（UKEファイルではない可能性）`); continue; }
+      const { info, list } = parseUke(text, fname);
+      if (!list.length) { msg(`${esc(fname)}：REレコードが見つかりません（UKEファイルではない可能性）`); continue; }
       // 同じファイルかどうかは「中身」で判定する（電子カルテによってはファイル名がいつも同じ・コピーで名前だけ変わる、があるため）
       info.hash = contentHash(text);
       const dup = fileInfos.find(f => f.hash === info.hash);
-      if (dup) { msg(`${esc(file.name)}：中身が同じファイル（${esc(dup.fileName)}）を読込済みのためスキップしました`); continue; }
-      if (fileInfos.some(f => f.fileName === file.name)) msg(`ℹ️ ${esc(file.name)}：同じ名前のファイルがありますが、中身が違うので別のファイルとして読み込みました`);
+      if (dup) { msg(`${esc(fname)}：中身が同じファイル（${esc(dup.fileName)}）を読込済みのためスキップしました`); continue; }
+      if (!file._path && fileInfos.some(f => f.fileName === fname)) msg(`ℹ️ ${esc(fname)}：同じ名前のファイルがありますが、中身が違うので別のファイルとして読み込みました`);
       fileInfos.push(info); receipts.push(...list);
       if (info.goCount != null && info.goPoints === info.points && info.goCount !== info.count)
-        msg(`🟡 ${esc(file.name)}：点数はGOレコードとぴったり一致（${fmt(info.points)}点）＝読み落としなし。件数だけ ${fmt(info.goCount)}件／${fmt(info.count)}件と差がありますが、GOの総件数の数え方（公費併用分など）の違いと考えられ、金額の集計には影響しません。`, 'panel');
+        msg(`🟡 ${esc(fname)}：点数はGOレコードとぴったり一致（${fmt(info.points)}点）＝読み落としなし。件数だけ ${fmt(info.goCount)}件／${fmt(info.count)}件と差がありますが、GOの総件数の数え方（公費併用分など）の違いと考えられ、金額の集計には影響しません。`, 'panel');
       else if (info.goCount != null && (info.goCount !== info.count || info.goPoints !== info.points))
-        msg(`${esc(file.name)}：GOレコード（${info.goCount}件/${fmt(info.goPoints)}点）と解析結果（${info.count}件/${fmt(info.points)}点）が一致しません。返戻再請求分や仕様差の可能性があります。`);
-    } catch (e) { msg(`${esc(file.name)}：読込エラー ${esc(e.message)}`); }
+        msg(`${esc(fname)}：GOレコード（${info.goCount}件/${fmt(info.goPoints)}点）と解析結果（${info.count}件/${fmt(info.points)}点）が一致しません。返戻再請求分や仕様差の可能性があります。`);
+    } catch (e) { msg(`${esc(fname)}：読込エラー ${esc(e.message)}`); }
   }
+  if ($('#loadProg')) $('#loadProg').textContent = '';
   lastLoadNote = Object.keys(loadTally).length ? '（' + Object.entries(loadTally).map(([k, v]) => `${k} ${v}ファイル`).join('・') + 'も読み込みました）' : '';
   dropOpen = null;   // 読み込んだらドロップエリアは閉じる
   syncNamesFromMaster();
@@ -3977,11 +4955,81 @@ function switchTab(t) {
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) switchTab(b.dataset.t); });
 $('#t-kubun').addEventListener('click', e => { const el = e.target.closest('[data-kubun]'); if (el) showKubunCodes(el.dataset.kubun, el.dataset.sub || ''); });
 
+/* ---- フォルダごとのドロップ・選択（月ごとのフォルダをまとめて読める） ---- */
+const LOAD_EXT = /\.(uke|csv|txt|hen)$/i;
+const SKIP_NAME = /^(\.|~\$|thumbs\.db$|desktop\.ini$)/i;
+// ① File System Access API（getAsFileSystemHandle）→ ② 古い webkitGetAsEntry の順に試す。
+// file:// で開いたときや長い・特殊なパスで②が EncodingError（A URI supplied to the API was malformed…）になることがあるため、
+// ①を優先し、読めなかったフォルダ・ファイルは飛ばして続ける（最後に件数を知らせる）。
+function readAllEntries(reader) {
+  return new Promise(res => {
+    let acc = [];
+    const next = () => reader.readEntries(b => { if (!b.length) return res(acc); acc = acc.concat([...b]); next(); }, () => res(acc.length ? acc : null));
+    next();
+  });
+}
+const keepFile = (name, path) => !path || (!SKIP_NAME.test(name) && LOAD_EXT.test(name));
+// ドロップされたもの（ファイル・フォルダ混在OK）をファイルの一覧にする
+async function filesFromDrop(dt) {
+  const items = dt && dt.items ? [...dt.items].filter(it => it.kind === 'file') : [];
+  // どちらもドロップイベントの中で同期的に取り出しておく必要がある
+  const hProms = items.map(it => { try { return it.getAsFileSystemHandle ? it.getAsFileSystemHandle() : null; } catch (e) { return null; } });
+  const ents = items.map(it => { try { return it.webkitGetAsEntry ? it.webkitGetAsEntry() : null; } catch (e) { return null; } });
+  const plain = [...(dt && dt.files || [])];
+  if (!ents.some(en => en && en.isDirectory)) return plain;
+  const out = [], bad = [];
+  async function walkHandle(hd, path) {
+    if (hd.kind === 'file') {
+      if (!keepFile(hd.name, path)) return;
+      try { const f = await hd.getFile(); if (path) f._path = path + '/' + f.name; out.push(f); } catch (e) { bad.push((path ? path + '/' : '') + hd.name); }
+      return;
+    }
+    const sub = path ? path + '/' + hd.name : hd.name;
+    try {
+      const kids = []; for await (const c of hd.values()) kids.push(c);
+      kids.sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true }));
+      for (const c of kids) await walkHandle(c, sub);
+    } catch (e) { bad.push(sub); }
+  }
+  async function walkEntry(en) {
+    const fp = (en.fullPath || en.name || '').replace(/^\//, '');
+    const dir = fp.slice(0, Math.max(0, fp.lastIndexOf('/')));
+    if (en.isFile) {
+      if (!keepFile(en.name, dir)) return;
+      await new Promise(res => en.file(f => { if (dir) f._path = fp; out.push(f); res(); }, () => { bad.push(fp); res(); }));
+      return;
+    }
+    const list = await readAllEntries(en.createReader());
+    if (!list) { bad.push(fp); return; }
+    list.sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true }));
+    for (const e of list) await walkEntry(e);
+  }
+  $('#loadProg').textContent = '📂 フォルダの中を確認中…';
+  for (let k = 0; k < items.length; k++) {
+    let hd = null; try { hd = hProms[k] ? await hProms[k] : null; } catch (e) { hd = null; }
+    if (hd) { await walkHandle(hd, ''); continue; }
+    if (ents[k]) await walkEntry(ents[k]); else if (plain[k]) out.push(plain[k]);
+  }
+  $('#loadProg').textContent = '';
+  const nDir = ents.filter(e => e && e.isDirectory).length;
+  pendingLoadNote = `📁 フォルダ ${nDir}個から ${out.length}ファイル（.UKE・.CSV・.TXT・.HEN）を読み込みました` +
+    (bad.length ? `<br>⚠️ 読めなかったフォルダ・ファイルが ${bad.length}件ありました（${bad.slice(0, 3).map(esc).join('、')}${bad.length > 3 ? ' ほか' : ''}）。うまくいかないときは「📁 フォルダを選んで読み込む」ボタンから同じフォルダを選んでください。` : '');
+  return out;
+}
+function filesFromFolderInput(list) {
+  const out = [...list].filter(f => !SKIP_NAME.test(f.name) && LOAD_EXT.test(f.name));
+  out.forEach(f => { f._path = f.webkitRelativePath || f.name; });
+  out.sort((a, b) => a._path.localeCompare(b._path, 'ja', { numeric: true }));
+  if (out.length) pendingLoadNote = `📁 フォルダ「${esc((out[0]._path || '').split('/')[0])}」から ${out.length}ファイル（.UKE・.CSV・.TXT・.HEN）を読み込みました`;
+  return out;
+}
 const drop = $('#drop');
 drop.addEventListener('click', () => $('#fileIn').click());
 drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); loadFiles([...e.dataTransfer.files]); });
+drop.addEventListener('drop', async e => { e.preventDefault(); drop.classList.remove('over'); loadFiles(await filesFromDrop(e.dataTransfer)); });
+$('#btnFolder').onclick = e => { e.stopPropagation(); $('#folderIn').click(); };
+$('#folderIn').addEventListener('change', e => { const fs = filesFromFolderInput(e.target.files); e.target.value = ''; if (!fs.length) { msg('📁 選んだフォルダに .UKE・.CSV などのファイルがありませんでした'); return; } loadFiles(fs); });
 $('#fileIn').addEventListener('change', e => { loadFiles([...e.target.files]); e.target.value = ''; });
 $('#btnToggleDrop').onclick = () => { const open = !$('#dropWrap').classList.contains('hidden'); dropOpen = !open; renderFiles(); };
 $('#btnSample2').onclick = () => $('#btnSample').click();
@@ -3995,7 +5043,7 @@ window.addEventListener('drop', e => {
   if (!isFileDrag(e)) return;
   e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
   if (e.target.closest && e.target.closest('#drop')) return;   // ドロップエリアは自分で処理する
-  if ($('#reportOverlay').classList.contains('hidden')) loadFiles([...e.dataTransfer.files]);
+  if ($('#reportOverlay').classList.contains('hidden')) { const dt = e.dataTransfer; filesFromDrop(dt).then(fs => loadFiles(fs)); }
 });
 $('#btnSample').onclick = async () => {
   // サンプルはUTF-8で作るので一時的にデコードを差し替え
@@ -4009,7 +5057,7 @@ $('#btnSample').onclick = async () => {
   }
   recalcAll();
 };
-$('#btnClear').onclick = () => { opes = []; opeFiles = []; opeKeys.clear(); receipts = []; fileInfos = []; satei = { zogn: [], henr: [], hen: [], files: [] }; dropOpen = null; lastLoadNote = ''; $('#msgs').innerHTML = ''; renderAll(); };
+$('#btnClear').onclick = () => { opes = []; opeFiles = []; opeKeys.clear(); resv = []; resvFiles = []; resvKeys.clear(); resvIdx = null; docCache = null; receipts = []; fileInfos = []; satei = { zogn: [], henr: [], hen: [], files: [] }; dropOpen = null; lastLoadNote = ''; $('#msgs').innerHTML = ''; renderAll(); };
 ['#fNyugai', '#fYm', '#fKikan', '#fDept', '#fHosp'].forEach(s => $(s).addEventListener('change', renderAll));
 $('#q').addEventListener('input', renderList);
 $('#insOnlyUnset').addEventListener('change', renderIns);
@@ -4103,6 +5151,67 @@ function busy(msg, fn) {
   setTimeout(() => { try { fn(); } finally { el.style.display = 'none'; } }, 40);
 }
 $('#btnReport').onclick = () => busy(`⏳ ${fmt(receipts.length)}件を集計中…（少し待ってね）`, openReport);
+
+// ===== ❓ ヘルプ（かんたんマニュアル・ポップアップ） =====
+function helpHtml() {
+  const ft = rows => '<table class="htb"><tr><th>いつ</th><th>ファイル</th><th>ファイル名の例</th><th>何に使う</th></tr>' +
+    rows.map(r => `<tr><td><span class="tg ${r[4] || ''}">${r[0]}</span></td><td><b>${r[1]}</b></td><td><code>${r[2]}</code></td><td>${r[3]}</td></tr>`).join('') + '</table>';
+  const sec = (title, body, open) => `<details class="hsec"${open ? ' open' : ''}><summary>${title}</summary><div class="hbody">${body}</div></details>`;
+  return '<div class="help">' +
+  sec('🚀 はじめかた（3ステップ）',
+    '<ol><li><b>ファイルを読み込む</b>：点線の枠に UKE ファイル（RECEIPTC.UKE）をドロップ（クリックして選んでもOK）。<b>月ごとのフォルダは親フォルダごと</b>ドロップするか「📁 フォルダを選んで読み込む」で。社保・国保・病院・クリニックをまとめて入れてOK。</li>' +
+    '<li><b>絞り込む</b>：上の帯で 入外・診療年月・審査支払・診療科 を選ぶ（読み込んだデータから候補が出ます。「すべて」なら全部）。</li>' +
+    '<li><b>タブを切り替えて見る</b>：📊集計から、外来・入院・手術・医師別・保険者などのタブへ。</li></ol>' +
+    '<div class="muted">読み込み後は、画面のどこにドロップしてもファイルを追加できます。同じ中身のファイルは2回目は読みません（名前が同じでも中身が違えば別ファイルとして読みます）。</div>', true) +
+  sec('📂 読み込むファイル',
+    '<p><b>毎回（集計するたび）</b></p>' + ft([
+      ['必須', 'レセプト電算ファイル（UKE）', 'RECEIPTC.UKE', 'すべての集計の元。社保・国保、病院・クリニックを混ぜてOK', 'g'],
+      ['任意', '増減点連絡書・返戻内訳（CSV）／返戻UKE', '増減点連絡書の.csv／返戻の.HEN', '🔁 返戻・査定', ''],
+      ['任意', '予約情報CSV（DWH）', 'A予約情報202511-202610(….).csv', '👨‍⚕️ 医師別（外来の医師をその日の予約で決める）', ''],
+      ['任意', '手術予定CSV（手術FD）', 'D手術FD202511-202610(….).csv', '🦴 手術・🏅チーム別・👨‍⚕️ 医師別（執刀医・術式）', ''],
+      ['任意', '自費CSV', '（名前は自由）.csv', '💴 自費（UKEには自費が入っていないため）', '']
+    ]) +
+    '<p style="margin-top:8px"><b>最初に1回だけ（設定JSONに保存されます）</b></p>' + ft([
+      ['初回', '名称マスターCSV', '医科診療行為マスター・医薬品マスター・特定器材マスター・傷病名マスター（b_ALL….csv）', 'コードを名前に（使っているコードの名前だけ設定に残るので次回から不要）', 'g'],
+      ['初回', '設定JSON', 'uke_config.json', 'チーム・算定チェック項目・手術の分類ルール・名称辞書など（⚙️設定で保存）', ''],
+      ['任意', '名称辞書CSV', 'コード,名前', '名前を自分で決めたいとき（⚙️設定の📚名称辞書から取込）', '']
+    ]) +
+    '<ul><li>📁 フォルダごと入れたときは .UKE・.CSV・.TXT・.HEN だけ読み、PDFなどは開かずに飛ばします。</li>' +
+    '<li>⚠️ 名称マスターがないと、名前がコードのまま・初診/再診の見分けが点数での推定になります（「名前のないコード」の警告が出ます）。</li>' +
+    '<li>🧪 「サンプルで試す」は架空データです。本番の設定を保存する前に試すのに使えます。</li></ul>') +
+  sec('🗂 タブの見方',
+    '<table class="htb"><tr><th>グループ</th><th>主なタブ</th><th>見られること</th></tr>' +
+    '<tr><td><b>📊 全体</b></td><td>集計・施設・クリニック別・月比較</td><td>件数・点数・請求額の合計、施設ごとの実績、月ごとの増減</td></tr>' +
+    '<tr><td><b>🚶 患者・実績</b></td><td>外来実績・入院実績・新患・紹介・患者属性・地域</td><td>外来の人数と稼働日、入院の在院日数、新患・紹介の数、年齢・住所</td></tr>' +
+    '<tr><td><b>🦴 診療内容</b></td><td>診療科別・病名別・手術・材料・リハ・医師別・チーム別・診療区分別・算定状況</td><td>科・病名・手術の内訳、医師ごとの初再診・手術、算定漏れの候補</td></tr>' +
+    '<tr><td><b>🏢 お金の流れ</b></td><td>保険者・公費・返戻・査定・自費</td><td>保険者別・公費別の請求、返戻と査定の額、自費の合算</td></tr>' +
+    '<tr><td><b>🔧 ツール</b></td><td>レセプト一覧・点検・条件検索・設定</td><td>1件ずつの中身、条件で患者を探す（テンプレートあり）、各種設定</td></tr></table>' +
+    '<div class="muted">上の帯の右：🖨️ 会議用レポート（印刷→PDF）、🏛️ 全体会議資料、📗 Excel一括出力。</div>') +
+  sec('💡 便利な使い方',
+    '<ul><li><b>🔍 内訳</b>：<span class="lk">青い数字・名前</span>や、右上に🔍の付いたカードをクリックすると、元のレセプトの一覧が開きます。一覧の行をクリックするとレセプトの中身が見られます。</li>' +
+    '<li><b>📗 Excel出力</b>：表ごとの「📗」、または上の「📗 Excel一括出力」でまとめて出せます。</li>' +
+    '<li><b>🩺 点検</b>：病名漏れ・併算定・回数などをルールで点検（簡易レセプトチェッカー）。ルールは追加・修正・オンオフでき、設定JSONに入ります。「要確認」の付いたルールは医事課で確認してから使ってください。</li>' +
+    '<li><b>🔎 条件検索</b>：「○○を算定している患者」「この薬を使った患者」などをテンプレートから探せます。</li>' +
+    '<li><b>⚙️ 設定</b>：チーム・算定チェック項目・手術の分類ルールなどを病院の運用に合わせて変えられます。変えたら「💾 JSONを保存」で設定ファイルに残すと、次回も同じ設定で出せます。</li>' +
+    '<li><b>👨‍⚕️ 医師別</b>：予約情報CSVと手術予定CSVも入れると、人事提出用のExcel（3ファイル）をまとめて出せます。</li></ul>') +
+  sec('🙋 困ったとき',
+    '<ul><li><b>名前がコードのまま</b> → 名称マスターCSVを読み込む（🦴手術・材料・リハの「📚 マスターCSVを読込」からでもOK）。</li>' +
+    '<li><b>「REレコードが見つかりません」</b> → UKEファイルではない可能性。レセプト電算のファイル（RECEIPTC.UKE）を入れてください。</li>' +
+    '<li><b>GOレコードと一致しない</b> → 返戻再請求分などが混ざっている可能性。件数だけの差なら金額には影響しません。</li>' +
+    '<li><b>フォルダがうまく読めない</b> → 「📁 フォルダを選んで読み込む」から選ぶと確実です。</li>' +
+    '<li><b>数字が想定と違う</b> → 上の帯の絞り込み（入外・診療年月・審査支払・診療科）が「すべて」になっているか確認。</li></ul>') +
+  sec('🔒 個人情報の扱い',
+    '<ul><li>データはこのPCのブラウザの中だけで処理し、どこにも送信しません（ネット接続不要）。</li>' +
+    '<li>UKE・予約情報・手術のCSV、患者番号や氏名の入った設定JSON・出力したExcelは<b>院外持出禁止</b>。電子カルテ端末の決めたフォルダだけに置いてください。</li>' +
+    '<li>会議用レポートなど院外・院内向けの資料に出すときは、患者が特定できる情報を載せないでください。</li></ul>') +
+  '</div>';
+}
+function openHelp() {
+  $('#modalBox').innerHTML = '<h2 style="font-size:16px;margin:0 0 10px;display:flex;color:#1d5e43">❓ ヘルプ（かんたんマニュアル）<span style="flex:1"></span><button class="btn s" id="mClose">✖️ 閉じる</button></h2>' + helpHtml();
+  $('#modal').classList.remove('hidden');
+  $('#mClose').onclick = () => $('#modal').classList.add('hidden');
+}
+$('#btnHelp').onclick = openHelp;
 $('#btnMeeting').onclick = () => busy(`⏳ ${fmt(receipts.length)}件を集計中…`, openMeeting);
 $('#btnExcel').onclick = () => busy(`⏳ ${fmt(receipts.length)}件をExcelにまとめ中…`, exportExcel);
 $('#btnReportClose').onclick = closeReport;
@@ -4218,7 +5327,7 @@ function rowsForKey(key) {
 
 /* ---- ポップアップ：絞り込み＋CSV＋コピーを自動で付ける ---- */
 function enhanceModal() {
-  const box = $('#modalBox'); if (!box || box.querySelector('.mtools') || !box.querySelector('table tbody tr')) return;
+  const box = $('#modalBox'); if (!box || box.querySelector('.mtools') || box.querySelector('.help') || !box.querySelector('table tbody tr')) return;   // ヘルプには付けない
   const h2 = box.querySelector('h2'), close = box.querySelector('#mClose'); if (!h2) return;
   const w = document.createElement('span'); w.className = 'mtools'; w.style.cssText = 'display:inline-flex;gap:6px;align-items:center;margin-right:6px';
   w.innerHTML = '<input type="search" class="mq" placeholder="🔎 絞り込み" style="width:150px"><span class="mqn muted" style="font-size:11px"></span><button class="btn s" data-mcopy="1">📋 コピー</button><button class="btn s" data-mcsv="1">⬇️ CSV</button>';
@@ -5445,6 +6554,7 @@ async function qCopy(text) {
   };
 })();
 
+initCheckTab();
 </script>
 </body>
 </html>
