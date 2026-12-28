@@ -4193,7 +4193,7 @@ function clientApp() {
         <button class="sbtn" data-act="bk-cron-test" title="曜日・時刻に関係なく自動バックアップを1回動かす">🧪 自動バックアップを試す</button>
         <button class="sbtn" data-act="bk-reload">🔄</button>
       </div>
-      <p class="note">📦 中身：設定・案件・面会記録・連携ログ・掲示板・共有予定・ログインアカウント（D1に保存。最大${esc(b.keep)}世代、古いものから自動で消えるよ）</p>
+      <p class="note">📦 中身：設定・案件・面会記録・連携ログ・掲示板・共有予定・ログインアカウント・担当者（名刺の文字）・施設メモ・マイタスク（名刺の写真は入りません。D1に保存。最大${esc(b.keep)}世代、古いものから自動で消えるよ）</p>
       <div class="scroll"><table class="ed"><thead><tr><th>🕒 日時</th><th>🏷️ 種類</th><th>👤 実行</th><th>📏 サイズ</th><th></th></tr></thead><tbody>
         ${S.bk.list.map((x) => `<tr><td>${fmtAt(x.at)}</td><td>${kindL[x.kind] || x.kind}</td><td>${esc(x.by)}</td><td>${(x.size / 1024).toFixed(1)} KB</td>
           <td class="ops"><a class="sbtn sm" href="/api/backup/file?id=${encodeURIComponent(x.id)}" style="text-decoration:none">⬇️ ダウンロード</a>
