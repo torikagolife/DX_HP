@@ -1,5 +1,5 @@
 /* =====================================================================
- *  💓地域連携マネージャー📒  v0.9.1（試作）— Cloudflare Worker（1ファイル完結）
+ *  💓地域連携マネージャー📒  v1.4.0（試作）— Cloudflare Worker（1ファイル完結）
  *  仕様の詳細は「地域連携マネージャー簡易仕様書.docx」を参照
  * ---------------------------------------------------------------------
  *  ・Workersのダッシュボードエディタにこのまま貼ってデプロイすれば動く
@@ -9,7 +9,8 @@
  *  ・患者氏名はサーバーに一切送らない（院内CSVをブラウザで読んで表示だけ）
  *  ・患者IDは環境変数 PID_KEY があれば AES-256-GCM で暗号化してD1に保存（バックアップ本体も暗号化）
  *  ・書類（打診票・返書・提供書・汎用）はブラウザ内で作って印刷。本文は保存しない
- *  ・LINE WORKS送信は「送ったことにする」デモ（Bot実装は後回し）
+ *  ・LINE WORKS：送信・名刺登録Bot・Botメニュー（今日の予定／施設を調べる／マイタスク）（v1.0.0）
+ *  ・✅ マイタスク：職員ごとの自分だけのタスク・メモ（PC・Botの両方から。内容は PID_KEY で暗号化）
  *  ・🔐 Basic認証：ADMIN_PASSWORD を入れるとON。環境変数の管理者は常にログイン可
  *  ・💾 自動バックアップ：Cron Trigger「0 * * * *」を登録 → 設定の曜日・時刻に実行
  *
@@ -51,12 +52,13 @@
  *   POST /api/reset     デモデータ初期化
  *   POST /lw/callback   LINE WORKS Bot（名刺の写真→仮登録→確認→面会記録）。署名を LW_BOT_SECRET で確認
  *   GET/POST /api/contacts       担当者（名刺）の一覧・保存・削除・取り込み
+ *   GET/POST /api/tasks          ✅ マイタスク（自分の分だけ）の一覧・保存・削除
  *   GET/PUT/DELETE /api/contact-image?id=  名刺の画像（R2）
  *   POST /api/contact-ocr        保存済み画像の文字読み取り（Workers AI）
  * ===================================================================== */
 
 // ===== 定数（ここから） =====
-const APP_VERSION = '0.9.1';
+const APP_VERSION = '1.4.0';
 const APP_TITLE = '💓地域連携マネージャー📒';
 const TAB_TITLE = '地域連携マネージャー📒'; // ファビコンが💓なのでタブ名には💓を付けない
 const FAVICON_SVG =
@@ -98,7 +100,7 @@ const DEFAULT_CONFIG = {
     { id: 'd04', name: '関節 四郎', role: '医師', team: '人工', lwUserId: '' },
   ],
   partners: [
-    { id: 'p01', name: 'さくら回復期リハビリ病院', short: 'さくら', type: '回復期リハ', tel: '000-000-0001', fax: '000-000-1001', email: '', contact: '相談室 田中様' },
+    { id: 'p01', name: 'さくら回復期リハビリ病院', short: 'さくら', type: '回復期リハ', tel: '000-000-0001', fax: '000-000-1001', email: '', zip: '000-0001', address: '〇〇県△△市さくら町1-2-3（デモ）', contact: '相談室 田中様' },
     { id: 'p02', name: 'みなと台リハビリテーション病院', short: 'みなと台', type: '回復期リハ', tel: '000-000-0002', fax: '000-000-1002', email: '', contact: '連携室 鈴木様' },
     { id: 'p03', name: 'けやき療養病院', short: 'けやき', type: '療養', tel: '000-000-0003', fax: '000-000-1003', email: '', contact: '' },
     { id: 'p04', name: 'ひだまり老健', short: 'ひだまり', type: '老健', tel: '000-000-0004', fax: '000-000-1004', email: '', contact: '支援相談員 高橋様' },
@@ -276,7 +278,7 @@ function seedCases() {
 function seedContacts() {
   const t = new Date().toISOString();
   const L = [
-    ['p01', '田中 美和', 'たなか みわ', '医療福祉相談室', 'MSW（社会福祉士）', '000-000-0001', '000-000-2011', 'active'],
+    ['p01', '田中 美和', 'たなか みわ', '医療福祉相談室', 'MSW（社会福祉士）', '000-000-0001', '000-000-2011', 'active', '090-0000-0011', 'tanaka@example.jp'],
     ['p01', '小川 直樹', 'おがわ なおき', '医療福祉相談室', '室長', '000-000-0001', '', 'active'],
     ['p01', '森 さやか', 'もり さやか', '医療福祉相談室', 'MSW', '000-000-0001', '', 'moved'],
     ['p02', '鈴木 恵', 'すずき めぐみ', '地域連携室', '看護師', '000-000-0002', '000-000-2021', 'active'],
@@ -284,7 +286,7 @@ function seedContacts() {
     ['p04', '高橋 由美', 'たかはし ゆみ', '支援相談室', '支援相談員', '000-000-0004', '', 'active'],
     ['p07', '伊藤 誠', 'いとう まこと', '', '主任介護支援専門員', '000-000-0007', '', 'active'],
   ];
-  const list = L.map((x, i) => ({ id: 'k' + String(i + 1).padStart(3, '0'), partner: x[0], org: '', name: x[1], kana: x[2], dept: x[3], title: x[4], tel: x[5], direct: x[6], mobile: '', fax: '', email: '', memo: x[7] === 'moved' ? '2026年10月に異動' : '', status: x[7], source: 'seed', createdAt: t, createdBy: 'u01', updatedAt: t, updatedBy: 'u01' }));
+  const list = L.map((x, i) => ({ id: 'k' + String(i + 1).padStart(3, '0'), partner: x[0], org: '', name: x[1], kana: x[2], dept: x[3], title: x[4], tel: x[5], direct: x[6], mobile: x[8] || '', fax: '', email: x[9] || '', memo: x[7] === 'moved' ? '2026年10月に異動' : '', status: x[7], main: i === 0 || i === 3 ? 1 : 0, source: 'seed', createdAt: t, createdBy: 'u01', updatedAt: t, updatedBy: 'u01' }));
   list.push({ id: 'k900', partner: '', org: 'ひまわり訪問看護ステーション', name: '（LINE WORKSから届いた名刺の例）', kana: '', dept: '', title: '管理者', tel: '000-000-0099', direct: '', mobile: '', fax: '', email: '', memo: '施設マスタに無いので仮登録のまま', status: 'pending', source: 'lw', createdAt: t, createdBy: 'u02', updatedAt: t, updatedBy: 'u02' });
   return list;
 }
@@ -356,12 +358,16 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS contacts (id TEXT PRIMARY KEY, partner TEXT, org TEXT, name TEXT, kana TEXT, dept TEXT, title TEXT, tel TEXT, direct TEXT, mobile TEXT, fax TEXT, email TEXT, memo TEXT, status TEXT, image TEXT, source TEXT, created_at TEXT, created_by TEXT, updated_at TEXT, updated_by TEXT)`,
   `CREATE INDEX IF NOT EXISTS idx_contacts_partner ON contacts(partner)`,
   `CREATE INDEX IF NOT EXISTS idx_tomb_at ON case_tombstones(at)`,
+  // ✅ マイタスク（個人用）。due が空ならメモ。done_at が入っていれば完了（v1.0.0）
+  `CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, owner TEXT, title TEXT, memo TEXT, due TEXT, done_at TEXT, created_at TEXT, updated_at TEXT, source TEXT)`,
+  `CREATE INDEX IF NOT EXISTS idx_tasks_owner ON tasks(owner, done_at, due)`,
 ];
 // 後から足した列（既存のDBにも追加する。すでにあればエラーになるので無視）
 const MIGRATIONS = [
   `ALTER TABLE cases ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`,
   `CREATE INDEX IF NOT EXISTS idx_cases_arch ON cases(archived)`,
   `ALTER TABLE meets ADD COLUMN contact TEXT`, // 🤝 面会した担当者（v0.9.0）
+  `ALTER TABLE contacts ADD COLUMN main INTEGER NOT NULL DEFAULT 0`, // ⭐ 主担当（施設の窓口）（v1.1.0）
 ];
 // 🪶 無料枠対策：更新チェックは「更新番号」1行だけを読む（テーブル全体は読まない）
 const bumpStmt = (env, key) =>
@@ -371,7 +377,7 @@ const epochStmt = (env) =>
   st(env, "INSERT INTO kv(k,v,updated_at) VALUES('cases_epoch', ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at", JSON.stringify(new Date().toISOString()), new Date().toISOString());
 const DONE_SQL = "((kind='back' AND status='done') OR (kind='front' AND status='admitted'))";
 const LOG_KEEP = 10000; // 連携ログはこの件数まで保持
-const SCHEMA_VERSION = 3; // SCHEMA・MIGRATIONSを変えたら+1
+const SCHEMA_VERSION = 5; // SCHEMA・MIGRATIONSを変えたら+1
 let SCHEMA_READY = null;
 async function ensureDB(env) {
   if (!env.RENKEI_DB) return false;
@@ -497,18 +503,18 @@ async function archiveOld(env) {
 }
 async function loadMeets(env) { return q(env, 'SELECT id, partner, date, by_user AS "by", memo, contact FROM meets ORDER BY date'); }
 // ---- 📇 担当者（名刺）ここから ----
-const CONTACT_COLS = ['id', 'partner', 'org', 'name', 'kana', 'dept', 'title', 'tel', 'direct', 'mobile', 'fax', 'email', 'memo', 'status', 'image', 'source', 'created_at', 'created_by', 'updated_at', 'updated_by'];
+const CONTACT_COLS = ['id', 'partner', 'org', 'name', 'kana', 'dept', 'title', 'tel', 'direct', 'mobile', 'fax', 'email', 'memo', 'status', 'image', 'source', 'created_at', 'created_by', 'updated_at', 'updated_by', 'main'];
 const CONTACT_TEXT = ['org', 'name', 'kana', 'dept', 'title', 'tel', 'direct', 'mobile', 'fax', 'email', 'memo'];
 async function loadContacts(env) {
   return (await q(env, 'SELECT * FROM contacts ORDER BY partner, status, kana, name')).map((r) => ({
     id: r.id, partner: r.partner || '', org: r.org || '', name: r.name || '', kana: r.kana || '', dept: r.dept || '', title: r.title || '',
     tel: r.tel || '', direct: r.direct || '', mobile: r.mobile || '', fax: r.fax || '', email: r.email || '', memo: r.memo || '',
-    status: r.status || 'active', image: r.image ? 1 : 0, source: r.source || '', createdAt: r.created_at || '', createdBy: r.created_by || '', updatedAt: r.updated_at || '', updatedBy: r.updated_by || '',
+    status: r.status || 'active', main: r.main ? 1 : 0, image: r.image ? 1 : 0, source: r.source || '', createdAt: r.created_at || '', createdBy: r.created_by || '', updatedAt: r.updated_at || '', updatedBy: r.updated_by || '',
   }));
 }
 const contactRow = (c, by, keepImage) => {
   const now = new Date().toISOString();
-  const r = { id: c.id, partner: c.partner || '', status: ['active', 'moved', 'pending'].includes(c.status) ? c.status : 'active', image: keepImage || '', source: c.source || 'web', created_at: c.createdAt || now, created_by: c.createdBy || by || '', updated_at: now, updated_by: by || '' };
+  const r = { id: c.id, partner: c.partner || '', status: ['active', 'moved', 'pending'].includes(c.status) ? c.status : 'active', main: c.main && c.status === 'active' ? 1 : 0, image: keepImage || '', source: c.source || 'web', created_at: c.createdAt || now, created_by: c.createdBy || by || '', updated_at: now, updated_by: by || '' };
   CONTACT_TEXT.forEach((k) => { r[k] = String(c[k] == null ? '' : c[k]).slice(0, k === 'memo' ? 1000 : 200); });
   return r;
 };
@@ -517,6 +523,7 @@ async function saveContact(env, c, by) {
   const id = c.id || 'k' + Date.now().toString(36) + randHex(2);
   const row = contactRow({ ...c, id, createdAt: cur ? cur.created_at : c.createdAt, createdBy: cur ? cur.created_by : c.createdBy, source: cur ? cur.source : c.source }, by, cur ? cur.image : c.imageKey || '');
   await env.RENKEI_DB.batch([
+    ...(row.main && row.partner ? [st(env, 'UPDATE contacts SET main=0 WHERE partner=? AND id<>?', row.partner, row.id)] : []), // ⭐ 主担当は施設に1人
     st(env, `INSERT OR REPLACE INTO contacts(${CONTACT_COLS.join(',')}) VALUES(${CONTACT_COLS.map(() => '?').join(',')})`, ...CONTACT_COLS.map((k) => row[k])),
     bumpStmt(env, 'rev_contacts'),
   ]);
@@ -543,7 +550,9 @@ function matchPartner(cfg, org) {
   return best;
 }
 // 🔍 名刺の文字読み取り（Workers AI・β）。失敗しても仮登録は残るので、PCで入力すればOK
-const OCR_DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
+// v0.9.4：実機で速く正しく読めた llama-4-scout を既定に。gemma-4 は考える途中で文字数を使い切り、本文が空になることがあった
+const OCR_DEFAULT_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
+const OCR_FALLBACK_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const OCR_MAX_BYTES_DEFAULT = 1500000; // 無料プランのCPU上限（10ms）対策：大きい写真は読み取りをあきらめる
 function u8ToB64(u8) {
   if (typeof u8.toBase64 === 'function') return u8.toBase64(); // 使える環境ならネイティブで速い
@@ -551,29 +560,75 @@ function u8ToB64(u8) {
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
   return btoa(s);
 }
+// AIの返事から文字だけを取り出す（モデルによって形が違うので、知っている形を全部見る）
+function aiText(out) {
+  if (out == null) return '';
+  if (typeof out === 'string') return out;
+  if (typeof out.response === 'string') return out.response;
+  if (out.response && typeof out.response === 'object') return JSON.stringify(out.response);
+  if (out.result) return aiText(out.result);
+  const c = out.choices && out.choices[0];
+  if (c) {
+    const msg = c.message || {};
+    const mc = c.message ? msg.content : c.text;
+    if (typeof mc === 'string' && mc.trim()) return mc;
+    if (Array.isArray(mc)) { const t = mc.map((x) => (typeof x === 'string' ? x : x && (x.text || ''))).join(''); if (t.trim()) return t; }
+    // 考えるモデルは本文が空で、考えた中身（reasoning）にだけJSONがあることがある
+    const rs = msg.reasoning_content || msg.reasoning;
+    if (typeof rs === 'string' && rs.trim()) return rs;
+  }
+  if (typeof out.output_text === 'string') return out.output_text;
+  return '';
+}
+const OCR_KEYS = ['org', 'dept', 'title', 'name', 'kana', 'tel', 'direct', 'mobile', 'fax', 'email'];
+// 文字からJSONを取り出す。壊れていても、"キー": "値" の形を1つずつ拾う
+function ocrParse(text) {
+  let t = String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```(?:json)?/gi, '')
+    .replace(/[“”]/g, '"').replace(/：/g, ':');
+  let j = null;
+  const s = t.indexOf('{'), e = t.lastIndexOf('}');
+  if (s >= 0 && e > s) {
+    const body = t.slice(s, e + 1).replace(/,\s*([}\]])/g, '$1');
+    try { j = JSON.parse(body); } catch (er) { j = null; }
+  }
+  if (!j || typeof j !== 'object') {
+    j = {};
+    OCR_KEYS.forEach((k) => { const m = t.match(new RegExp('"' + k + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"')); if (m) j[k] = m[1].replace(/\\"/g, '"'); });
+  }
+  if (Array.isArray(j)) j = j[0] || {};
+  const f = {}; let hit = 0;
+  OCR_KEYS.forEach((k) => { const v = j[k] == null ? '' : (Array.isArray(j[k]) ? j[k].join(' ') : String(j[k])); f[k] = v.trim().slice(0, 200); if (f[k]) hit++; });
+  return hit ? f : null;
+}
 async function ocrCard(env, bytes, mime) {
   if (!env.AI) return { ok: false, reason: 'Workers AI（AIバインド）が未設定' };
   const max = Number(env.OCR_MAX_BYTES || OCR_MAX_BYTES_DEFAULT);
   if (bytes.length > max) return { ok: false, reason: `写真が大きすぎます（${Math.round(bytes.length / 1024)}KB）` };
-  const prompt = 'この画像は日本の名刺です。書かれている文字だけを読み取り、次のキーを持つJSONだけを返してください。' +
+  const prompt = 'この画像は日本の名刺です。書かれている文字だけを読み取り、次のキーを持つJSONオブジェクトを1つだけ返してください。説明文やコードブロックは不要です。' +
     '読めない・書かれていない項目は空文字。推測で補わないこと。' +
-    'キー：org（会社・施設名）, dept（部署）, title（役職・職種）, name（氏名）, kana（氏名のふりがな）, tel（代表電話）, direct（直通電話）, mobile（携帯）, fax, email';
+    'キー：org（会社・施設名）, dept（部署）, title（役職・職種）, name（氏名）, kana（氏名のふりがな・ローマ字）, tel（代表電話）, direct（直通電話）, mobile（携帯）, fax, email';
   const url = `data:${mime || 'image/jpeg'};base64,` + u8ToB64(bytes);
-  const out = await env.AI.run(env.OCR_MODEL || OCR_DEFAULT_MODEL, {
-    messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url } }] }],
-    max_tokens: 600, temperature: 0,
-  });
-  const text = typeof out === 'string' ? out
-    : out && typeof out.response === 'string' ? out.response
-    : out && out.response && typeof out.response === 'object' ? JSON.stringify(out.response)
-    : out && out.choices && out.choices[0] ? (out.choices[0].message || {}).content || '' : '';
-  const m = String(text).match(/\{[\s\S]*\}/);
-  if (!m) return { ok: false, reason: '読み取り結果を解釈できませんでした' };
-  let j = {};
-  try { j = JSON.parse(m[0]); } catch (e) { return { ok: false, reason: '読み取り結果を解釈できませんでした' }; }
-  const f = {};
-  ['org', 'dept', 'title', 'name', 'kana', 'tel', 'direct', 'mobile', 'fax', 'email'].forEach((k) => { f[k] = String(j[k] == null ? '' : j[k]).trim().slice(0, 200); });
-  return { ok: true, fields: f };
+  // 1つ目のモデルでだめなら、予備のモデル（OCR_MODEL2）でもう一度だけ試す
+  const models = [env.OCR_MODEL || OCR_DEFAULT_MODEL];
+  if (env.OCR_MODEL2 !== '0') models.push(env.OCR_MODEL2 || OCR_FALLBACK_MODEL);
+  let last = '';
+  for (const model of [...new Set(models)]) {
+    const t0 = Date.now();
+    let out;
+    try {
+      out = await env.AI.run(model, {
+        messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url } }] }],
+        max_tokens: 1500, temperature: 0,
+      });
+    } catch (e) { last = 'エラー: ' + (e && e.message || e); console.log('ocr error', model, last); continue; }
+    const text = aiText(out);
+    const fin = out && out.choices && out.choices[0] ? out.choices[0].finish_reason || '' : '';
+    console.log('ocr', model, (Date.now() - t0) + 'ms', 'finish=' + fin, 'keys=' + (out && typeof out === 'object' ? Object.keys(out).join(',') : typeof out), 'text=' + String(text).slice(0, 300));
+    const f = ocrParse(text);
+    if (f) return { ok: true, fields: f, model };
+    last = text ? '返事の先頭「' + String(text).replace(/\s+/g, ' ').slice(0, 40) + '」' : '返事が空' + (fin === 'length' ? '（文字数の上限で途中終了）' : '') + '（形：' + (out && typeof out === 'object' ? Object.keys(out).join(',') : typeof out) + '）';
+  }
+  return { ok: false, reason: '読み取り結果を解釈できませんでした。' + last };
 }
 async function readR2Bytes(env, key) {
   if (!env.RENKEI_R2 || !key) return null;
@@ -614,6 +669,12 @@ async function writeAll(env, d) {
     S.push(st(env, 'DELETE FROM contacts'));
     S.push(...bulkStmts(env, 'contacts', CONTACT_COLS, d.contacts.map((c) => { const r = contactRow(c, c.updatedBy || '', imgs.get(c.id) || ''); r.updated_at = c.updatedAt || r.updated_at; return r; })));
     S.push(bumpStmt(env, 'rev_contacts'));
+  }
+  if (d.pmemos) S.push(st(env, "INSERT OR REPLACE INTO kv(k, v, updated_at) VALUES('partner_memos', ?, ?)", JSON.stringify(d.pmemos), new Date().toISOString()));
+  if (d.tasks) {
+    S.push(st(env, 'DELETE FROM tasks'));
+    S.push(...bulkStmts(env, 'tasks', TASK_COLS, d.tasks.map((r) => { const o = {}; TASK_COLS.forEach((k) => { o[k] = r[k] == null ? '' : r[k]; }); return o; })));
+    S.push(bumpStmt(env, 'rev_tasks'));
   }
   if (d.logs) {
     S.push(st(env, 'DELETE FROM logs'));
@@ -679,10 +740,14 @@ const ENV_LIST = [
   ['LW_BOT_ID', 'Text', 'Bot ID'],
   ['LW_BOT_SECRET', 'Secret', 'Bot Secret。コールバック（/lw/callback）の署名を確かめる。名刺登録Botに必須'],
   ['RENKEI_R2', 'R2バインド', '名刺の画像の保存先（R2バケット）。無くても名刺登録はできる（画像なし）'],
+  ['RENKEI_QUEUE', 'キュー（Queues）', 'LINE WORKS Botの処理を後ろで行う（名刺の読み取りが30秒を超えても止まらない）。このWorker自身を受け手（Consumer）にする'],
   ['AI', 'AIバインド', '名刺の文字読み取り（Workers AI・β）。無ければ写真だけ仮登録してPCで入力'],
   ['LW_CHANNEL_ID', 'Text', '地域連携室グループのトークルームID'],
   ['ID_DIGITS', 'Text', '患者IDの桁数（既定 8）'],
-  ['OCR_MODEL', 'Text', '名刺の文字読み取りに使うWorkers AIのモデル（既定 @cf/google/gemma-4-26b-a4b-it）'],
+  ['OCR_MODEL', 'Text', '名刺の文字読み取りに使うWorkers AIのモデル（既定 @cf/meta/llama-4-scout-17b-16e-instruct）'],
+  ['PUBLIC_URL', 'Text', '📞 Botの電話・地図ボタンの中継ページに使うURL（例 https://renkei.example.jp）。空ならLINE WORKSから届いたURLを使う'],
+  ['TASK_PUSH_HOUR', 'Text', '☀️ 朝のタスクお知らせを送る時（JST、既定 8。off で送らない）'],
+  ['OCR_MODEL2', 'Text', '1つ目でだめだったときの予備モデル（既定 @cf/google/gemma-4-26b-a4b-it、0で使わない）'],
   ['OCR_MAX_BYTES', 'Text', '文字を読み取る写真の上限バイト数（既定 1500000。大きいとCPU上限に当たりやすい）'],
   ['PID_KEY', 'Secret', '患者IDの暗号化キー（32文字以上のランダムな文字列）。入れるとD1の患者IDとバックアップを暗号化。なくすとIDが読めなくなるので必ず控えを残す'],
 ];
@@ -765,6 +830,8 @@ async function snapshot(env) {
   return {
     config: await kvRead(env, 'config'), cases: (await loadCases(env, 'all')).map((c) => { const { _arch, ...x } = stripV(c); return x; }), meets: await loadMeets(env), logs,
     board: await loadBoard(env), cal: await loadCal(env), accounts: await getAccounts(env, true), contacts: await loadContacts(env),
+    tasks: await q(env, 'SELECT * FROM tasks'), // ✅ 内容は暗号化されたまま入る
+    pmemos: await loadPMemos(env), // 📝 施設メモ
   };
 }
 async function makeBackup(env, kind, by) {
@@ -805,7 +872,7 @@ async function restorePack(env, pack, by) {
   await makeBackup(env, 'prerestore', by); // 念のため復元前の状態を保存
   const d = pack.data || {};
   const pick = {};
-  for (const k of ['config', 'cases', 'meets', 'logs', 'board', 'cal', 'accounts', 'contacts']) if (d[k] != null) pick[k] = d[k];
+  for (const k of ['config', 'cases', 'meets', 'logs', 'board', 'cal', 'accounts', 'contacts', 'tasks', 'pmemos']) if (d[k] != null) pick[k] = d[k];
   await writeAll(env, pick);
   ACC_CACHE = { at: 0, list: null };
 }
@@ -865,6 +932,7 @@ async function runCron(env, force = false) {
   meta.lastCronAt = new Date().toISOString();
   await kvWrite(env, 'bkmeta', meta);
   await archiveOld(env); // 🗄️ 毎時、古い完了案件をアーカイブ
+  try { await taskMorning(env); } catch (e) { console.log('task push error', e && e.message); } // ☀️ 朝のタスクお知らせ
   if (env.PID_KEY) await encryptExisting(env, 1, false); // 🔐 平文で残っている患者IDを少しずつ暗号化
   const b = (await getConfig(env)).backup || {};
   if (!b.enabled && !force) return { ran: false, reason: '自動バックアップOFF' };
@@ -923,8 +991,47 @@ async function lwPost(env, dest, content) {
 async function sendLineWorks(env, dest, text) {
   try { return await lwPost(env, dest, { type: 'text', text: String(text).slice(0, 2000) }); } catch (e) { return { sent: false, reason: String(e.message || e) }; }
 }
-const lwText = (env, userId, text) => lwPost(env, { userId }, { type: 'text', text }).catch(() => null);
-const lwButtons = (env, userId, contentText, actions) => lwPost(env, { userId }, { type: 'button_template', contentText: contentText.slice(0, 1000), actions }).catch(() => null);
+// 送れなかったときは理由をWorkerのログに出す（v0.9.5）
+async function lwSend(env, userId, content, what) {
+  let r;
+  try { r = await lwPost(env, { userId }, content); } catch (e) { r = { sent: false, reason: String(e && e.message || e) }; }
+  if (!r.sent) console.log('lw send failed', what, r.reason);
+  return r;
+}
+const lwText = (env, userId, text) => lwSend(env, userId, { type: 'text', text: String(text).slice(0, 2000) }, 'text');
+// ボタンの送り方は3段構え（v0.9.6）
+//  ① postback（label/data/displayText）
+//  ② ①が弾かれたら message（label/text/postback）。押すと text がトークに出て、postback が届く
+//  ③ それも弾かれたら、ボタンなしの文字で送る（何も届かない、を無くす）
+// うまくいった形は kv の lw_btn に覚えて、次から最初に使う
+// ボタンを押すと、LINE WORKSによっては中身（postback）が付かず「ボタンの文字」だけが届く。
+// そのため、送ったボタンの「文字 → 中身」を覚えておき、文字で届いても同じ動きにする（v1.0.1）
+const btnKey = (t) => String(t || '').normalize('NFKC').replace(/^[^\p{L}\p{N}]+/u, '').replace(/[\s　]/g, '');
+async function lwRememberButtons(env, userId, pairs) {
+  const cur = (await kvRead(env, 'lw_btns_' + userId).catch(() => null)) || {};
+  pairs.forEach(([text, data]) => { cur[btnKey(text)] = data; });
+  const keys = Object.keys(cur); // 増えすぎないように新しい40個まで
+  const out = {}; keys.slice(-40).forEach((k) => { out[k] = cur[k]; });
+  await kvWrite(env, 'lw_btns_' + userId, out).catch(() => null);
+}
+async function lwButtons(env, userId, contentText, actions) {
+  const ct = contentText.slice(0, 1000);
+  const lab = (x) => String(x.label).slice(0, 20);
+  const plain = (x) => String(x.label).replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 20) || lab(x);
+  await lwRememberButtons(env, userId, actions.flatMap((x) => [[plain(x), x.data], [lab(x), x.data]]));
+  const forms = {
+    postback: actions.map((x) => ({ type: 'postback', label: lab(x), data: x.data, displayText: plain(x) })),
+    message: actions.map((x) => ({ type: 'message', label: lab(x), text: plain(x), postback: x.data })),
+  };
+  let order = ['postback', 'message'];
+  const saved = await kvRead(env, 'lw_btn').catch(() => null);
+  if (saved === 'message') order = ['message', 'postback'];
+  for (const f of order) {
+    const r = await lwSend(env, userId, { type: 'button_template', contentText: ct, actions: forms[f] }, 'buttons:' + f);
+    if (r.sent) { if (saved !== f) await kvWrite(env, 'lw_btn', f).catch(() => null); return r; }
+  }
+  return lwText(env, userId, ct + '\n\n（ボタンを出せなかったので、院内PCの「📥 名刺の仮登録」で確定してね）');
+}
 // 署名の確認：本文を Bot Secret で HMAC-SHA256 → base64 が X-WORKS-Signature と一致するか
 async function lwVerify(env, raw, sig) {
   if (!env.LW_BOT_SECRET || !sig) return false;
@@ -969,7 +1076,9 @@ async function lwAudit(env, user, action, partner, detail) {
     new Date().toISOString(), user.id, user.name, 'LINE WORKS', action, '', '', partner || '', detail);
 }
 // 名刺の写真を受け取ったときの処理（返事を先に出して、重い処理は後ろで）
-async function lwHandleCard(env, user, fileId) {
+// 時間切れ付きで待つ（間に合わなければ { ok:false } を返す）
+const withTimeout = (pr, ms, reason) => Promise.race([pr, new Promise((res) => setTimeout(() => res({ ok: false, reason, timeout: true }), ms))]);
+async function lwHandleCard(env, user, fileId, opt = {}) {
   const cfg = await getConfig(env);
   const id = 'k' + Date.now().toString(36) + randHex(2);
   let imageKey = '';
@@ -998,11 +1107,12 @@ async function lwHandleCard(env, user, fileId) {
       '院内PCの「🏨 連携施設 → 📥 名刺の仮登録」から内容を入れて確定してね。');
     return;
   }
-  await lwText(env, user.lwUserId, '📇 名刺を受け取りました。文字を読み取っています…（10秒ほど）');
+  await lwText(env, user.lwUserId, '📇 名刺を受け取りました。文字を読み取っています…（20秒ほど）');
   let res;
-  try { res = await ocrCard(env, bytes, mime); } catch (e) { res = { ok: false, reason: String(e.message || e).slice(0, 80) }; }
+  try { res = await withTimeout(ocrCard(env, bytes, mime), opt.ocrMs || 20000, '時間切れ'); } catch (e) { res = { ok: false, reason: String(e.message || e).slice(0, 80) }; }
   if (!res.ok) {
-    await lwText(env, user.lwUserId, '😢 文字を読み取れませんでした（' + res.reason + '）。\n仮登録にしてあるので、院内PCの「📥 名刺の仮登録」から入力してね。');
+    await lwText(env, user.lwUserId, (res.timeout ? '⌛ 読み取りに時間がかかったので、いったん止めました。' : '😢 文字を読み取れませんでした（' + res.reason + '）。') +
+      '\n仮登録にしてあるので、院内PCの「📥 名刺の仮登録」で開いて、🔍 読み取り か手入力で確定してね。');
     return;
   }
   const partner = matchPartner(cfg, res.fields.org);
@@ -1016,6 +1126,8 @@ async function lwHandleCard(env, user, fileId) {
 }
 async function lwHandlePostback(env, user, data) {
   const q = new URLSearchParams(data || '');
+  if (q.get('m')) return lwMenuAction(env, user, q); // 🧭 メニュー
+  if (q.get('t')) return lwTaskAct(env, user, q.get('t'), q.get('a')); // ✅ タスク
   const id = q.get('card');
   const a = q.get('a');
   const c = id ? await q1(env, 'SELECT * FROM contacts WHERE id=?', id) : null;
@@ -1060,9 +1172,439 @@ async function lwCallback(req, env, ctx) {
   let ev;
   try { ev = JSON.parse(new TextDecoder().decode(raw)); } catch (e) { return new Response('bad request', { status: 400 }); }
   if (!env.RENKEI_DB || !LW_REQUIRED.every((k) => env[k])) return new Response('ok');
+  ev.__origin = new URL(req.url).origin; // 📞 中継ページ（/lw/go）のURL用
+  // キュー（RENKEI_QUEUE）があれば積むだけで返す → 時間のかかる読み取りは queue() 側で（最大15分）
+  if (env.RENKEI_QUEUE) {
+    await env.RENKEI_QUEUE.send({ ev });
+    return new Response('ok');
+  }
+  // キューが無いときはこの場で（waitUntil は返事のあと最大30秒まで。読み取りは20秒で打ち切る）
+  const work = lwProcess(env, ev, { ocrMs: 20000 });
+  if (ctx && ctx.waitUntil) ctx.waitUntil(work); else await work;
+  return new Response('ok'); // LINE WORKSには先にすぐ200を返す
+}
+// ---- 📝 施設メモ（ここから）：施設ごとの共有メモ（受け入れ条件・空床の傾向など）。kv の partner_memos に {施設ID: {memo, by, at}} ----
+async function loadPMemos(env) { return (await kvRead(env, 'partner_memos').catch(() => null)) || {}; }
+async function savePMemo(env, pid, memo, by) {
+  const all = await loadPMemos(env);
+  const t = String(memo || '').slice(0, 2000);
+  if (t.trim()) all[pid] = { memo: t, by: by || '', at: new Date().toISOString() }; else delete all[pid];
+  await kvWrite(env, 'partner_memos', all);
+  await env.RENKEI_DB.batch([bumpStmt(env, 'rev_contacts')]); // 担当者と同じ更新番号で、ほかのPCにも配る
+  return all;
+}
+// ---- 📝 施設メモ（ここまで） ----
+// ---- ✅ マイタスク（個人用）ここから ----
+// 自分だけのタスク・メモ。期限（due）が空ならメモ扱い。ほかの人からは見えない
+// 内容（title・memo）は PID_KEY があれば暗号化して保存（自由記述なので念のため）
+const TASK_COLS = ['id', 'owner', 'title', 'memo', 'due', 'done_at', 'created_at', 'updated_at', 'source'];
+const taskOut = async (env, r) => ({ id: r.id, title: await openStr(env, r.title || ''), memo: await openStr(env, r.memo || ''), due: r.due || '', done: r.done_at || '', createdAt: r.created_at || '', updatedAt: r.updated_at || '', source: r.source || '' });
+async function loadTasks(env, owner, opt = {}) {
+  const lim = opt.doneLimit || 200; // 完了済みは新しい200件まで
+  const open = await q(env, "SELECT * FROM tasks WHERE owner=? AND (done_at IS NULL OR done_at='') ORDER BY CASE WHEN due='' OR due IS NULL THEN 1 ELSE 0 END, due, created_at", owner);
+  const done = opt.openOnly ? [] : await q(env, "SELECT * FROM tasks WHERE owner=? AND done_at<>'' ORDER BY done_at DESC LIMIT ?", owner, lim);
+  return Promise.all(open.concat(done).map((r) => taskOut(env, r)));
+}
+const cleanDue = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? String(d) : '');
+async function saveTask(env, owner, t, source = 'web') {
+  const now = new Date().toISOString();
+  const cur = t.id ? await q1(env, 'SELECT * FROM tasks WHERE id=? AND owner=?', t.id, owner) : null;
+  if (t.id && !cur) throw new Error('そのタスクは見つかりません');
+  const row = {
+    id: cur ? cur.id : 't' + Date.now().toString(36) + randHex(2), owner,
+    title: String(t.title == null ? (cur ? await openStr(env, cur.title) : '') : t.title).trim().slice(0, 300),
+    memo: String(t.memo == null ? (cur ? await openStr(env, cur.memo || '') : '') : t.memo).slice(0, 2000),
+    due: t.due === undefined ? (cur ? cur.due || '' : '') : cleanDue(t.due),
+    done_at: t.done === undefined ? (cur ? cur.done_at || '' : '') : t.done ? (cur && cur.done_at) || now : '',
+    created_at: cur ? cur.created_at : now, updated_at: now, source: cur ? cur.source : source,
+  };
+  if (!row.title) throw new Error('タスクの内容を入れてね');
+  const sealed = { ...row, title: await sealStr(env, row.title), memo: row.memo ? await sealStr(env, row.memo) : '' };
+  await env.RENKEI_DB.batch([
+    st(env, `INSERT OR REPLACE INTO tasks(${TASK_COLS.join(',')}) VALUES(${TASK_COLS.map(() => '?').join(',')})`, ...TASK_COLS.map((k) => sealed[k])),
+    bumpStmt(env, 'rev_tasks'),
+  ]);
+  return { id: row.id, title: row.title, memo: row.memo, due: row.due, done: row.done_at, createdAt: row.created_at, updatedAt: row.updated_at, source: row.source };
+}
+async function deleteTask(env, owner, id) {
+  await env.RENKEI_DB.batch([st(env, 'DELETE FROM tasks WHERE id=? AND owner=?', id, owner), bumpStmt(env, 'rev_tasks')]);
+}
+// 「明日 けやきに電話」→ { due:'2026-12-28', title:'けやきに電話' }。先頭の日付っぽい言葉だけ読む
+const WDAY = '日月火水木金土';
+function parseTaskText(text, today) {
+  let s = String(text || '').normalize('NFKC').trim();
+  let due = '';
+  const take = (re, fn) => { if (due) return; const m = s.match(re); if (m) { due = fn(m); s = s.slice(m[0].length).trim(); } };
+  const dow = (ds) => new Date(ds + 'T00:00:00Z').getUTCDay();
+  take(/^(今日|きょう|本日)(まで|中)?[\s、,:]*/, () => today);
+  take(/^(明日|あした|あす)(まで|中)?[\s、,:]*/, () => addDays(today, 1));
+  take(/^(明後日|あさって)(まで|中)?[\s、,:]*/, () => addDays(today, 2));
+  take(/^(\d{1,3})日後[\s、,:]*/, (m) => addDays(today, Number(m[1])));
+  take(/^(\d{1,2})週間後[\s、,:]*/, (m) => addDays(today, 7 * Number(m[1])));
+  take(/^(来週|らいしゅう)の?([日月火水木金土])曜?日?(まで)?[\s、,:]*/, (m) => { const base = addDays(today, 7 - dow(today)); return addDays(base, WDAY.indexOf(m[2])); }); // 来週の○曜（週は日曜はじまり）
+  take(/^(来週|らいしゅう)(まで|中)?[\s、,:]*/, () => addDays(today, 7));
+  take(/^(今週|こんしゅう)の?([日月火水木金土])曜?日?(まで)?[\s、,:]*/, (m) => addDays(today, WDAY.indexOf(m[2]) - dow(today)));
+  take(/^([日月火水木金土])曜日?(まで)?[\s、,:]*/, (m) => { let n = (WDAY.indexOf(m[1]) - dow(today) + 7) % 7; if (n === 0) n = 7; return addDays(today, n); });
+  take(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?(まで)?[\s、,:]*/, (m) => `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`);
+  take(/^(\d{1,2})[\/月](\d{1,2})日?(まで)?[\s、,:]*/, (m) => {
+    let y = Number(today.slice(0, 4));
+    const ds = (yy) => `${yy}-${String(m[1]).padStart(2, '0')}-${String(m[2]).padStart(2, '0')}`;
+    if (ds(y) < addDays(today, -60)) y++; // 2か月以上前なら来年のこと
+    return ds(y);
+  });
+  if (due && isNaN(new Date(due + 'T00:00:00Z'))) due = '';
+  return { due, title: s.replace(/^[\s、,:：]+/, '') };
+}
+const mdW = (ds) => (ds ? `${Number(ds.slice(5, 7))}/${Number(ds.slice(8, 10))}(${WDAY[new Date(ds + 'T00:00:00Z').getUTCDay()]})` : '');
+// ---- ✅ マイタスク（ここまで） ----
+
+// ---- 🧭 Botメニュー・今日の予定・施設を調べる（ここから） ----
+// ※患者さんは「病棟＋部屋 🆔末尾4桁」までしか出さない（サーバーに氏名は無い）
+async function dayItemsServer(env, cfg, date, userId) {
+  const out = [];
+  const D = { screeningDays: 3, interviewDays: 7, conferenceDays: 7, ...(cfg.deadlines || {}) };
+  const pShort = (id) => { const x = (cfg.partners || []).find((p) => p.id === id); return x ? x.short || x.name : ''; };
+  const uName = (id) => { const x = (cfg.users || []).find((u) => u.id === id); return x ? x.name : ''; };
+  const rows = await q(env, 'SELECT pid, data FROM cases WHERE archived=0');
+  const need = []; // 患者IDの復号は、今日の予定に出る案件だけ（CPUの節約）
+  for (const r of rows) {
+    let c; try { c = JSON.parse(r.data); } catch (e) { continue; }
+    if (userId && c.assignee !== userId) continue;
+    const hit = [];
+    const push = (cat, text, partner) => hit.push({ cat, text, partner });
+    (c.events || []).forEach((e) => { if (e.date === date) push('ev', e.title + (e.memo ? `（${e.memo}）` : '')); });
+    if (c.kind === 'back') {
+      const okInq = (c.inquiries || []).find((x) => x.answer === 'ok');
+      if (c.planned === date) push('move', `${c.status === 'done' ? '済 ' : ''}→ ${okInq ? pShort(okInq.partner) : c.dest || ''}`, okInq ? okInq.partner : '');
+      (c.inquiries || []).forEach((x) => { if (x.sent && x.answer === 'wait' && addDays(x.sent, D.inquiryWaitDays || 3) === date) push('due', `${pShort(x.partner)}の打診回答待ち${D.inquiryWaitDays || 3}日`, x.partner); });
+      if (c.status !== 'done' && c.admit) {
+        const st2 = c.steps || {};
+        if (!st2.screening && addDays(c.admit, D.screeningDays) === date) push('due', 'スクリーニング期限');
+        if (!st2.interview && addDays(c.admit, D.interviewDays) === date) push('due', '面談期限');
+        if (!st2.conference && addDays(c.admit, D.conferenceDays) === date) push('due', 'カンファ期限');
+      }
+    } else {
+      if (c.visit === date) push('visit', `受診（${pShort(c.from) || '紹介元'}）`, c.from);
+      if (c.surgeryDate === date) push('ope', `手術（${c.team || ''}）`, c.from);
+      if (c.admitPlan === date) push('adm', `入院（${c.team || ''}）`, c.from);
+    }
+    if (hit.length) need.push({ r, c, hit });
+  }
+  for (const { r, c, hit } of need) {
+    const pid = r.pid ? await openStr(env, r.pid).catch(() => '') : c.pid || '';
+    const who = `${c.ward ? c.ward.replace('病棟', '') + (c.room || '') + ' ' : ''}🆔${String(pid || '????').slice(-4)}`;
+    const staff = !userId && c.assignee ? `［${uName(c.assignee)}］` : '';
+    hit.forEach((h) => out.push({ cat: h.cat, text: `${who} ${h.text}${staff}`, partner: h.partner || '' }));
+  }
+  const meets = await q(env, 'SELECT partner, by_user, memo FROM meets WHERE date=?' + (userId ? ' AND by_user=?' : ''), ...(userId ? [date, userId] : [date]));
+  meets.forEach((m) => out.push({ cat: 'meet', text: `${pShort(m.partner)}${!userId && m.by_user ? '［' + uName(m.by_user) + '］' : ''}`, partner: m.partner }));
+  const cal = await q(env, 'SELECT time, title, by_user, by_name FROM cal WHERE date=?' + (userId ? ' AND by_user=?' : '') + ' ORDER BY time', ...(userId ? [date, userId] : [date]));
+  cal.forEach((x) => out.push({ cat: 'share', text: `${x.time ? x.time + ' ' : ''}${x.title}${!userId && x.by_name ? '［' + x.by_name + '］' : ''}` }));
+  return out;
+}
+const DAY_CATS = [['share', '📌 共有予定'], ['adm', '🛏️ 入院予定'], ['ope', '🦴 手術'], ['visit', '🩺 受診'], ['move', '🚐 転院・退院'], ['ev', '🗓️ 患者さんの予定'], ['due', '⏰ 期限'], ['meet', '🤝 面会']];
+// ---- 📞 施設カード（flex）：電話・地図・メールをタップで開ける（v1.2.0）----
+// LINE WORKS が tel:／mailto: を受け付けないことがあるので、リンクの作り方は3通り
+//  direct：tel:／mailto: を直接　relay：このWorkerの /lw/go を通す　（どちらもだめなら文字）
+// うまくいった作り方は kv の lw_card_mode に覚えて、次から最初に使う
+const digits = (n) => String(n || '').normalize('NFKC').replace(/[^\d+]/g, '');
+const goUri = (q) => (LW_ORIGIN ? LW_ORIGIN + '/lw/go?' + new URLSearchParams(q).toString() : '');
+const mapUri = (p) => (p.address ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(String(p.address).normalize('NFKC')) : '');
+const shortMap = (p) => (p.address ? goUri({ t: 'map', v: p.id }) || mapUri(p) : '');
+const okMail = (m) => /^[^@\s<>"']+@[^@\s<>"']+\.[^@\s<>"']+$/.test(String(m || '').trim());
+function linkFor(kind, v, mode, label) {
+  if (kind === 'tel') { const d = digits(v); if (d.length < 3) return ''; return mode === 'direct' ? 'tel:' + d : goUri({ t: 'tel', v: d, n: label || v }); }
+  if (kind === 'mail') { if (!okMail(v)) return ''; return mode === 'direct' ? 'mailto:' + String(v).trim() : goUri({ t: 'mail', v: String(v).trim() }); }
+  return '';
+}
+const ftext = (text, o = {}) => ({ type: 'text', text: String(text).slice(0, 300) || ' ', size: 'sm', wrap: true, ...o });
+const fbtn = (label, uri, color = '#2563EB') => ({ type: 'button', style: 'link', height: 'sm', color, action: { type: 'uri', label: String(label).slice(0, 20), uri } });
+const frow = (btns) => ({ type: 'box', layout: 'horizontal', contents: btns });
+// 担当者の並び：⭐主担当 → ふりがな順
+const sortContacts = (cs) => cs.slice().sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0) || String(a.kana || a.name).localeCompare(String(b.kana || b.name), 'ja'));
+function partnerBubble(p, contacts, mode, opt = {}) {
+  const max = opt.maxContacts || 8;
+  const body = [];
+  if (opt.reason) body.push(ftext(opt.reason, { size: 'xs', color: '#BE185D' }));
+  if (p.address) body.push(ftext(`📍 ${p.zip ? '〒' + p.zip + ' ' : ''}${p.address}`, { size: 'xs', color: '#4B5563' }));
+  if (p.tel || p.fax) body.push(ftext([p.tel ? '☎️ ' + p.tel : '', p.fax ? '📠 ' + p.fax : ''].filter(Boolean).join('　'), { size: 'xs', color: '#4B5563' }));
+  const top = [];
+  if (p.address && shortMap(p)) top.push(fbtn('🗺️ 地図', shortMap(p), '#059669'));
+  if (linkFor('tel', p.tel, mode)) top.push(fbtn('☎️ 代表', linkFor('tel', p.tel, mode, p.tel)));
+  if (linkFor('mail', p.email, mode)) top.push(fbtn('📧 メール', linkFor('mail', p.email, mode), '#7C3AED'));
+  if (top.length) body.push(frow(top));
+  if (opt.memo) body.push(ftext('📝 ' + String(opt.memo).replace(/\s+/g, ' ').slice(0, 90) + (String(opt.memo).length > 90 ? '…' : ''), { size: 'xs', color: '#6B7280' }));
+  const cs = sortContacts(contacts);
+  if (cs.length) {
+    body.push(ftext(`👥 担当者（${cs.length}人）`, { weight: 'bold', color: '#BE185D', margin: 'md' }));
+    cs.slice(0, max).forEach((c) => {
+      const lab = [c.dept, c.title].filter(Boolean).join(' ');
+      body.push(ftext(`${c.main ? '⭐ ' : '👤 '}${c.name}${lab ? '（' + lab + '）' : ''}`, { weight: 'bold', margin: 'md' }));
+      const nums = [c.direct ? '直通 ' + c.direct : '', c.mobile ? '携帯 ' + c.mobile : ''].filter(Boolean).join('　');
+      if (nums) body.push(ftext(nums, { size: 'xs', color: '#4B5563' }));
+      const bs = [];
+      if (linkFor('tel', c.direct, mode)) bs.push(fbtn('📞 直通', linkFor('tel', c.direct, mode, c.direct)));
+      if (linkFor('tel', c.mobile, mode)) bs.push(fbtn('📱 携帯', linkFor('tel', c.mobile, mode, c.mobile)));
+      if (!bs.length && c.tel && c.tel !== p.tel && linkFor('tel', c.tel, mode)) bs.push(fbtn('☎️ 電話', linkFor('tel', c.tel, mode, c.tel)));
+      if (linkFor('mail', c.email, mode)) bs.push(fbtn('✉️ メール', linkFor('mail', c.email, mode), '#7C3AED'));
+      if (bs.length) body.push(frow(bs));
+    });
+    if (cs.length > max) body.push(ftext(`…ほか${cs.length - max}人（PCで見てね）`, { size: 'xs', color: '#9CA3AF' }));
+  } else if (p.contact) body.push(ftext(`🙋 ${p.contact}`, { size: 'xs', color: '#6B7280', margin: 'md' }));
+  const bubble = {
+    type: 'bubble',
+    header: { type: 'box', layout: 'vertical', backgroundColor: '#FCE7F3', paddingAll: '12px', contents: [
+      ftext(`🏨 ${p.name}`, { weight: 'bold', size: 'md', color: '#9D174D' }),
+      ...(p.type ? [ftext(p.type, { size: 'xs', color: '#6B7280' })] : []),
+    ] },
+    body: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: body.length ? body : [ftext('（連絡先の登録がありません）', { color: '#9CA3AF' })] },
+  };
+  if (opt.nav) bubble.footer = { type: 'box', layout: 'vertical', paddingAll: '8px', contents: [frow(opt.nav.map(([label, data]) => ({ type: 'button', style: 'secondary', color: '#FBCFE8', height: 'sm', action: { type: 'message', label: String(label).slice(0, 20), text: label.replace(/^\S+\s/, ''), postback: data } })))] };
+  return bubble;
+}
+// 施設カードを送る。flex（direct → relay）→ 文字 の順に
+async function lwPartnerCards(env, user, title, list, nav, opt = {}) {
+  await lwRememberButtons(env, user.lwUserId, nav.flatMap(([label, data]) => [[label, data], [label.replace(/^\S+\s/, ''), data]]));
+  const pm = await loadPMemos(env);
+  const navShort = nav.slice(0, 2); // フッターは2つまで（スマホで押しやすく）
+  const xs = list.slice(0, 10);
+  const bubblesFor = (mode) => xs.map(({ p, contacts, reason }, i) => partnerBubble(p, contacts, mode, { ...opt, reason, memo: (pm[p.id] || {}).memo, nav: i === xs.length - 1 ? navShort : null }));
+  // 試す順：カルーセル（横スワイプ）→ 1枚ずつ。それぞれ direct → relay
+  const saved = await kvRead(env, 'lw_card_mode').catch(() => null);
+  let tries = ['direct|carousel', 'relay|carousel', 'direct|single', 'relay|single'].filter((t) => t.startsWith('direct') || LW_ORIGIN);
+  if (saved && tries.includes(saved)) tries = [saved, ...tries.filter((t) => t !== saved)];
+  for (const t of tries) {
+    const [mode, lay] = t.split('|');
+    const bs = bubblesFor(mode);
+    let ok = false;
+    if (lay === 'carousel' && bs.length > 1) {
+      ok = (await lwSend(env, user.lwUserId, { type: 'flex', altText: title.slice(0, 100), contents: { type: 'carousel', contents: bs } }, 'cards:' + t)).sent;
+    } else {
+      // 1枚ずつ（多すぎるとうるさいので5枚まで。最後の1枚にフッターのボタン）
+      const few = bs.slice(0, 5);
+      if (bs.length > 5) few[4] = partnerBubble(xs[4].p, xs[4].contacts, mode, { ...opt, reason: xs[4].reason, memo: (pm[xs[4].p.id] || {}).memo, nav: navShort });
+      ok = (await lwSend(env, user.lwUserId, { type: 'flex', altText: title.slice(0, 100), contents: few[0] }, 'cards:' + t)).sent;
+      if (ok) for (const b2 of few.slice(1)) await lwSend(env, user.lwUserId, { type: 'flex', altText: title.slice(0, 100), contents: b2 }, 'cards:' + t);
+      if (ok && bs.length > 5) await lwText(env, user.lwUserId, `…ほか${bs.length - 5}件。もう少し詳しく送ってね🙏`);
+    }
+    if (ok) { if (saved !== t) await kvWrite(env, 'lw_card_mode', t).catch(() => null); return { sent: true }; }
+  }
+  // 文字で（地図は短いリンク）
+  const blocks = list.slice(0, 5).map(({ p, contacts, reason }) => {
+    const L = [`🏨 ${p.name}${p.type ? '（' + p.type + '）' : ''}`];
+    if (reason) L.push(reason);
+    if (p.address) L.push(`📍 ${p.zip ? '〒' + p.zip + ' ' : ''}${p.address}`, `🗺️ 地図 ${shortMap(p)}`);
+    if (p.tel || p.fax) L.push([p.tel ? '☎️ ' + p.tel : '', p.fax ? '📠 ' + p.fax : ''].filter(Boolean).join('　'));
+    sortContacts(contacts).slice(0, opt.maxContacts || 8).forEach((c) => {
+      L.push(`${c.main ? '⭐' : '👤'} ${c.name}${c.dept || c.title ? '（' + [c.dept, c.title].filter(Boolean).join(' ') + '）' : ''}`);
+      const nums = [c.direct ? '📞 ' + c.direct : '', c.mobile ? '📱 ' + c.mobile : ''].filter(Boolean).join('　');
+      if (nums) L.push('　' + nums);
+      if (c.email) L.push(`　✉️ ${c.email}`);
+    });
+    return L.join('\n');
+  });
+  return lwButtons(env, user.lwUserId, (title + '\n\n' + blocks.join('\n\n')).slice(0, 1000), nav.map(([label, data]) => ({ label, data })));
+}
+// ---- 📞 施設カード（ここまで） ----
+async function lwToday(env, user, mine) {
+  const cfg = await getConfig(env);
+  const t = jstToday();
+  const items = await dayItemsServer(env, cfg, t, mine ? user.id : '');
+  const L = [`${mine ? '🙋‍♀️ ' + user.name + 'さんの' : '🏥 みんなの'}今日の予定　${mdW(t)}`, ''];
+  if (!items.length) L.push('今日の予定はありません🍵✨');
+  DAY_CATS.forEach(([k, label]) => {
+    const xs = items.filter((x) => x.cat === k);
+    if (!xs.length) return;
+    L.push(`${label}（${xs.length}）`);
+    xs.slice(0, 15).forEach((x) => L.push('・' + x.text));
+    if (xs.length > 15) L.push(`　…ほか${xs.length - 15}件（PCで見てね）`);
+    L.push('');
+  });
+  if (mine) {
+    const open = (await loadTasks(env, user.id, { openOnly: true })).filter((x) => x.due && x.due <= t);
+    if (open.length) { L.push(`✅ 今日までのタスク（${open.length}）`); open.slice(0, 10).forEach((x) => L.push(`・${x.due < t ? '⚠️' : ''}${x.title}`)); L.push(''); }
+  }
+  L.push('🔒 患者さんは 病棟・部屋・🆔末尾4桁 で表示しています');
+  const nav = [mine ? ['🏥 みんなの予定', 'm=today'] : ['🙋‍♀️ 自分の予定', 'm=mine'], ['✅ マイタスク', 'm=tasks'], ['🏠 メニュー', 'm=menu']];
+  // 📞 今日の予定に出てくる施設（面会・転院先・紹介元・打診の回答待ち）の連絡先
+  const pids = [...new Set(items.map((x) => x.partner).filter(Boolean))];
+  const ps = pids.map((id) => (cfg.partners || []).find((p) => p.id === id)).filter(Boolean);
+  if (!ps.length) {
+    await lwButtons(env, user.lwUserId, L.join('\n').trim(), nav.map(([label, data]) => ({ label, data })));
+    return;
+  }
+  await lwText(env, user.lwUserId, L.join('\n').trim() + '\n\n📞 関係する施設の連絡先を下に出すね👇');
+  const contacts = (await loadContacts(env)).filter((c) => c.status === 'active');
+  const why = (pid) => [...new Set(items.filter((x) => x.partner === pid).map((x) => (DAY_CATS.find((d) => d[0] === x.cat) || ['', ''])[1].split(' ')[0]))].join(' ') + ' 今日の予定に出てくる施設';
+  await lwPartnerCards(env, user, '📞 今日の予定の連絡先', ps.map((p) => ({ p, contacts: contacts.filter((c) => c.partner === p.id), reason: why(p.id) })), nav, { maxContacts: 3 });
+}
+// 施設を調べる：施設マスタと担当者（名刺）から探す
+const normQ = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s　・\-ー]/g, '').replace(/[ァ-ン]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+async function lwFindPartner(env, user, word) {
+  const cfg = await getConfig(env);
+  const w = normQ(word);
+  if (!w) { await lwText(env, user.lwUserId, '🔍 施設名か担当者名を送ってね（一部だけでもOK）'); return; }
+  const contacts = (await loadContacts(env)).filter((c) => c.status === 'active');
+  const ps = (cfg.partners || []).filter((p) => [p.name, p.short, p.type, p.address].some((x) => normQ(x).includes(w)));
+  const byContact = contacts.filter((c) => [c.name, c.kana, c.org, c.dept].some((x) => normQ(x).includes(w)));
+  byContact.forEach((c) => { const p = (cfg.partners || []).find((x) => x.id === c.partner); if (p && !ps.includes(p)) ps.push(p); });
+  if (!ps.length) { await lwButtons(env, user.lwUserId, `🥲「${word}」は見つかりませんでした。\n別の言い方（略称・ひらがな・担当者名・住所の一部）でも探せます。`, [{ label: '🔍 もう一度さがす', data: 'm=find' }, { label: '🏠 メニュー', data: 'm=menu' }]); return; }
+  const list = ps.slice(0, 9).map((p) => ({ p, contacts: contacts.filter((c) => c.partner === p.id) }));
+  const more = ps.length > 9 ? `（ほか${ps.length - 9}件。もう少し詳しく送ってね）` : '';
+  await lwPartnerCards(env, user, `🔍「${word}」の結果 ${ps.length}件${more}`, list, [['🔍 ほかをさがす', 'm=find'], ['🏠 メニュー', 'm=menu']], { maxContacts: 10 });
+}
+// 次に送られた文字をどう扱うか（タスク登録・施設検索）を10分だけ覚える
+const lwModeKey = (user) => 'lw_mode_' + user.id;
+async function lwSetMode(env, user, mode) { await kvWrite(env, lwModeKey(user), mode ? { mode, until: Date.now() + 10 * 60000 } : null); }
+async function lwGetMode(env, user) { const m = await kvRead(env, lwModeKey(user)).catch(() => null); return m && m.until > Date.now() ? m.mode : ''; }
+function greet(name) {
+  const h = new Date(Date.now() + 9 * 3600e3).getUTCHours();
+  return h >= 4 && h < 11 ? `おはようございます、${name}さん☀️` : h < 18 ? `おつかれさまです、${name}さん🌷` : `おつかれさまです、${name}さん🌙`;
+}
+const MENU_ITEMS = [
+  ['🏥 今日のみんなの予定', 'm=today', '#F9A8D4'], ['🙋‍♀️ 今日の自分の予定', 'm=mine', '#F9A8D4'],
+  ['✅ マイタスク', 'm=tasks', '#C4B5FD'], ['📝 タスク・メモを登録', 'm=tadd', '#C4B5FD'],
+  ['🔍 施設を調べる', 'm=find', '#93C5FD'], ['📇 名刺を登録', 'm=card', '#FDE68A'],
+];
+// メニュー：まずリッチな（flex）形で出し、だめなら ボタン → 文字 の順に
+async function lwMenu(env, user, lead) {
+  const head = (lead ? lead + '\n' : '') + greet(user.name);
+  const btn = ([label, data, color]) => ({ type: 'button', style: 'secondary', color, height: 'sm', margin: 'sm', action: { type: 'message', label, text: label.replace(/^\S+\s/, ''), postback: data } });
+  await lwRememberButtons(env, user.lwUserId, MENU_ITEMS.flatMap(([label, data]) => [[label, data], [label.replace(/^\S+\s/, ''), data]]));
+  const flex = {
+    type: 'flex', altText: '💓 地域連携マネージャー メニュー',
+    contents: {
+      type: 'bubble', size: 'kilo',
+      header: { type: 'box', layout: 'vertical', backgroundColor: '#FCE7F3', paddingAll: '14px', contents: [
+        { type: 'text', text: '💓 地域連携マネージャー', weight: 'bold', color: '#BE185D', size: 'md' },
+        { type: 'text', text: head, size: 'sm', color: '#6B7280', wrap: true, margin: 'sm' },
+      ] },
+      body: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: MENU_ITEMS.map(btn) },
+      footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [
+        { type: 'text', text: '💡「明日 けやきに電話」みたいに「タスク」から始めて送っても登録できるよ🌸', size: 'xs', color: '#9CA3AF', wrap: true },
+      ] },
+    },
+  };
+  const r = await lwSend(env, user.lwUserId, flex, 'menu:flex');
+  if (r.sent) return r;
+  return lwButtons(env, user.lwUserId, '💓 地域連携マネージャー\n' + head + '\nなにをしますか？🌸', MENU_ITEMS.map(([label, data]) => ({ label, data })));
+}
+// マイタスクの一覧（番号つき。「完了 2」「延期 2」で操作できる）
+async function lwTasks(env, user) {
+  const t = jstToday();
+  const list = await loadTasks(env, user.id, { openOnly: true });
+  const g = [
+    ['⚠️ 期限切れ', list.filter((x) => x.due && x.due < t)],
+    ['📌 今日', list.filter((x) => x.due === t)],
+    ['🗓️ これから', list.filter((x) => x.due > t)],
+    ['📝 メモ（期限なし）', list.filter((x) => !x.due)],
+  ];
+  const ids = [];
+  const L = [`✅ ${user.name}さんのマイタスク（${list.length}件）`, ''];
+  if (!list.length) L.push('いまは何もありません🎉✨');
+  g.forEach(([label, xs]) => {
+    if (!xs.length) return;
+    L.push(label);
+    xs.slice(0, 10).forEach((x) => { ids.push(x.id); L.push(`${ids.length}. ${x.title}${x.due && label !== '📌 今日' ? '　' + mdW(x.due) : ''}`); });
+    if (xs.length > 10) L.push(`　…ほか${xs.length - 10}件（PCで見てね）`);
+    L.push('');
+  });
+  if (ids.length) L.push('💡「完了 1」で完了、「延期 1」で明日へ、「削除 1」で削除');
+  await kvWrite(env, 'lw_tlist_' + user.id, ids);
+  await lwButtons(env, user.lwUserId, L.join('\n').trim(), [{ label: '📝 追加する', data: 'm=tadd' }, { label: '🏠 メニュー', data: 'm=menu' }]);
+}
+async function lwAddTask(env, user, text) {
+  const { due, title } = parseTaskText(text, jstToday());
+  if (!title) { await lwText(env, user.lwUserId, '✏️ 内容も書いてね（例：明日 けやきに電話）'); return; }
+  const tk = await saveTask(env, user.id, { title, due }, 'lw');
+  await lwButtons(env, user.lwUserId, `📝 登録しました🌸\n\n✏️ ${tk.title}\n📅 ${due ? mdW(due) : '期限なし（メモ）'}`, [
+    { label: '↩️ 取り消し', data: `t=${tk.id}&a=del` }, { label: '✅ マイタスク', data: 'm=tasks' }, { label: '🏠 メニュー', data: 'm=menu' },
+  ]);
+}
+async function lwTaskAct(env, user, id, a) {
+  const row = await q1(env, 'SELECT * FROM tasks WHERE id=? AND owner=?', id, user.id);
+  if (!row) { await lwText(env, user.lwUserId, '⚠️ そのタスクは見つかりません（もう消したかも）'); return; }
+  const cur = await taskOut(env, row);
+  if (cur.done && (a === 'done' || a === 'snooze')) { await lwText(env, user.lwUserId, `ℹ️「${cur.title}」はもう完了しています✨`); return; }
+  if (a === 'done') {
+    await saveTask(env, user.id, { id, done: true });
+    await lwButtons(env, user.lwUserId, `🎉 おつかれさま！\n「${cur.title}」完了です✨`, [{ label: '↩️ 戻す', data: `t=${id}&a=undo` }, { label: '✅ マイタスク', data: 'm=tasks' }]);
+  } else if (a === 'undo') {
+    await saveTask(env, user.id, { id, done: false });
+    await lwText(env, user.lwUserId, `↩️「${cur.title}」を未完了に戻しました`);
+  } else if (a === 'snooze') {
+    const nd = addDays(jstToday(), 1);
+    await saveTask(env, user.id, { id, due: nd });
+    await lwText(env, user.lwUserId, `⏭️「${cur.title}」を明日 ${mdW(nd)} にしました`);
+  } else if (a === 'del') {
+    await deleteTask(env, user.id, id);
+    await lwText(env, user.lwUserId, `🗑️「${cur.title}」を消しました`);
+  }
+}
+async function lwMenuAction(env, user, q) {
+  const m = q.get('m');
+  if (m === 'menu') { await lwSetMode(env, user, ''); return lwMenu(env, user); }
+  if (m === 'today') return lwToday(env, user, false);
+  if (m === 'mine') return lwToday(env, user, true);
+  if (m === 'tasks') return lwTasks(env, user);
+  if (m === 'tadd') { await lwSetMode(env, user, 'tadd'); return lwText(env, user.lwUserId, '📝 タスク・メモの内容を送ってね🌸\n\n例）\n・明日 けやき 山本さんに電話\n・12/28 打診票の返事確認\n・金曜 家族面談の資料\n・期限なしで送るとメモになります\n\n⚠️ 患者さんの氏名は書かないでね（🆔末尾4桁・病棟まで）'); }
+  if (m === 'find') { await lwSetMode(env, user, 'find'); return lwText(env, user.lwUserId, '🔍 施設名か担当者名を送ってね（一部だけ・ひらがなでもOK）\n例）けやき／さくら／たなか'); }
+  if (m === 'card') return lwText(env, user.lwUserId, CARD_HELP);
+}
+// 文字が届いたとき
+async function lwHandleText(env, user, text) {
+  const s = String(text || '').trim();
+  const n = s.normalize('NFKC');
+  const k = btnKey(s);
+  const fixed = Object.fromEntries(MENU_ITEMS.map(([label, data]) => [btnKey(label), data]));
+  const known = (await kvRead(env, 'lw_btns_' + user.lwUserId).catch(() => null)) || {};
+  const data = known[k] || fixed[k];
+  if (data) return lwHandlePostback(env, user, data); // ボタンの文字だけが届いた → そのボタンを押したことにする
+  if (/^(メニュー|めにゅー|menu|ホーム|\?|？)$/i.test(n)) { await lwSetMode(env, user, ''); return lwMenu(env, user); }
+  let m;
+  if ((m = n.match(/^(タスク|たすく|メモ|めも|todo)[\s:：、]+(.+)$/is))) { await lwSetMode(env, user, ''); return lwAddTask(env, user, m[2]); }
+  if ((m = n.match(/^(施設|しせつ|検索|けんさく|さがす)[\s:：、]+(.+)$/s))) { await lwSetMode(env, user, ''); return lwFindPartner(env, user, m[2]); }
+  if ((m = n.match(/^(完了|かんりょう|済|done|延期|えんき|あした|削除|さくじょ)\s*(\d+)$/i))) {
+    const ids = (await kvRead(env, 'lw_tlist_' + user.id).catch(() => null)) || [];
+    const id = ids[Number(m[2]) - 1];
+    if (!id) return lwText(env, user.lwUserId, '⚠️ その番号のタスクが見つかりません。もう一度「✅ マイタスク」を開いてね');
+    const a = /延期|えんき|あした/.test(m[1]) ? 'snooze' : /削除|さくじょ/.test(m[1]) ? 'del' : 'done';
+    return lwTaskAct(env, user, id, a);
+  }
+  if (/^(今日|きょう|予定)$/.test(n)) return lwToday(env, user, true);
+  const mode = await lwGetMode(env, user);
+  if (mode === 'tadd') { await lwSetMode(env, user, ''); return lwAddTask(env, user, s); }
+  if (mode === 'find') { await lwSetMode(env, user, ''); return lwFindPartner(env, user, s); }
+  return lwMenu(env, user);
+}
+// 朝のお知らせ（Cronで毎時呼ばれ、TASK_PUSH_HOUR 時台に1日1回だけ送る。既定 8時、off で止める）
+async function taskMorning(env) {
+  const hv = String(env.TASK_PUSH_HOUR == null ? '8' : env.TASK_PUSH_HOUR).trim();
+  if (/^(off|0|no|false)$/i.test(hv) || !LW_REQUIRED.every((k) => env[k])) return;
+  const j = new Date(Date.now() + 9 * 3600e3);
+  if (j.getUTCHours() !== Number(hv)) return;
+  const t = jstToday();
+  if ((await kvRead(env, 'task_push_day')) === t) return;
+  await kvWrite(env, 'task_push_day', t);
+  const cfg = await getConfig(env);
+  for (const u of (cfg.users || []).filter((x) => x.lwUserId)) {
+    const open = (await loadTasks(env, u.id, { openOnly: true })).filter((x) => x.due && x.due <= t);
+    if (!open.length) continue; // タスクが無い人には送らない
+    const over = open.filter((x) => x.due < t).length;
+    const L = [greet(u.name), '', `✅ 今日までのタスク ${open.length}件${over ? `（⚠️ 期限切れ ${over}件）` : ''}`];
+    open.slice(0, 8).forEach((x) => L.push(`・${x.due < t ? '⚠️' : ''}${x.title}`));
+    if (open.length > 8) L.push(`　…ほか${open.length - 8}件`);
+    L.push('', '今日もよろしくお願いします🌸');
+    await lwButtons(env, u.lwUserId, L.join('\n'), [{ label: '✅ マイタスク', data: 'm=tasks' }, { label: '🙋‍♀️ 今日の自分の予定', data: 'm=mine' }]);
+  }
+}
+// ---- 🧭 Botメニュー（ここまで） ----
+let LW_ORIGIN = '';
+async function lwProcess(env, ev, opt) {
+  if (ev && ev.__origin) LW_ORIGIN = env.PUBLIC_URL || ev.__origin;
   await ensureDB(env);
   const src = ev.source || {};
-  const work = (async () => {
+  return (async () => {
     if (src.channelId) return; // グループのトークは使わない（1対1トークだけ）
     const cfg = await getConfig(env);
     const user = (cfg.users || []).find((u) => u.lwUserId && u.lwUserId === src.userId);
@@ -1071,16 +1613,16 @@ async function lwCallback(req, env, ctx) {
       await lwText(env, src.userId, '⚠️ このBotは地域連携マネージャーのユーザーマスタに登録された人だけ使えます。\n管理者に、次の「LINE WORKS ユーザーID」をユーザーマスタへ登録してもらってね。\n\n' + src.userId);
       return;
     }
+    console.log('lw in', ev.type, JSON.stringify({ content: ev.content ? { type: ev.content.type, text: String(ev.content.text || '').slice(0, 40), postback: ev.content.postback || '' } : null, data: ev.data || '' }));
     if (ev.type === 'postback') return lwHandlePostback(env, user, ev.data);
     if (ev.type === 'message') {
       const ct = ev.content || {};
-      if (ct.type === 'image' && ct.fileId) return lwHandleCard(env, user, ct.fileId);
+      if (ct.type === 'image' && ct.fileId) return lwHandleCard(env, user, ct.fileId, opt);
       if (ct.type === 'text' && ct.postback) return lwHandlePostback(env, user, ct.postback); // 念のため（ボタンの文言が文字で届く場合）
-      return lwText(env, src.userId, CARD_HELP);
+      if (ct.type === 'text') return lwHandleText(env, user, ct.text); // 🧭 なにか話しかけたらメニュー（v1.0.0）
+      return lwMenu(env, user);
     }
   })().catch((e) => console.log('lw callback error', e && e.message));
-  if (ctx && ctx.waitUntil) ctx.waitUntil(work); else await work;
-  return new Response('ok'); // LINE WORKSには先にすぐ200を返す
 }
 function fyStartServer() { const t = jstToday(); const y = Number(t.slice(0, 4)); const mo = Number(t.slice(5, 7)); return `${mo >= 4 ? y : y - 1}-04-01`; }
 // ---- 💬 LINE WORKS（ここまで） ----
@@ -1100,6 +1642,29 @@ export default {
         if (m !== 'POST') return new Response('LINE WORKS callback', { status: 200 });
         return lwCallback(req, env, ctx);
       }
+      if (p === '/lw/go') {
+        // 📞 Botのボタンから電話・メール・地図を開くための中継ページ（LINE WORKSが tel: を受け付けないとき用）
+        // 中身は業務の電話番号・メール・施設の住所だけ。WAFでは /lw/callback と同じく外から通す
+        const t = url.searchParams.get('t') || '', v = url.searchParams.get('v') || '';
+        if (t === 'map') {
+          const cfg = await getConfig(env).catch(() => DEFAULT_CONFIG);
+          const pt = (cfg.partners || []).find((x) => x.id === v);
+          if (!pt || !pt.address) return new Response('not found', { status: 404 });
+          return Response.redirect('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(String(pt.address).normalize('NFKC')), 302);
+        }
+        const tel = t === 'tel' ? String(v).replace(/[^\d+]/g, '') : '';
+        const mail = t === 'mail' && /^[^@\s<>"']+@[^@\s<>"']+\.[^@\s<>"']+$/.test(v) ? v : '';
+        if (!tel && !mail) return new Response('bad request', { status: 400 });
+        const href = tel ? 'tel:' + tel : 'mailto:' + mail;
+        const lab = tel ? '📞 ' + (url.searchParams.get('n') || tel) : '✉️ ' + mail;
+        const h = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>💓 地域連携マネージャー</title>
+<body style="font-family:sans-serif;text-align:center;padding:40px 16px;background:#fdf2f8;color:#831843">
+<p style="font-size:14px">💓 地域連携マネージャー</p>
+<a href="${h(href)}" style="display:inline-block;margin-top:20px;padding:18px 28px;border-radius:16px;background:#ec4899;color:#fff;font-size:22px;font-weight:bold;text-decoration:none">${h(lab)}</a>
+<p style="font-size:13px;color:#9d174d;margin-top:24px">ボタンを押すと${tel ? '電話' : 'メール'}アプリが開きます🌸</p>
+<script>setTimeout(function(){location.href=${JSON.stringify(href)}},300)</script></body>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+      }
       if (p === '/logout') {
         return new Response('<meta charset="utf-8"><body style="font-family:sans-serif;text-align:center;padding:60px">🚪 ログアウトしました。<br>ブラウザ（タブ）を閉じてね。<br><br><a href="/">🔐 もう一度ログイン</a></body>', {
           status: 401, headers: { 'WWW-Authenticate': 'Basic realm="renkei-manager", charset="UTF-8"', 'content-type': 'text/html; charset=utf-8' },
@@ -1118,16 +1683,16 @@ export default {
         const base = {
           persist: hasDB, kvLegacy: !!env.RENKEI_KV, idDigits: Number(env.ID_DIGITS || 8),
           lw: { ready: LW_REQUIRED.every((k) => env[k]), mswChannel: !!env.LW_CHANNEL_ID, bot: LW_REQUIRED.every((k) => env[k]) && !!env.LW_BOT_SECRET },
-          cards: { r2: !!env.RENKEI_R2, ai: !!env.AI },
+          cards: { r2: !!env.RENKEI_R2, ai: !!env.AI, queue: !!env.RENKEI_QUEUE },
           auth: { mode: me.mode, login: me.login, role: me.role, userId: me.userId, builtin: me.builtin, adminUser: env.ADMIN_USER || 'admin' },
         };
-        if (!hasDB) return json({ ...base, config: DEFAULT_CONFIG, cases: seedCases(), meets: seedMeets(), logs: seedLogs(), board: seedBoard(), cal: seedCal(), contacts: seedContacts() });
+        if (!hasDB) return json({ ...base, config: DEFAULT_CONFIG, cases: seedCases(), meets: seedMeets(), logs: seedLogs(), board: seedBoard(), cal: seedCal(), contacts: seedContacts(), pmemos: {} });
         const at = new Date().toISOString();
-        const [config, cases, meets, logs, board, cal, revC, revB, archCount, epoch, contacts, revK] = await Promise.all([
+        const [config, cases, meets, logs, board, cal, revC, revB, archCount, epoch, contacts, revK, pmemos] = await Promise.all([
           getConfig(env), loadCases(env), loadMeets(env), loadLogs(env, 500), loadBoard(env), loadCal(env),
-          kvRead(env, 'rev_cases'), kvRead(env, 'rev_board'), kvRead(env, 'arch_count'), kvRead(env, 'cases_epoch'), loadContacts(env), kvRead(env, 'rev_contacts'),
+          kvRead(env, 'rev_cases'), kvRead(env, 'rev_board'), kvRead(env, 'arch_count'), kvRead(env, 'cases_epoch'), loadContacts(env), kvRead(env, 'rev_contacts'), loadPMemos(env),
         ]);
-        return json({ ...base, config, cases, meets, logs, board, cal, contacts, serverAt: at, revCases: revC || 0, revBoard: revB || 0, revContacts: Number(revK || 0), archCount: archCount || 0, epoch: epoch || '' });
+        return json({ ...base, config, cases, meets, logs, board, cal, contacts, pmemos, serverAt: at, revCases: revC || 0, revBoard: revB || 0, revContacts: Number(revK || 0), archCount: archCount || 0, epoch: epoch || '' });
       }
 
       if (p === '/api/default' && m === 'GET') return json(DEFAULT_CONFIG);
@@ -1146,10 +1711,10 @@ export default {
         return json(await loadCases(env, url.searchParams.get('archived') ? 'archived' : 'active'));
       }
       if (p === '/api/cases-meta' && m === 'GET') {
-        if (!hasDB) return json({ rev: 0, revBoard: 0, revContacts: 0, epoch: '' });
-        const rows = await q(env, "SELECT k, v FROM kv WHERE k IN ('rev_cases','rev_board','cases_epoch','rev_contacts')");
+        if (!hasDB) return json({ rev: 0, revBoard: 0, revContacts: 0, revTasks: 0, epoch: '' });
+        const rows = await q(env, "SELECT k, v FROM kv WHERE k IN ('rev_cases','rev_board','cases_epoch','rev_contacts','rev_tasks')");
         const g = (k) => { const r = rows.find((x) => x.k === k); return r ? JSON.parse(r.v) : null; };
-        return json({ rev: Number(g('rev_cases') || 0), revBoard: Number(g('rev_board') || 0), revContacts: Number(g('rev_contacts') || 0), epoch: g('cases_epoch') || '' });
+        return json({ rev: Number(g('rev_cases') || 0), revBoard: Number(g('rev_board') || 0), revContacts: Number(g('rev_contacts') || 0), revTasks: Number(g('rev_tasks') || 0), epoch: g('cases_epoch') || '' });
       }
       if (p.startsWith('/api/cases/')) {
         const e = needDB(); if (e) return e;
@@ -1213,6 +1778,30 @@ export default {
       }
 
       // 📇 担当者（名刺）
+      // ✅ マイタスク：自分の分だけ。個人アカウントはログインIDの人、共用IDは画面で選んだ操作者
+      if (p === '/api/tasks') {
+        if (!hasDB) return json({ ok: false, error: 'D1未バインド' }, 400);
+        const body = m === 'POST' ? await req.json().catch(() => ({})) : {};
+        const owner = me.userId || (m === 'POST' ? body.me : url.searchParams.get('me')) || '';
+        if (!owner) return json({ ok: false, error: '👤 操作者を選んでね' }, 400);
+        if (m === 'GET') return json(await loadTasks(env, owner));
+        try {
+          let task = null;
+          if (body.op === 'save') task = await saveTask(env, owner, body.task || {});
+          else if (body.op === 'del') await deleteTask(env, owner, String(body.id || ''));
+          else return json({ ok: false, error: 'op が不正' }, 400);
+          return json({ ok: true, task, list: await loadTasks(env, owner) });
+        } catch (e) { return json({ ok: false, error: e.message }, 400); }
+      }
+      // 📝 施設メモ
+      if (p === '/api/pmemos' && m === 'GET') { if (!hasDB) return json({}); return json(await loadPMemos(env)); }
+      if (p === '/api/pmemos' && m === 'POST') {
+        const e = needDB(); if (e) return e;
+        const b = await req.json().catch(() => ({}));
+        const cfg = await getConfig(env);
+        if (!(cfg.partners || []).some((x) => x.id === b.id)) return json({ ok: false, error: '施設が見つかりません' }, 400);
+        return json({ ok: true, pmemos: await savePMemo(env, b.id, b.memo, me.userId || b.me || '') });
+      }
       if (p === '/api/contacts' && m === 'GET') { if (!hasDB) return json([]); return json(await loadContacts(env)); }
       if (p === '/api/contacts' && m === 'POST') {
         const e = needDB(); if (e) return e;
@@ -1460,18 +2049,33 @@ export default {
       }
 
       if (p === '/api/send' && m === 'POST') {
-        // body: { messages: [{ label, channelId, userId, useMswEnv, text }] }
+        // body: { messages: [{ label, channelId, userId, useMswEnv, text }], from, kind, auto }
+        // 📨 本文の先頭に「誰から」を付ける（個人アカウントはログインの人、共用IDは画面の操作者）
+        // ✅ 自分宛てが含まれていなければ、送った人のLINE WORKSに「送信しました」の控えを送る（v1.3.0）
         const body = await req.json();
         const ready = LW_REQUIRED.every((k) => env[k]);
+        const cfg = await getConfig(env);
+        const sender = (cfg.users || []).find((u) => u.id === (me.userId || body.from)) || null;
+        const head = body.auto ? '🤖 地域連携マネージャー（自動通知）' : `📨 ${sender ? sender.name + 'さん' : '地域連携マネージャー'}より`;
         const results = [];
         for (const msg of body.messages || []) {
           const dest = msg.useMswEnv ? { channelId: env.LW_CHANNEL_ID || '' } : { channelId: msg.channelId || '', userId: msg.userId || '' };
           const hasDest = !!(dest.channelId || dest.userId);
           let r = { sent: false, reason: !ready ? 'LINE WORKS未設定（デモ）' : !hasDest ? '送信先ID未登録' : '' };
-          if (ready && hasDest) r = await sendLineWorks(env, dest, msg.text);
-          results.push({ label: msg.label, hasDest, ...r });
+          if (ready && hasDest) r = await sendLineWorks(env, dest, head + '\n' + msg.text);
+          results.push({ label: msg.label, hasDest, toSelf: !!(sender && sender.lwUserId && dest.userId === sender.lwUserId), ...r });
         }
-        return json({ ready, results });
+        let self = { sent: false, reason: '' };
+        const sentOK = results.filter((x) => x.sent);
+        if (!body.auto && ready && sentOK.length && !results.some((x) => x.toSelf && x.sent)) {
+          if (sender && sender.lwUserId) {
+            const first = String((body.messages || [])[0] ? body.messages[0].text : '').slice(0, 300);
+            const t = new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16);
+            const ng = results.filter((x) => !x.sent);
+            self = await sendLineWorks(env, { userId: sender.lwUserId }, `✅ LINE送信しました（${t}）\n→ ${sentOK.map((x) => x.label).join('、')}${ng.length ? `\n⚠️ 送れなかった：${ng.map((x) => x.label).join('、')}` : ''}\n\n――― 送った内容 ―――\n${first}${first.length >= 300 ? '…' : ''}`);
+          } else self = { sent: false, reason: 'ユーザーマスタにLINE WORKS ユーザーID未登録' };
+        }
+        return json({ ready, results, self, from: sender ? sender.name : '' });
       }
 
       if (p === '/api/reset' && m === 'POST') {
@@ -1498,6 +2102,13 @@ export default {
   // ⏰ Cron Trigger（毎時）→ 設定の曜日・時刻なら自動バックアップ
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runCron(env));
+  },
+  // 📮 キューの受け手：LINE WORKS のイベントを1件ずつ処理（失敗しても再送はしない＝二重登録を防ぐ）
+  async queue(batch, env, ctx) {
+    for (const msg of batch.messages) {
+      try { if (msg.body && msg.body.ev) await lwProcess(env, msg.body.ev, { ocrMs: 120000 }); } catch (e) { console.log('queue error', e && e.message); }
+      msg.ack();
+    }
   },
 };
 // ===== サーバー処理（ここまで） =====
@@ -1705,8 +2316,12 @@ const MANUAL_HTML = `
   <li>⏰ スクリーニング・面談・カンファの <b>期限が近いと教えてくれる</b></li>
   <li>📋 medimo の文章から <b>打診票・返書・提供書がボタン一発</b></li>
   <li>📅 カレンダー・📢 掲示板・📜 連携ログで <b>チームの情報がひとつに</b></li>
+  <li>🏨 連携施設ごとに <b>📇 担当者（直通・⭐主担当）・📝 施設メモ・🤝 面会回数</b> をまとめて管理</li>
+  <li>✅ <b>マイタスク</b>：自分だけのタスク・メモ（期限が来たら朝にBotがお知らせ）</li>
+  <li>🤖 <b>LINE WORKS Bot</b>：外出先のスマホから 今日の予定・施設の電話・タスク・名刺登録 ができる</li>
+  <li>💬 施設情報や患者さんの状況を、自分・地域連携室・スタッフの LINE WORKS へ <b>ボタンで送れる</b></li>
 </ul>
-<div class="mtip">🔐 <b>個人情報のおやくそく</b><br>サーバーに保存されるのは <b>患者IDと進み具合だけ</b>。氏名は院内CSVを読み込んだときに <b>そのタブの中だけ</b>で表示されて、タブを閉じたら消えるよ。メモ欄・予定・掲示板には <b>氏名や病名を書かない</b>でね 🙏</div>
+<div class="mtip">🔐 <b>個人情報のおやくそく</b><br>サーバーに保存されるのは <b>患者ID（暗号化）と進み具合だけ</b>。氏名は院内CSVを読み込んだときに <b>そのタブの中だけ</b>で表示されて、タブを閉じたら消えるよ。メモ欄・予定・掲示板・施設メモ・タスクには <b>氏名や病名を書かない</b>でね 🙏（LINE WORKS には 🆔末尾4桁・病棟・部屋 までしか出ません）</div>
 
 <h2 id="m-login">🔐 ログインと「操作者」</h2>
 <ol>
@@ -1746,14 +2361,15 @@ const MANUAL_HTML = `
   <li>患者ID（ゼロ埋めは自動）・病棟・病室・チーム・主治医・担当を入れる</li>
   <li>💾 <b>保存</b>！ 設定によっては LINE WORKS に通知が飛ぶよ 💬</li>
 </ol>
-<p>📋 ボタンで <b>「病棟・病室・ID・氏名・担当」</b>をまとめてコピーできる。Excelやメールにそのまま貼ってOK。</p>
+<p>🙋 上の「全担当」で <b>⭐ 自分の担当だけ</b> を選ぶと、操作者が担当の患者さんだけになるよ（ボード・一覧・上のタイルの数も）。</p>
+<p>📋 <b>コピー</b> ボタンで <b>「病棟・病室・ID・氏名・担当」</b>をまとめてコピーできる。Excelやメールにそのまま貼ってOK。<br>💬 <b>LINEで送る</b> ボタンで、この患者さんの状況（氏名なし）を自分や地域連携室に送れるよ（下の「💬 LINE WORKSで送る」）。</p>
 
 <h2 id="m-back">🔙 後方支援のながれ</h2>
 <ol>
   <li>🔍 <b>スクリーニング</b>：「📌 今日」ボタンで日付が入る（入院後3日以内）</li>
   <li>🗣️ <b>患者・家族面談</b> と 👥 <b>カンファ</b>：入院後7日以内が目安</li>
   <li>🧭 退院先の方針を決める</li>
-  <li>📠 <b>打診</b>：打診先を選んで「📋 クリップボードから打診票」→ 印刷してFAX → 「✅ 作成済みとして記録」</li>
+  <li>📠 <b>打診</b>：打診先を選んで「📋 クリップボードから打診票」→ 印刷してFAX → 「📠 送信済みとして記録」（打診票を作らずにFAXだけ送ったときもこのボタン）</li>
   <li>📨 回答が来たら ⏳ を ✅可／❌不可 に変える（✅で自動的に「受入決定」へ）</li>
   <li>📅 転院日を入れて「転院・退院日確定」→ 当日が来たら 🏁 済</li>
 </ol>
@@ -1802,7 +2418,9 @@ const MANUAL_HTML = `
 
 <h2 id="m-partner">🏨 連携施設 と 📜 連携ログ</h2>
 <ul>
-  <li>🏨 施設ごとに 紹介・打診・受入・転院・回答までの日数・面会回数 が見える</li>
+  <li>🏨 施設を選ぶと、上に <b>種別・🤝 今年度の面会回数・⭐ 主担当・📍 住所（🗺️ 地図）・☎️ TEL／📠 FAX／📧 メール・📝 施設メモ</b> がコンパクトに並ぶよ</li>
+  <li>施設名の右の <b>💬 LINEで送る</b> で、その施設の電話・住所・担当者・メモを LINE WORKS に送れる（外出前に自分に送っておくと便利📱）</li>
+  <li>🏨 施設ごとに 紹介・打診・受入・転院・回答までの日数・面会回数 が見える。<b>数字をクリック</b>すると、どの患者さん（どの面会）かの内訳が出て、行をクリックするとその患者さんが開くよ</li>
   <li>履歴（タイムライン）は <b>紹介・打診・回答・転院・書類 から自動で作られる</b>よ。手で入れるのは 🤝 <b>面会</b>だけ！</li>
   <li>今年度（4月〜）の面会が3回未満の施設には ⚠️（入退院支援加算のチェック用）</li>
   <li>📜 連携ログ：<b>だれが・いつ・何をしたか</b> が全部残る。Excelにも出せる</li>
@@ -1810,7 +2428,9 @@ const MANUAL_HTML = `
 
 <h2 id="m-card">📇 担当者（名刺）</h2>
 <ul>
-  <li>🏨 連携施設で施設を選ぶと <b>👥 担当者</b> が並ぶよ。<b>➕ 担当者を追加</b> で登録、✏️ で直す</li>
+  <li>🏨 連携施設で施設を選ぶと <b>👥 担当者</b> が並ぶよ。<b>➕ 担当者を追加</b> で登録、✏️ で直す（📞 直通・📱 携帯・✉️ メール（直通））</li>
+  <li>施設の窓口になる人は ✏️ 編集で <b>⭐ 主担当</b> にチェック（施設に1人）。施設情報やBotの先頭に出るよ。住所は ⚙️設定 → 🏨 連携先マスタ の 〒・📍住所 に入れると 🗺️ 地図で開ける</li>
+  <li>施設の詳細の <b>📝 施設メモ</b> は、受け入れ条件・空床の傾向・連絡のコツなどをみんなで共有するメモ。ふだんは3行だけ表示、クリックで全部。✏️ で書ける（Botの施設カードにも先頭が出ます）</li>
   <li>異動・退職した人は <b>消さずに「🔁 異動・退職した」にチェック</b>。前任の人との面会記録も残るからね</li>
   <li>🤝 面会を記録するとき「👤 相手」を選べる → 担当者ごとに「最終面会」が出る</li>
   <li>📄 書類の宛名は「👥 担当者から選ぶ」で一発（医師なら「先生」、それ以外は「様」）</li>
@@ -1818,17 +2438,43 @@ const MANUAL_HTML = `
 </ul>
 <h3>💬 LINE WORKSから名刺を送る</h3>
 <ol>
-  <li>名刺登録Botとの<b>1対1トーク</b>に名刺の写真を送る（1枚ずつ）</li>
+  <li>「地域連携マネージャー」Botとの<b>1対1トーク</b>に名刺の写真を送る（1枚ずつ）</li>
   <li>AIが文字を読み取って「🏨 施設・👤 氏名…」を返してくる → 合ってたら <b>✅ この内容で登録</b></li>
   <li>続けて <b>🤝 面会を記録する</b> を押せば、今日の面会として記録される（加算の面会回数にも入る）</li>
 </ol>
 <div class="mtip">🔍 AIの読み取りは<b>まちがえることがある</b>よ。読めなかったときや施設が見つからないときは <b>📥 名刺の仮登録</b> に入るので、院内PCで写真を見ながら直して「✅ 確定」してね。</div>
 
-<h2 id="m-line">💬 LINE WORKS</h2>
+<h2 id="m-task">✅ マイタスク</h2>
 <ul>
-  <li>💬 <b>LINE送信</b>：地域連携室・各病棟・各チームのグループに「いまの状況まとめ」を送れる（本文に氏名は入らないよ）</li>
-  <li>保存や打診などのタイミングで自動通知も（⚙️設定でON/OFF・送り先を選べる）</li>
-  <li>🤖 LINE WORKSの設定（環境変数）が入るまでは「送ったことにする」練習モードだよ</li>
+  <li>上の <b>✅ マイタスク</b> から、<b>自分だけ</b>のタスク・メモを登録できるよ（ほかの人には見えません🔒）。赤い数字は「今日まで」の件数</li>
+  <li>内容を書いて <b>Enter</b> か ➕。期限は 📌今日／🌅明日／🗓️1週間後 のボタンか日付で。📅 期限を空にすると <b>📝 メモ</b> 扱い</li>
+  <li>⬜ を押すと完了 🎉、⏭️ で明日へ、✏️ で内容・期限・メモを直す、🔍 で検索、「完了も表示」で終わったものも見られる</li>
+  <li>LINE WORKS のBotから登録したものには 💬 マークが付くよ（3分ごとに自動で取り込み）</li>
+  <li>⚠️ <b>患者さんの氏名は書かない</b>でね（🆔末尾4桁・病棟まで）。内容は暗号化して保存しています</li>
+</ul>
+
+<h2 id="m-bot">🤖 LINE WORKS Bot（外出先から）</h2>
+<p>「💓 地域連携マネージャー」Botとの<b>1対1トーク</b>で使うよ。<b>なにか話しかける</b>とメニューが出るので、ボタンを押すだけ🌸</p>
+<div class="mtip">🔰 <b>はじめて使うとき</b>：Botに話しかけると「未登録です」と <b>あなたのユーザーID</b> が返ってくるので、それを管理者に伝えてね。⚙️設定 → 👥 ユーザー の「LINE WORKS ユーザーID」に入れてもらえば使えるようになるよ</div>
+<table class="mtbl">
+  <tr><th>メニュー</th><th>できること</th></tr>
+  <tr><td>🏥 今日のみんなの予定</td><td>入院・手術・受診・転院・期限・面会・共有予定（患者さんは 病棟・部屋・🆔末尾4桁）。関係する施設は下に <b>📞 連絡先カード</b>が出て、そのまま電話できる</td></tr>
+  <tr><td>🙋‍♀️ 今日の自分の予定</td><td>自分が担当の案件・自分の面会・自分が入れた予定・今日までのタスク。連絡先カードも出るよ</td></tr>
+  <tr><td>✅ マイタスク</td><td>番号つきの一覧。「完了 1」「延期 1」（明日へ）「削除 1」と送ると操作できる</td></tr>
+  <tr><td>📝 タスク・メモを登録</td><td>次に送った文字がタスクになる。「今日」「明日」「12/28」「金曜」「来週」「3日後」から書くと期限になる</td></tr>
+  <tr><td>🔍 施設を調べる</td><td>施設名・略称・担当者名・住所の一部（ひらがなOK）で探せる。施設ごとのカードに 🗺️ 地図・☎️ 代表・担当者の 📞 直通／📱 携帯／✉️ メール が並んで、<b>タップで電話・地図・メール</b>が開く（⭐主担当が先頭、📝施設メモの先頭も出る）</td></tr>
+  <tr><td>📇 名刺を登録</td><td>名刺の写真を送るだけ（上の「📇 担当者（名刺）」を見てね）</td></tr>
+</table>
+<div class="mtip">💡 メニューを開かなくても「<b>タスク 明日 けやきに電話</b>」「<b>メモ 年明けに見学の件</b>」「<b>施設 さくら</b>」「<b>予定</b>」「<b>メニュー</b>」と送ればすぐ動くよ。<br>☀️ 朝8時ごろ、今日までのタスクがある人にはBotからお知らせが届きます</div>
+
+<h2 id="m-line">💬 LINE WORKSで送る</h2>
+<ul>
+  <li>上の <b>💬 LINE送信</b>：🙋 自分・👥 地域連携室グループ・👩‍💼 地域連携スタッフ（個人宛て）・🏥 各病棟・🦴 各チームのグループに、<b>📊 現状サマリー</b>（宛先ごとに自動作成）か <b>✏️ 自由入力</b>を送れる</li>
+  <li>🏨 施設の詳細と、患者さんの画面の <b>💬 LINEで送る</b>：施設情報（電話・住所・地図・担当者・メモ）や患者さんの状況（🆔末尾4桁・病棟・ステータス・打診・期限）を送れる。最初から「自分」と「地域連携室」にチェック。<b>💬 ひとこと</b>を書くと上に付くよ</li>
+  <li>本文の先頭には必ず「📨 〇〇さんより」が付くので、誰からか分かる</li>
+  <li>グループや人に送ると、自分のLINE WORKSに <b>✅ LINE送信しました</b>（宛先と内容の先頭）の控えが届く。画面にも「送れた宛先／送れなかった宛先」が出るよ</li>
+  <li>保存や打診などのタイミングで <b>🤖 自動通知</b>も（⚙️設定 → 💬 LINE通知 でON/OFF・送り先を選べる）</li>
+  <li>送信はすべて 📜 連携ログに残る。本文に患者さんの氏名は入らないよ</li>
 </ul>
 
 <h2 id="m-excel">📥 Excel出力</h2>
@@ -1839,13 +2485,15 @@ const MANUAL_HTML = `
   <tr><th>メニュー</th><th>できること</th></tr>
   <tr><td>🏥 自院・期限</td><td>病院名・TEL・FAX・メール・住所（書類に印字）、期限の日数</td></tr>
   <tr><td>🏷️ マスタ</td><td>病棟・チーム（LINE WORKSグループID付き）、職種・退院先・種別・予定タイトル</td></tr>
-  <tr><td>👥 ユーザー / 🏨 連携先</td><td>職員と連携施設の一覧</td></tr>
+  <tr><td>👥 ユーザー</td><td>職員の一覧。職種・直通番号（書類に印字）・<b>LINE WORKS ユーザーID</b>（Bot・個人宛て送信・控えに必要）</td></tr>
+  <tr><td>🏨 連携先</td><td>施設名・略称・種別・TEL・FAX・代表メール・〒・住所・窓口メモ（担当者はトップの 🏨 連携施設 で登録）</td></tr>
   <tr><td>🔐 ログインアカウント</td><td>職員のID・パスワードの発行、停止、パスワード変更</td></tr>
   <tr><td>💬 LINE通知</td><td>アクションごとの通知ON/OFF・送り先、現状プッシュ</td></tr>
+  <tr><td>🔑 環境変数</td><td>LINE WORKS（Bot）・名刺の読み取り（AI）・📮キュー・画像保存（R2）などの設定状態の確認、🔌 接続テスト</td></tr>
   <tr><td>📄 書類テンプレート</td><td>項目名と medimo の見出しの対応（「経過|現病歴」みたいに｜区切り）</td></tr>
   <tr><td>💾 バックアップ</td><td>毎週の自動バックアップ（曜日・時刻・世代数）、今すぐ保存、ダウンロード、復元</td></tr>
 </table>
-<div class="mtip">💾 自動バックアップには、Workers の <b>トリガー → Cron に「0 * * * *」</b>（毎時）の登録が必要。毎時起きて、設定の曜日・時刻のときだけ保存するしくみだよ。</div>
+<div class="mtip">💾 自動バックアップと ☀️ 朝のタスクお知らせには、Workers の <b>トリガー → Cron に「0 * * * *」</b>（毎時）の登録が必要。毎時起きて、設定の時刻のときだけ動くしくみだよ。</div>
 
 <h2 id="m-faq">🆘 こまったとき</h2>
 <dl>
@@ -1853,6 +2501,11 @@ const MANUAL_HTML = `
   <dt>🔒 氏名が出ない</dt><dd>📂 氏名CSV を読み込んでね（タブを閉じると消えるのは仕様だよ）。</dd>
   <dt>📋 クリップボードが読めない</dt><dd>ブラウザの許可を「許可」に。ダメなら左の欄に Ctrl+V で貼って「🔄 振り分け直す」。</dd>
   <dt>🖨️ 印刷画面が出ない</dt><dd>ポップアップがブロックされてるかも。アドレスバー右のアイコンから許可してね。</dd>
+  <dt>🤖 Botが「未登録です」と言う</dt><dd>返ってきたユーザーIDを管理者に伝えて、ユーザーマスタに登録してもらってね。</dd>
+  <dt>🤖 Botのボタンを押しても反応がない</dt><dd>「メニュー」と送ってみてね。それでもだめなら情報システム課へ（ログで原因が分かります）。</dd>
+  <dt>📇 名刺が仮登録のままになる</dt><dd>AIが読めなかったか、施設マスタに無い施設かも。院内PCの 📥 名刺の仮登録 で直して確定してね。施設が無ければ先に連携先マスタへ追加。</dd>
+  <dt>📞 電話ボタンを押すとページが開く</dt><dd>LINE WORKSの都合で、中継ページを通して電話アプリを開いています。ピンクのボタンを押せばかかるよ。</dd>
+  <dt>📩 「送信しました」の控えが来ない</dt><dd>ユーザーマスタに自分の LINE WORKS ユーザーIDが入っているか確認してね（宛先に自分を入れたときは控えは来ません）。</dd>
   <dt>🤔 その他</dt><dd>情報システム課まで気軽にどうぞ〜 ☕</dd>
 </dl>
 <p class="mend">💓 みんなの「調整おつかれさま」が、ちょっとでも減りますように 📒</p>
@@ -2054,6 +2707,33 @@ details.moved{margin-top:8px}details.moved summary{cursor:pointer;font-size:12px
 .noimg.sm{height:60px;width:90px;font-size:22px}
 .ctf2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .ocrhint{margin-left:6px;font-size:11px;background:#fdf2f8;color:#be185d;border-radius:6px;padding:0 5px;cursor:pointer;text-decoration:none}
+.mainc{margin-right:3px}
+.pnum{border:1px solid transparent;background:none;font:inherit;cursor:pointer;padding:2px 8px;border-radius:8px;color:inherit}
+.pnum:hover{background:#fce7f3;border-color:#f9a8d4}.pnum.warn{color:#c2410c;font-weight:700}
+.pdtbl td{vertical-align:middle}.pdrow{cursor:pointer}.pdrow:hover{background:#fdf2f8}
+.pdst{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;border:1px solid var(--sc);color:var(--sc);white-space:nowrap}
+select.mine{border-color:#ec4899;background:#fdf2f8;font-weight:700}
+.ctdi{white-space:nowrap;margin-right:10px;display:inline-block}
+.pinfo{display:flex;flex-direction:column;gap:4px;font-size:13px;margin-bottom:10px}
+.prow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.prow.sm{font-size:12px;color:#475569}
+.pmeet{margin-left:auto;display:flex;align-items:center;gap:6px}.pmeet .meetbar{width:90px;margin:0;display:inline-block}.pmeet .meetbar span{display:block;height:100%;background:linear-gradient(90deg,#f472b6,#10b981)}
+.pmemo{border:1px dashed #f9a8d4;border-radius:8px;padding:6px 8px;background:#fffafd}
+.pmhead{display:flex;align-items:center;gap:6px;font-weight:600;color:#be185d;font-size:12px}
+.pmbody{white-space:pre-wrap;font-size:12.5px;color:#334155;cursor:pointer;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}
+.pmemo.open .pmbody{display:block;-webkit-line-clamp:unset}
+.pmemo.edit textarea{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #f9a8d4;border-radius:6px;font:inherit;font-size:13px}
+.pmbtns{display:flex;gap:6px;margin-top:4px}
+.tkbadge{background:#ef4444;color:#fff;border-radius:999px;font-size:11px;padding:0 6px;margin-left:2px;font-weight:700}
+.tkadd{display:flex;gap:6px;align-items:center}.tkadd #tkTitle{flex:1;padding:8px 10px;border:1px solid #c4b5fd;border-radius:8px;font-size:14px}
+.tkline{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0 4px}
+.tkg h4{margin:12px 0 6px;color:#6d28d9;font-size:13px}
+.tkr{display:flex;gap:8px;align-items:flex-start;border:1px solid #ede9fe;border-radius:10px;padding:8px 10px;margin-bottom:6px;background:#fff}
+.tkr.over{border-color:#fecaca;background:#fff7f7}.tkr.today{border-color:#fbcfe8;background:#fdf2f8}.tkr.done{opacity:.6}.tkr.done .tkt{text-decoration:line-through}
+.tkr.edit{flex-direction:column;align-items:stretch;border-color:#c4b5fd}.tkr.edit input,.tkr.edit textarea{padding:6px 8px;border:1px solid #ddd;border-radius:6px;font:inherit}
+.tkeline{display:flex;gap:8px;align-items:center}
+.tkchk{border:none;background:none;font-size:20px;cursor:pointer;line-height:1;padding:0}
+.tkbody{flex:1;min-width:0}.tkt{font-weight:600;word-break:break-all}.tkmemo{font-size:12px;color:#555;white-space:pre-wrap;margin-top:2px}
+.tkacts{display:flex;gap:4px;flex-shrink:0}.tksrc{font-size:12px}
 .inbox{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
 .inb{display:flex;gap:10px;border:1px solid #fbcfe8;border-radius:10px;padding:8px;cursor:pointer;background:#fff}.inb:hover{background:#fdf2f8}
 .inb img{width:110px;height:68px;object-fit:cover;border-radius:6px;border:1px solid #e5e7eb}
@@ -2194,7 +2874,7 @@ function clientApp() {
   const clone = (o) => JSON.parse(JSON.stringify(o));
 
   const S = {
-    config: null, cases: [], meets: [], logs: [], contacts: [], cards: { r2: false, ai: false }, ct: null, inbox: false, persist: false, idDigits: 8, lw: { ready: false, mswChannel: false }, names: new Map(),
+    config: null, cases: [], meets: [], logs: [], contacts: [], cards: { r2: false, ai: false }, ct: null, inbox: false, tasks: [], tk: null, revTasks: undefined, pdrill: null, pmemos: {}, pmEdit: '', pmOpen: {}, persist: false, idDigits: 8, lw: { ready: false, mswChannel: false }, names: new Map(),
     tab: 'back', view: 'board', filter: { ward: '', team: '', assignee: '', q: '', showDone: false, special: '' },
     me: lsGet('renkei_me'), stab: 'hospital', tplSel: 0,
     draft: null, draftNew: false, handoffFrom: '', touch: [], newInqPartner: '', doc: null, line: null, envList: null,
@@ -2273,10 +2953,11 @@ function clientApp() {
   async function load() {
     const j = await (await fetch('/api/state')).json();
     S.config = j.config; S.cases = j.cases; S.meets = j.meets; S.logs = j.logs; S.board = j.board || []; S.calShared = j.cal || [];
-    S.contacts = j.contacts || []; S.revContacts = j.revContacts || 0; S.cards = j.cards || S.cards;
+    S.contacts = j.contacts || []; S.revContacts = j.revContacts || 0; S.cards = j.cards || S.cards; S.pmemos = j.pmemos || {};
     S.persist = j.persist; S.idDigits = j.idDigits || 8; S.lw = j.lw || S.lw; S.auth = j.auth || S.auth; S.kvLegacy = !!j.kvLegacy;
     S.serverAt = j.serverAt || ''; S.epoch = j.epoch || ''; S.revCases = j.revCases || 0; S.revBoard = j.revBoard || 0; S.archCount = j.archCount || 0; S.archLoaded = false;
     if (S.auth.userId) S.me = S.auth.userId; // 個人アカウントなら操作者は自動で決まる
+    loadMyTasks().then(updateTaskBtn); // ✅ マイタスク（バッジ用）
     S.cal.ym = S.cal.ym || todayStr().slice(0, 7); S.cal.sel = S.cal.sel || todayStr();
     S.accounts = null; S.bk = null;
     if (!S.persist) {
@@ -2284,7 +2965,7 @@ function clientApp() {
         const ls = JSON.parse(localStorage.getItem('renkei_demo_v2') || 'null');
         if (ls) {
           S.cases = ls.cases || S.cases; S.config = ls.config || S.config; S.meets = ls.meets || S.meets; S.logs = ls.logs || S.logs;
-          S.board = ls.board || S.board; S.calShared = ls.cal || S.calShared; S.contacts = ls.contacts || S.contacts;
+          S.board = ls.board || S.board; S.calShared = ls.cal || S.calShared; S.contacts = ls.contacts || S.contacts; S.pmemos = ls.pmemos || {};
         }
       } catch (e) {}
     }
@@ -2294,7 +2975,7 @@ function clientApp() {
     route();
   }
   function saveLocal() {
-    try { localStorage.setItem('renkei_demo_v2', JSON.stringify({ cases: S.cases, config: S.config, meets: S.meets, logs: S.logs.slice(0, 1000), board: S.board, cal: S.calShared, contacts: S.contacts })); } catch (e) {}
+    try { localStorage.setItem('renkei_demo_v2', JSON.stringify({ cases: S.cases, config: S.config, meets: S.meets, logs: S.logs.slice(0, 1000), board: S.board, cal: S.calShared, contacts: S.contacts, pmemos: S.pmemos })); } catch (e) {}
   }
   // 案件は1件ずつ保存（_v=版番号。ほかの人が先に更新していたら409で止まる）
   async function saveCase(c) {
@@ -2363,6 +3044,8 @@ function clientApp() {
   // ---- LINE WORKS（デモ） ----
   function resolveDest(target, c) {
     if (target === 'msw_group' || target === 'msw') return { label: '👥 地域連携室', useMswEnv: true, ok: S.lw.mswChannel };
+    if (target === 'me') { const u = user(S.me); return { label: '🙋 自分（' + (u ? u.name : '操作者未選択') + '）', userId: u ? u.lwUserId : '', ok: !!(u && u.lwUserId) }; }
+    if (target.startsWith('user:')) { const u = user(target.slice(5)); return { label: '👩‍💼 ' + (u ? u.name : '？'), userId: u ? u.lwUserId : '', ok: !!(u && u.lwUserId) }; }
     if (target === 'ward' || target.startsWith('ward:')) {
       const n = target === 'ward' ? (c && c.ward) || '' : target.slice(5);
       const w = S.config.wards.find((x) => x.name === n);
@@ -2379,16 +3062,21 @@ function clientApp() {
     }
     return { label: target, ok: false };
   }
-  async function sendLine(dests, kindLabel, c) {
+  async function sendLine(dests, kindLabel, c, opt = {}) {
     let res = { ready: false, results: [] };
     try {
-      const r = await fetch('/api/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: dests }) });
+      const r = await fetch('/api/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: dests, from: S.me, auto: !!opt.auto }) });
       res = await r.json();
     } catch (e) {}
-    for (const d of dests) {
-      toast(`💬 LINE WORKS（デモ）→ ${esc(d.label)} ${d.ok ? '' : '<small>⚠️ グループID未登録</small>'}<br><small>${esc(d.text).replace(/\n/g, '<br>')}</small>`, 'line', 6000);
+    const R = res.results || [];
+    if (!res.ready) {
+      for (const d of dests) toast(`💬 LINE WORKS（デモ）→ ${esc(d.label)} ${d.ok ? '' : '<small>⚠️ ID未登録</small>'}<br><small>${esc(d.text).replace(/\n/g, '<br>')}</small>`, 'line', 6000);
+    } else {
+      const ok = R.filter((x) => x.sent), ng = R.filter((x) => !x.sent);
+      toast(`💬 LINE送信 ${ok.length ? '✅ ' + esc(ok.map((x) => x.label).join('、')) : ''}${ng.length ? `<br>⚠️ 送れなかった：${esc(ng.map((x) => x.label + '（' + (x.reason || '') + '）').join('、'))}` : ''}`
+        + (res.self && res.self.sent ? '<br><small>📩 自分のLINE WORKSに「送信しました」の控えを送りました</small>' : res.self && res.self.reason && !opt.auto ? `<br><small>ℹ️ 控えは送れませんでした（${esc(res.self.reason)}）</small>` : ''), ng.length ? 'err' : 'ok', 6000);
     }
-    audit('💬 LINE送信', c || null, `${kindLabel} → ${dests.map((d) => d.label).join('、')}`);
+    audit('💬 LINE送信', c || null, `${kindLabel} → ${dests.map((d) => d.label).join('、')}${res.ready ? `（送信 ${R.filter((x) => x.sent).length}/${R.length}）` : '（デモ）'}`);
     return res;
   }
   async function notify(action, c, text) {
@@ -2397,7 +3085,7 @@ function clientApp() {
     if (!a || !a.enabled) return; // OFFのアクションは何もしない
     const d = resolveDest(a.to, c);
     const msg = `${c ? `[🆔${tail(c.pid)}${c.ward ? ' ' + c.ward : ''}] ` : ''}${text}`; // 氏名は入れない
-    await sendLine([{ ...d, text: msg }], label, c);
+    await sendLine([{ ...d, text: msg }], label, c, { auto: true });
   }
 
   // ---- アラート判定 ----
@@ -2483,7 +3171,7 @@ function clientApp() {
       .filter((c) => f.showDone || c.status !== doneKey(c.kind))
       .filter((c) => !f.ward || c.ward === f.ward)
       .filter((c) => !f.team || c.team === f.team)
-      .filter((c) => !f.assignee || c.assignee === f.assignee)
+      .filter((c) => !f.assignee || c.assignee === (f.assignee === '@me' ? S.me : f.assignee)) // 🙋 @me＝操作者の担当だけ
       .filter((c) => !q || c.pid.includes(q) || (nameOf(c.pid) || '').includes(q) || (c.room || '').includes(q))
       .map((c) => { const A = alertsOf(c); return { c, A, sev: sevOf(A) }; })
       .sort((a, b) => b.sev - a.sev || String(a.c.admit || a.c.referral).localeCompare(String(b.c.admit || b.c.referral)));
@@ -2504,6 +3192,7 @@ function clientApp() {
       <button class="hbtn" data-act="csv-sample" title="デモ用の架空氏名CSVをダウンロード">🧪</button>
       <span class="me ${S.me ? '' : 'none'}" title="${S.auth.userId ? 'ログインIDに紐づいているので固定です' : '共用IDのときは自分を選んでね'}">👤 操作者<select data-me ${S.auth.userId ? 'disabled' : ''}><option value="">（選択）</option>${opt(S.config.users, S.me, (u) => `${u.name}（${u.role}）`, (u) => u.id)}</select></span>
       ${S.auth.mode === 'basic' ? `<span class="chipH auth">🔐 ${esc(S.auth.login)}${isAdmin() ? '（👑管理者）' : ''}</span>` : '<span class="chipH local" title="ADMIN_PASSWORD 未設定">🔓 ログイン無し</span>'}
+      ${taskBtnHtml()}
       <button class="hbtn" data-act="man-open">📘 マニュアル</button>
       ${isSet ? '<a class="hbtn" href="#">🏠 ボードへ</a>' : '<a class="hbtn" href="#settings">⚙️ 設定</a>'}
       ${S.auth.mode === 'basic' ? '<a class="hbtn" href="/logout" title="ログアウト">🚪</a>' : ''}
@@ -2548,7 +3237,7 @@ function clientApp() {
     return `<div class="tbar filters">
         ${S.tab === 'back' ? `<select data-filter="ward"><option value="">🏥 全病棟</option>${opt(wardNames(), f.ward)}</select>` : ''}
         <select data-filter="team"><option value="">🦴 全チーム</option>${opt(teamNames(), f.team)}</select>
-        <select data-filter="assignee"><option value="">🙋 全担当</option>${opt(staff, f.assignee, (u) => u.name, (u) => u.id)}</select>
+        <select data-filter="assignee" class="${f.assignee === '@me' ? 'mine' : ''}"><option value="">🙋 全担当</option><option value="@me" ${f.assignee === '@me' ? 'selected' : ''}>⭐ 自分の担当だけ${S.me ? '（' + esc(userName(S.me)) + '）' : ''}</option>${opt(staff, f.assignee, (u) => u.name, (u) => u.id)}</select>
         <input type="search" data-filter="q" placeholder="🔎 ID・氏名・病室" value="${esc(f.q)}">
         <label class="note"><input type="checkbox" data-filter="showDone" ${f.showDone ? 'checked' : ''}> 🏁 完了も表示</label>
         ${S.persist && S.archCount ? `<button class="sbtn sm" data-act="arch-load" ${S.archLoaded ? 'disabled' : ''} title="完了から${esc(S.config.archiveDays || 365)}日たった案件">🗄️ ${S.archLoaded ? 'アーカイブ読込済' : `アーカイブ（${S.archCount}件）を読み込む`}</button>` : ''}
@@ -2679,7 +3368,7 @@ function clientApp() {
     return { refs, inqs, ok, ng, wait, transfers, avg, meets, docs };
   }
   // ===== 📇 担当者（名刺）ここから =====
-  const contactsOf = (pid, st = 'active') => S.contacts.filter((c) => c.partner === pid && (!st || c.status === st));
+  const contactsOf = (pid, st = 'active') => S.contacts.filter((c) => c.partner === pid && (!st || c.status === st)).sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0));
   const pendingCards = () => S.contacts.filter((c) => c.status === 'pending');
   const contactName = (id) => { const c = S.contacts.find((x) => x.id === id); return c ? c.name : ''; };
   const contactLabel = (c) => [c.dept, c.title].filter(Boolean).join(' ');
@@ -2694,9 +3383,9 @@ function clientApp() {
   function contactCardHtml(c) {
     const lm = lastMeetWith(c.id);
     return `<div class="ctc ${c.status}">
-      <div class="ctn"><b>${esc(c.name || '（氏名なし）')}</b>${c.kana ? `<small>${esc(c.kana)}</small>` : ''}${c.status === 'moved' ? '<span class="mv">🔁 異動・退職</span>' : ''}</div>
+      <div class="ctn">${c.main && c.status === 'active' ? '<span class="mainc" title="主担当">⭐</span>' : ''}<b>${esc(c.name || '（氏名なし）')}</b>${c.kana ? `<small>${esc(c.kana)}</small>` : ''}${c.status === 'moved' ? '<span class="mv">🔁 異動・退職</span>' : ''}</div>
       ${contactLabel(c) ? `<div class="note">🏷️ ${esc(contactLabel(c))}</div>` : ''}
-      <div class="ctd">${c.direct ? `📞 直通 ${esc(c.direct)}　` : ''}${c.tel ? `☎️ ${esc(c.tel)}　` : ''}${c.mobile ? `📱 ${esc(c.mobile)}　` : ''}${c.email ? `✉️ ${esc(c.email)}` : ''}</div>
+      <div class="ctd">${[c.direct ? `📞 直通 ${esc(c.direct)}` : '', c.tel && c.tel !== (partner(c.partner) || {}).tel ? `☎️ ${esc(c.tel)}` : '', c.mobile ? `📱 ${esc(c.mobile)}` : '', c.email ? `✉️ ${esc(c.email)}` : ''].filter(Boolean).map((x) => `<span class="ctdi">${x}</span>`).join('')}</div>
       <div class="ctf"><span class="note">${lm ? '🤝 最終面会 ' + fmtFull(lm) : '🤝 面会記録なし'}</span><span class="spacer"></span>
         ${c.image ? `<button class="sbtn sm" data-act="ct-img" data-k="${esc(c.id)}">🖼️ 名刺</button>` : ''}
         <button class="sbtn sm" data-act="ct-edit" data-k="${esc(c.id)}">✏️ 編集</button></div></div>`;
@@ -2708,6 +3397,7 @@ function clientApp() {
         if (!c.id) { c.id = 'k' + Date.now().toString(36); c.createdAt = new Date().toISOString(); c.createdBy = S.me; c.source = c.source || 'web'; }
         c.updatedAt = new Date().toISOString(); c.updatedBy = S.me;
         const i = S.contacts.findIndex((x) => x.id === c.id);
+        if (c.main) S.contacts.forEach((x) => { if (x.partner === c.partner && x.id !== c.id) x.main = 0; });
         if (i >= 0) S.contacts[i] = { ...S.contacts[i], ...c }; else S.contacts.push(c);
       } else if (body.op === 'del') { S.contacts = S.contacts.filter((x) => x.id !== body.id); S.meets.forEach((m) => { if (m.contact === body.id) m.contact = ''; }); }
       else if (body.op === 'import') body.list.forEach((c, i) => S.contacts.push({ ...c, id: 'k' + Date.now().toString(36) + i, status: c.partner ? c.status || 'active' : 'pending', source: 'import', createdAt: new Date().toISOString(), createdBy: S.me }));
@@ -2721,7 +3411,7 @@ function clientApp() {
   }
   const CT_FIELDS = [
     ['name', '👤 氏名', '例：田中 美和'], ['kana', '🔤 ふりがな', 'たなか みわ'], ['dept', '🏢 部署', '医療福祉相談室'], ['title', '🏷️ 役職・職種', 'MSW（社会福祉士）'],
-    ['tel', '☎️ 代表電話', ''], ['direct', '📞 直通', ''], ['mobile', '📱 携帯', ''], ['fax', '📠 FAX', ''], ['email', '✉️ メール', ''],
+    ['tel', '☎️ 代表電話', ''], ['direct', '📞 直通', ''], ['mobile', '📱 携帯', ''], ['fax', '📠 FAX', ''], ['email', '✉️ メール（直通）', ''],
   ];
   function openContact(id, partner) {
     const c = id ? S.contacts.find((x) => x.id === id) : null;
@@ -2755,6 +3445,7 @@ function clientApp() {
             ${!c.partner && c.org ? '<p class="note">⚠️ 施設マスタに無い施設なら、⚙️設定 → 🏷️マスタ で先に施設を追加してね</p>' : ''}</div>
           <div class="ctf2">${CT_FIELDS.map(field).join('')}</div>
           <div class="fld"><label>📝 メモ</label><textarea data-ct="memo" style="min-height:44px">${esc(c.memo || '')}</textarea></div>
+          ${c.status !== 'pending' ? `<label class="note"><input type="checkbox" data-ct-main ${c.main ? 'checked' : ''} ${c.status === 'moved' ? 'disabled' : ''}> ⭐ 主担当（この施設の窓口。Botや施設情報の先頭に出ます。施設に1人）</label><br>` : ''}
           ${c.status !== 'pending' ? `<label class="note"><input type="checkbox" data-ct-moved ${c.status === 'moved' ? 'checked' : ''}> 🔁 異動・退職した（消さずに履歴として残す）</label>` : ''}
           <p class="note">💡 名刺は業務上の連絡先として保存します（患者さんの情報は入れないでね）</p>
         </div></div></div>
@@ -2776,6 +3467,110 @@ function clientApp() {
           : '<div class="empty">✨ 仮登録はありません</div>'}
       </div></div></div>`;
   }
+  // ---- ✅ マイタスク（個人用）ここから ----
+  // 自分だけのタスク・メモ。期限が空ならメモ。LINE WORKSのBotからも登録・完了できる
+  const taskLsKey = () => 'renkei_tasks_' + (S.me || 'anon');
+  async function loadMyTasks() {
+    if (!S.me) { S.tasks = []; return; }
+    if (!S.persist) { try { S.tasks = JSON.parse(localStorage.getItem(taskLsKey()) || '[]'); } catch (e) { S.tasks = []; } return; }
+    try { const r = await fetch('/api/tasks?me=' + encodeURIComponent(S.me)); if (r.ok) S.tasks = await r.json(); } catch (e) {}
+  }
+  async function taskOp(body) {
+    if (!S.persist) {
+      const L = S.tasks.slice();
+      if (body.op === 'save') {
+        const t = { ...body.task }; const now = new Date().toISOString();
+        const i = t.id ? L.findIndex((x) => x.id === t.id) : -1;
+        if (i >= 0) {
+          const o = L[i];
+          L[i] = { ...o, ...t, done: t.done === undefined ? o.done : t.done ? o.done || now : '', updatedAt: now };
+        } else L.push({ id: 't' + Date.now().toString(36), title: t.title, memo: t.memo || '', due: t.due || '', done: '', createdAt: now, updatedAt: now, source: 'web' });
+      } else if (body.op === 'del') L.splice(L.findIndex((x) => x.id === body.id), 1);
+      S.tasks = L;
+      try { localStorage.setItem(taskLsKey(), JSON.stringify(L)); } catch (e) {}
+      return { ok: true };
+    }
+    const r = await fetch('/api/tasks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, me: S.me }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) { toast('❌ ' + esc(j.error || '保存に失敗'), 'err'); return null; }
+    S.tasks = j.list || S.tasks;
+    return j;
+  }
+  const taskDueCount = () => { const t = todayStr(); return (S.tasks || []).filter((x) => !x.done && x.due && x.due <= t).length; };
+  function taskBtnHtml() {
+    const n = taskDueCount();
+    return `<button class="hbtn" id="taskBtn" data-act="tk-open" title="自分だけのタスク・メモ（今日までの件数）">✅ マイタスク${n ? `<span class="tkbadge">${n}</span>` : ''}</button>`;
+  }
+  function updateTaskBtn() { const b = $('#taskBtn'); if (b) b.outerHTML = taskBtnHtml(); }
+  const mdw = (ds) => (ds ? `${Number(ds.slice(5, 7))}/${Number(ds.slice(8, 10))}(${'日月火水木金土'[new Date(ds + 'T00:00:00Z').getUTCDay()]})` : '');
+  function taskRowHtml(x) {
+    const X = S.tk;
+    if (X.edit === x.id) {
+      return `<div class="tkr edit">
+        <input id="tkeTitle" value="${esc(x.title)}" maxlength="300">
+        <div class="tkeline"><label>📅 期限 <input type="date" id="tkeDue" value="${esc(x.due)}"></label><span class="note">空にするとメモ扱い</span></div>
+        <textarea id="tkeMemo" rows="2" placeholder="📝 メモ（任意）">${esc(x.memo || '')}</textarea>
+        <div class="tkeline"><span class="spacer"></span><button class="sbtn" data-act="tk-cancel">キャンセル</button><button class="sbtn pink" data-act="tk-save" data-k="${esc(x.id)}">💾 保存</button></div></div>`;
+    }
+    const t = todayStr();
+    const cls = x.done ? 'done' : x.due && x.due < t ? 'over' : x.due === t ? 'today' : '';
+    return `<div class="tkr ${cls}">
+      <button class="tkchk" data-act="tk-done" data-k="${esc(x.id)}" title="${x.done ? '未完了に戻す' : '完了にする'}">${x.done ? '✅' : '⬜'}</button>
+      <div class="tkbody"><div class="tkt">${esc(x.title)}${x.source === 'lw' ? ' <span class="tksrc" title="LINE WORKSから登録">💬</span>' : ''}</div>
+        <div class="note">${x.due ? `📅 ${mdw(x.due)}${cls === 'over' ? ' ⚠️期限切れ' : cls === 'today' ? ' 📌今日' : ''}` : '📝 メモ'}${x.done ? `　✔️ ${fmtFull(x.done.slice(0, 10))} 完了` : ''}</div>
+        ${x.memo ? `<div class="tkmemo">${esc(x.memo)}</div>` : ''}</div>
+      <div class="tkacts">${x.done ? '' : `<button class="sbtn sm" data-act="tk-snooze" data-k="${esc(x.id)}" title="期限を明日にする">⏭️ 明日</button>`}
+        <button class="sbtn sm" data-act="tk-edit" data-k="${esc(x.id)}">✏️</button><button class="sbtn sm" data-act="tk-del" data-k="${esc(x.id)}">🗑️</button></div></div>`;
+  }
+  function taskListHtml() {
+    const X = S.tk;
+    const t = todayStr();
+    const q = String(X.q || '').trim().toLowerCase();
+    const hit = (x) => !q || (x.title + ' ' + (x.memo || '')).toLowerCase().includes(q);
+    const all = (S.tasks || []).filter(hit);
+    const open = all.filter((x) => !x.done);
+    const groups = [
+      ['⚠️ 期限切れ', open.filter((x) => x.due && x.due < t)],
+      ['📌 今日', open.filter((x) => x.due === t)],
+      ['🗓️ これから', open.filter((x) => x.due > t)],
+      ['📝 メモ（期限なし）', open.filter((x) => !x.due)],
+    ];
+    if (X.showDone) groups.push(['✔️ 完了', all.filter((x) => x.done).sort((a, b) => b.done.localeCompare(a.done)).slice(0, 100)]);
+    const body = groups.filter(([, xs]) => xs.length).map(([label, xs]) => `<div class="tkg"><h4>${label}（${xs.length}）</h4>${xs.map(taskRowHtml).join('')}</div>`).join('');
+    return body || `<div class="empty">${q ? '🔍 見つかりませんでした' : '🎉 いまは何もありません✨'}</div>`;
+  }
+  function taskModal() {
+    const X = S.tk;
+    const t = todayStr();
+    const chip = (label, v) => `<button class="sbtn sm" data-act="tk-due" data-k="${v}">${label}</button>`;
+    $('#modal').innerHTML = `<div class="back" data-act="tk-close-bg"><div class="box" style="--c:#8b5cf6">
+      <div class="head"><h2>✅ マイタスク <span class="note">🔒 ${esc(userName(S.me))}さん専用</span></h2><button class="sbtn" data-act="tk-close">✖ 閉じる</button></div>
+      <div class="body">
+        <div class="tkadd">
+          <input id="tkTitle" placeholder="✏️ 例）けやき 山本さんに電話　（Enterで追加）" maxlength="300">
+          <input type="date" id="tkDue" value="${esc(X.newDue || '')}">
+          <button class="sbtn pink" data-act="tk-add">➕ 追加</button>
+        </div>
+        <div class="tkline">${chip('📌 今日', t)}${chip('🌅 明日', addD(t, 1))}${chip('🗓️ 1週間後', addD(t, 7))}${chip('📝 期限なし', '')}
+          <span class="spacer"></span><input id="tkQ" placeholder="🔍 さがす" value="${esc(X.q || '')}" style="width:160px">
+          <label class="note"><input type="checkbox" data-act="tk-showdone" ${X.showDone ? 'checked' : ''}> 完了も表示</label></div>
+        <p class="note">⚠️ 患者さんの氏名は書かないでね（🆔末尾4桁・病棟まで）。💬 LINE WORKSのBotからも登録・完了できます（「タスク 明日 〇〇」と送るだけ）</p>
+        <div id="tkList">${taskListHtml()}</div>
+      </div></div></div>`;
+  }
+  function refreshTaskList() { const el = $('#tkList'); if (el) el.innerHTML = taskListHtml(); }
+  async function addTaskFromForm() {
+    const title = ($('#tkTitle').value || '').trim();
+    if (!title) { toast('⚠️ 内容を入れてね', 'err'); $('#tkTitle').focus(); return; }
+    const due = $('#tkDue').value || '';
+    const r = await taskOp({ op: 'save', task: { title, due } });
+    if (!r) return;
+    S.tk.newDue = due;
+    toast(`📝 追加しました${due ? '（📅 ' + mdw(due) + '）' : '（メモ）'}`, 'ok', 2000);
+    renderModal(); updateTaskBtn();
+    const i = $('#tkTitle'); if (i) i.focus();
+  }
+  // ---- ✅ マイタスク（ここまで） ----
   async function saveContactModal(mode) {
     const X = S.ct;
     const c = { ...X.c };
@@ -2864,16 +3659,50 @@ function clientApp() {
             <th>施設</th><th>📥 紹介</th><th>📠 打診</th><th>✅ 可</th><th>❌ 不可</th><th>⏳ 待ち</th><th>🚐 転院</th><th>⏱️ 回答平均</th><th>🤝 面会</th></tr></thead><tbody>
             ${rows.map(({ p, s }) => `<tr class="${p.id === S.pSel ? 'on' : ''}" data-act="psel" data-k="${esc(p.id)}">
               <td><b>${esc(p.name)}</b><br><span class="note">${esc(p.type)}</span></td>
-              <td>${s.refs.length || '<span class="note">0</span>'}</td><td>${s.inqs.length || '<span class="note">0</span>'}</td>
-              <td>${s.ok.length || '<span class="note">0</span>'}</td><td>${s.ng.length || '<span class="note">0</span>'}</td>
-              <td>${s.wait.length ? `<b style="color:#c2410c">${s.wait.length}</b>` : '<span class="note">0</span>'}</td>
-              <td>${s.transfers.length || '<span class="note">0</span>'}</td><td>${s.avg ? s.avg + '日' : '<span class="note">—</span>'}</td>
-              <td>${s.meets.length >= 3 ? '✅' : '⚠️'} ${s.meets.length}回</td></tr>`).join('') || '<tr><td colspan="9" class="empty">該当なし</td></tr>'}
+              ${[['refs', s.refs.length], ['inqs', s.inqs.length], ['ok', s.ok.length], ['ng', s.ng.length], ['wait', s.wait.length], ['transfers', s.transfers.length]].map(([m, n]) =>
+                `<td>${n ? `<button class="pnum ${m === 'wait' ? 'warn' : ''}" data-act="pdrill" data-k="${esc(p.id)}|${m}" title="クリックで内訳">${n}</button>` : '<span class="note">0</span>'}</td>`).join('')}
+              <td>${s.avg ? `<button class="pnum" data-act="pdrill" data-k="${esc(p.id)}|avg" title="クリックで内訳">${s.avg}日</button>` : '<span class="note">—</span>'}</td>
+              <td><button class="pnum" data-act="pdrill" data-k="${esc(p.id)}|meets" title="クリックで今年度の面会一覧">${s.meets.length >= 3 ? '✅' : '⚠️'} ${s.meets.length}回</button></td></tr>`).join('') || '<tr><td colspan="9" class="empty">該当なし</td></tr>'}
           </tbody></table></div>
           <p class="note">🤝 今年度に面会3回以上の施設：<b>${S.config.partners.filter((p) => partnerStats(p).meets.length >= 3).length}</b> 件（入退院支援加算の連携機関数と見比べ用）</p>
         </div>
         <div class="panel">${sel ? partnerDetailHtml(sel) : '<div class="empty">👈 施設をクリックすると履歴が出ます</div>'}</div>
       </div>`;
+  }
+  // 🔍 施設一覧の数字の内訳（どの患者さん・どの面会か）。患者さんをクリックで開く
+  const PDRILL = { refs: '📥 紹介', inqs: '📠 打診', ok: '✅ 受入可', ng: '❌ 受入不可', wait: '⏳ 回答待ち', transfers: '🚐 転院（予定・済）', avg: '⏱️ 回答までの日数', meets: '🤝 今年度の面会' };
+  function pdrillModal() {
+    const [pid, m] = S.pdrill.split('|');
+    const p = S.config.partners.find((x) => x.id === pid);
+    if (!p) { S.pdrill = null; return renderModal(); }
+    const s = partnerStats(p);
+    const who = (c) => { const n = nameOf(c.pid); return `<b>🆔${esc(c.pid)}</b>${n ? ' ' + esc(n) + '様' : ''}`; };
+    const stb = (c) => { const st = statusOf(c); return `<span class="pdst" style="--sc:${st.color}">${st.emoji} ${esc(st.label)}</span>`; };
+    const row = (c, cells) => `<tr class="pdrow" data-act="pd-open" data-id="${esc(c.id)}" title="クリックで開く">
+      <td>${who(c)}<br><span class="note">${c.ward ? '🏥 ' + esc(loc(c)) : ''}${c.team ? '　🦴 ' + esc(c.team) : ''}</span></td><td>${stb(c)}</td>${cells.map((x) => `<td>${x}</td>`).join('')}<td>${esc(userName(c.assignee) === '—' ? '' : userName(c.assignee))}</td></tr>`;
+    const ans = (q) => (q.answer === 'ok' ? '✅ 受入可' : q.answer === 'ng' ? '❌ 不可' : '⏳ 待ち');
+    let head = [], body = '';
+    if (m === 'refs') {
+      head = ['紹介日', '受診', '手術・入院予定'];
+      body = s.refs.map((c) => row(c, [fmtFull(c.referral) || '—', c.visit ? fmtFull(c.visit) : '—', [c.surgeryDate ? '🦴 ' + fmtFull(c.surgeryDate) : '', c.admitPlan ? '🛏️ ' + fmtFull(c.admitPlan) : ''].filter(Boolean).join('<br>') || '—'])).join('');
+    } else if (m === 'meets') {
+      head = null;
+      body = s.meets.slice().sort((a, b) => b.date.localeCompare(a.date)).map((x) => `<tr><td>${fmtFull(x.date)}</td><td>${esc(userName(x.by))}</td><td>${x.contact ? '👤 ' + esc(contactName(x.contact)) : '—'}</td><td>${esc(x.memo || '')}</td></tr>`).join('');
+    } else {
+      const src = m === 'avg' ? s.inqs.filter((x) => x.q.answered) : s[m] || [];
+      head = ['送信日', '回答', '回答日', m === 'transfers' ? '転院・退院予定' : '回答まで'];
+      body = src.map(({ c, q }) => row(c, [fmtFull(q.sent) || '—', ans(q), q.answered ? fmtFull(q.answered) : '—',
+        m === 'transfers' ? (c.planned ? fmtFull(c.planned) : '未定') : q.answered ? daysBetween(q.sent, q.answered) + '日' : q.sent ? `<span style="color:#c2410c">${daysBetween(q.sent, todayStr())}日経過</span>` : '—'])).join('');
+    }
+    const n = (body.match(/<tr/g) || []).length;
+    $('#modal').innerHTML = `<div class="back" data-act="pd-close-bg"><div class="box wide" style="--c:#db2777">
+      <div class="head"><h2>${PDRILL[m] || ''}の内訳 <span class="note">🏨 ${esc(p.name)}　${n}件</span></h2><button class="sbtn" data-act="pd-close">✖ 閉じる</button></div>
+      <div class="body">
+        <div class="seg" style="margin-bottom:10px;flex-wrap:wrap">${Object.keys(PDRILL).map((k) => { const cnt = k === 'avg' ? s.inqs.filter((x) => x.q.answered).length : (s[k] || []).length; return `<button class="${k === m ? 'on' : ''}" data-act="pdrill" data-k="${esc(pid)}|${k}">${PDRILL[k]} <b>${cnt}</b></button>`; }).join('')}</div>
+        ${n ? `<div class="scroll"><table class="ptbl pdtbl"><thead><tr>${m === 'meets' ? '<th>📅 面会日</th><th>🙋 対応者</th><th>👤 相手</th><th>📝 メモ</th>' : `<th>患者さん</th><th>ステータス</th>${head.map((h) => `<th>${h}</th>`).join('')}<th>担当</th>`}</tr></thead><tbody>${body}</tbody></table></div>`
+          : '<div class="empty">該当なし</div>'}
+        <p class="note">${m === 'meets' ? `今年度（${fyStart().slice(0, 4)}年4月〜）の面会です。` : '👆 行をクリックすると患者さんの画面が開きます。'}完了した案件も含みます</p>
+      </div></div></div>`;
   }
   function partnerDetailHtml(p) {
     const s = partnerStats(p);
@@ -2892,14 +3721,21 @@ function clientApp() {
     S.meets.filter((m) => m.partner === p.id).forEach((m) => ev.push({ d: m.date, t: `🤝 面会（${esc(userName(m.by))}${m.contact && contactName(m.contact) ? ' → ' + esc(contactName(m.contact)) + 'さん' : ''}）${m.memo ? '：' + esc(m.memo) : ''} <button class="sbtn sm red" data-act="meet-del" data-k="${esc(m.id)}">🗑️</button>` }));
     ev.sort((a, b) => String(b.d).localeCompare(String(a.d)));
     const pct = Math.min(100, Math.round((s.meets.length / 3) * 100));
-    return `<h3>🏨 ${esc(p.name)}</h3>
-      <div class="kv">
-        <span>🏷️ 種別</span><span>${esc(p.type)}</span>
-        <span>🙋 窓口</span><span>${esc(p.contact || '—')}</span>
-        <span>☎️ TEL</span><span>${esc(p.tel || '—')}</span>
-        <span>📠 FAX</span><span>${esc(p.fax || '—')}</span>
-        <span>📧 メール</span><span>${esc(p.email || '—')}</span>
-        <span>🤝 今年度面会</span><span>${s.meets.length}回 ${s.meets.length >= 3 ? '✅' : '⚠️ あと' + (3 - s.meets.length) + '回'}<div class="meetbar"><div style="width:${pct}%"></div></div></span>
+    const mc = contactsOf(p.id).find((c) => c.main);
+    const pm = S.pmemos[p.id];
+    const memoHtml = S.pmEdit === p.id
+      ? `<div class="pmemo edit"><textarea id="pmText" rows="5" placeholder="📝 例）受け入れ条件・空床の傾向・連絡のコツ など（患者さんの情報は書かないでね）">${esc(pm ? pm.memo : '')}</textarea>
+          <div class="pmbtns"><span class="spacer"></span><button class="sbtn sm" data-act="pm-cancel">キャンセル</button><button class="sbtn sm pink" data-act="pm-save" data-k="${esc(p.id)}">💾 保存</button></div></div>`
+      : `<div class="pmemo ${S.pmOpen[p.id] ? 'open' : ''}">
+          <div class="pmhead">📝 施設メモ${pm ? `<span class="note">（${esc(userName(pm.by) || '')} ${pm.at ? fmtFull(pm.at.slice(0, 10)) : ''}）</span>` : ''}<span class="spacer"></span><button class="sbtn sm" data-act="pm-edit" data-k="${esc(p.id)}">✏️</button></div>
+          ${pm ? `<div class="pmbody" data-act="pm-toggle" data-k="${esc(p.id)}" title="クリックで${S.pmOpen[p.id] ? 'たたむ' : '全部表示'}">${esc(pm.memo)}</div>` : '<div class="note">まだありません（✏️ で書けます）</div>'}</div>`;
+    return `<h3 style="display:flex;align-items:center;gap:8px">🏨 ${esc(p.name)}<span class="spacer"></span><button class="sbtn sm green" data-act="line-share-partner" data-k="${esc(p.id)}" title="施設情報（電話・住所・担当者・メモ）を自分や地域連携室のLINE WORKSへ">💬 LINEで送る</button></h3>
+      <div class="pinfo">
+        <div class="prow"><span>🏷️ ${esc(p.type || '—')}</span><span class="pmeet">🤝 今年度面会 <b>${s.meets.length}回</b> ${s.meets.length >= 3 ? '✅' : '⚠️ あと' + (3 - s.meets.length) + '回'}<span class="meetbar"><span style="width:${pct}%"></span></span></span></div>
+        <div class="prow">⭐ ${mc ? `<b>${esc(mc.name)}</b>${mc.direct ? `　📞 ${esc(mc.direct)}` : ''}${mc.email ? `　✉️ ${esc(mc.email)}` : ''}` : `<span class="note">主担当 未設定（担当者の ✏️ で ⭐）${p.contact ? '　🙋 ' + esc(p.contact) : ''}</span>`}</div>
+        ${p.address ? `<div class="prow">📍 ${p.zip ? '〒' + esc(p.zip) + ' ' : ''}${esc(p.address)} <a class="sbtn sm" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}">🗺️ 地図</a></div>` : ''}
+        <div class="prow sm">☎️ ${esc(p.tel || '—')}　📠 ${esc(p.fax || '—')}${p.email ? '　📧 ' + esc(p.email) : ''}</div>
+        ${memoHtml}
       </div>
       <div class="sec"><h4>👥 担当者（名刺） <span class="note">${contactsOf(p.id).length}人</span><span class="spacer"></span>
           <button class="sbtn sm green" data-act="ct-new" data-k="${esc(p.id)}">➕ 担当者を追加</button></h4>
@@ -3147,7 +3983,7 @@ function clientApp() {
         try {
           const st0 = await (await fetch('/api/state')).json();
           S.cases = st0.cases.map(normCase); S.meets = st0.meets; S.board = st0.board; S.calShared = st0.cal; S.config = normConfig(st0.config);
-          S.contacts = st0.contacts || []; S.revContacts = st0.revContacts || 0;
+          S.contacts = st0.contacts || []; S.revContacts = st0.revContacts || 0; S.pmemos = st0.pmemos || {};
           S.serverAt = st0.serverAt; S.epoch = st0.epoch || ''; S.revCases = st0.revCases; S.revBoard = st0.revBoard; S.archLoaded = false;
           route();
           toast('🔄 データが入れ替わったので読み直しました（復元・初期化）', '', 4000);
@@ -3178,14 +4014,22 @@ function clientApp() {
     if (meta.revContacts !== undefined && meta.revContacts !== S.revContacts && !S.ct) {
       try {
         const beforePending = S.contacts.filter((c) => c.status === 'pending').length;
-        const [cs, ms] = await Promise.all([(await fetch('/api/contacts')).json(), (await fetch('/api/meets')).json()]);
+        const [cs, ms, pmo] = await Promise.all([(await fetch('/api/contacts')).json(), (await fetch('/api/meets')).json(), (await fetch('/api/pmemos')).json().catch(() => S.pmemos)]);
+        S.pmemos = pmo || {};
         S.contacts = cs; S.meets = ms; S.revContacts = meta.revContacts;
         const nowPending = S.contacts.filter((c) => c.status === 'pending').length;
-        if (!S.inbox && !S.draft && !S.doc && location.hash !== '#settings' && ['partners', 'back', 'front'].includes(S.tab)) renderMain();
+        if (!S.inbox && !S.draft && !S.doc && !S.pmEdit && location.hash !== '#settings' && ['partners', 'back', 'front'].includes(S.tab)) renderMain();
         else if (S.inbox) renderModal();
         const tb = $('#tabPartners'); if (tb) tb.outerHTML = partnersTabHtml();
         if (nowPending > beforePending) toast(`📇 名刺が届きました（仮登録 ${nowPending}件）`, 'line', 5000);
       } catch (e) {}
+    }
+    // ✅ マイタスク：Botで登録・完了したものを取り込む
+    if (meta.revTasks !== undefined && meta.revTasks !== S.revTasks) {
+      S.revTasks = meta.revTasks;
+      await loadMyTasks();
+      if (S.tk && !S.tk.edit) refreshTaskList();
+      updateTaskBtn();
     }
     // 📢 掲示板
     if (meta.revBoard !== S.revBoard) {
@@ -3383,6 +4227,8 @@ function clientApp() {
   }
   function renderModal() {
     if (S.ct) return contactModal();
+    if (S.tk) return taskModal();
+    if (S.pdrill) return pdrillModal();
     if (S.inbox) return inboxModal();
     if (S.manual) return manualModal();
     if (S.line) return lineModal();
@@ -3390,7 +4236,7 @@ function clientApp() {
     if (S.draft) return caseModal();
     $('#modal').innerHTML = '';
   }
-  function closeModal() { $('#modal').innerHTML = ''; S.draft = null; S.doc = null; S.line = null; S.manual = false; S.handoffFrom = ''; S.ct = null; S.inbox = false; }
+  function closeModal() { $('#modal').innerHTML = ''; S.draft = null; S.doc = null; S.line = null; S.manual = false; S.handoffFrom = ''; S.ct = null; S.inbox = false; S.tk = null; S.pdrill = null; }
 
   function caseModal() {
     const c = S.draft;
@@ -3471,6 +4317,7 @@ function clientApp() {
     $('#modal').innerHTML = `<div class="back" data-act="close-bg"><div class="box" style="--c:${st.color}">
       <div class="head"><h2>${c.kind === 'back' ? '🔙 後方支援' : '🔜 前方支援'}　🆔 ${esc(c.pid || '（新規）')}　${nm ? '👤 ' + esc(nm) + ' 様' : '<span class="note">🔒 氏名未読込</span>'}
         ${c.kind === 'back' && c.ward ? `<span class="loc">🏥 ${esc(loc(c))}</span>` : ''}</h2>
+        <button class="sbtn green" data-act="line-share-case" title="患者さんの状況（氏名なし）を自分や地域連携室のLINE WORKSへ">💬 LINEで送る</button>
         <button class="sbtn" data-act="copy-draft" title="病棟・病室・ID・氏名・担当をコピー">📋 コピー</button>
         <button class="sbtn" data-act="close">✖ 閉じる</button></div>
       <div class="body">
@@ -3928,47 +4775,101 @@ function clientApp() {
     lines.push('※氏名は記載していません');
     return lines.join('\n');
   }
+  // 🏨 施設情報（電話・住所・担当者・メモ）。地図は短いリンク
+  function partnerShareText(p) {
+    const L = [`🏨 ${p.name}${p.type ? '（' + p.type + '）' : ''}`];
+    if (p.address) L.push(`📍 ${p.zip ? '〒' + p.zip + ' ' : ''}${p.address}`, `🗺️ 地図 ${location.origin}/lw/go?t=map&v=${encodeURIComponent(p.id)}`);
+    if (p.tel || p.fax) L.push([p.tel ? '☎️ 代表 ' + p.tel : '', p.fax ? '📠 FAX ' + p.fax : ''].filter(Boolean).join('　'));
+    if (p.email) L.push('📧 ' + p.email);
+    const cs = contactsOf(p.id);
+    if (cs.length) {
+      L.push('', `👥 担当者（${cs.length}人）`);
+      cs.slice(0, 10).forEach((c) => {
+        L.push(`${c.main ? '⭐' : '👤'} ${c.name}${contactLabel(c) ? '（' + contactLabel(c) + '）' : ''}`);
+        const n = [c.direct ? '📞 直通 ' + c.direct : '', c.mobile ? '📱 ' + c.mobile : ''].filter(Boolean).join('　');
+        if (n) L.push('　' + n);
+        if (c.email) L.push('　✉️ ' + c.email);
+      });
+    } else if (p.contact) L.push(`🙋 ${p.contact}`);
+    const pm = S.pmemos[p.id];
+    if (pm && pm.memo) L.push('', '📝 施設メモ', pm.memo.slice(0, 600));
+    return L.join('\n');
+  }
+  // 🧑‍⚕️ 患者さんの状況（氏名は入れない：🆔末尾4桁・病棟・部屋まで）
+  function caseShareText(c) {
+    const st = statusList(c.kind).find((x) => x.key === c.status) || {};
+    const L = [`${c.kind === 'back' ? '🔙 後方支援' : '🔜 前方支援'}　🆔${tail(c.pid)}${c.ward ? '　🏥 ' + loc(c) : ''}`, `🚦 ${st.emoji || ''}${st.label || c.status || ''}`];
+    const info = [c.team ? '🦴 ' + c.team : '', c.doctor ? '🩺 ' + userName(c.doctor) : '', c.assignee ? '🙋 担当 ' + userName(c.assignee) : ''].filter(Boolean).join('　');
+    if (info) L.push(info);
+    if (c.kind === 'back') {
+      if (c.admit) L.push(`🛏️ 入院 ${fmtFull(c.admit)}`);
+      if (c.dest) L.push(`🧭 方針 ${c.dest}`);
+      if (c.planned) L.push(`🚐 転院・退院予定 ${fmtFull(c.planned)}`);
+      const qs = (c.inquiries || []).filter((q) => q.sent);
+      if (qs.length) L.push('📠 打診：' + qs.map((q) => `${pShort(q.partner)} ${q.answer === 'ok' ? '✅受入可' : q.answer === 'ng' ? '❌不可' : '⏳回答待ち'}`).join(' ／ '));
+    } else {
+      if (c.from) L.push(`🏥 紹介元 ${pShort(c.from)}`);
+      if (c.visit) L.push(`🩺 受診 ${fmtFull(c.visit)}`);
+      if (c.surgeryDate) L.push(`🦴 手術 ${fmtFull(c.surgeryDate)}`);
+      if (c.admitPlan) L.push(`🛏️ 入院予定 ${fmtFull(c.admitPlan)}`);
+    }
+    const A = alertsOf(c).filter((a) => ['red', 'orange', 'blue'].includes(a.lv));
+    if (A.length) L.push('⚠️ ' + A.map((a) => a.text).join('、'));
+    L.push('※氏名は記載していません');
+    return L.join('\n');
+  }
   function lineTargets() {
-    return [{ key: 'msw', label: '👥 地域連携室', d: resolveDest('msw') }]
+    return [{ key: 'me', label: resolveDest('me').label, d: resolveDest('me') }, { key: 'msw', label: '👥 地域連携室', d: resolveDest('msw') }]
+      .concat(S.config.users.filter((u) => u.role !== '医師' && u.id !== S.me).map((u) => ({ key: 'user:' + u.id, label: '👩‍💼 ' + u.name, d: resolveDest('user:' + u.id) })))
       .concat(S.config.wards.map((w) => ({ key: 'ward:' + w.name, label: '🏥 ' + w.name, d: resolveDest('ward:' + w.name) })))
       .concat(S.config.teams.map((t) => ({ key: 'team:' + t.name, label: '🦴 ' + t.name, d: resolveDest('team:' + t.name) })));
   }
   function lineModal() {
     const L = S.line;
-    const tg = lineTargets();
-    const box = (prefix, title) => `<h5>${title}</h5>${tg.filter((x) => (prefix ? x.key.startsWith(prefix) : x.key === 'msw')).map((x) =>
-      `<label class="tgt"><input type="checkbox" data-line-tgt="${esc(x.key)}" ${L.targets.includes(x.key) ? 'checked' : ''}> ${esc(x.label)}
-       <span class="st">${x.d.ok ? '✅ ID登録済' : '⚠️ ID未登録'}</span></label>`).join('')}`;
-    const previews = L.targets.map((k) => ({ k, label: (tg.find((x) => x.key === k) || {}).label || k, text: L.mode === 'summary' ? summaryText(k) : L.free }));
+    let tg = lineTargets();
+    if (L.share && L.share.kind === 'case') { const c = L.share.c; tg = tg.filter((x) => !x.key.startsWith('ward:') && !x.key.startsWith('team:') || x.key === 'ward:' + c.ward || x.key === 'team:' + c.team); }
+    if (L.share && L.share.kind === 'partner') tg = tg.filter((x) => !x.key.startsWith('ward:') && !x.key.startsWith('team:'));
+    const row = (x) => `<label class="tgt"><input type="checkbox" data-line-tgt="${esc(x.key)}" ${L.targets.includes(x.key) ? 'checked' : ''}> ${esc(x.label)}
+       <span class="st">${x.d.ok ? '✅ ID登録済' : '⚠️ ID未登録'}</span></label>`;
+    const box = (test, title) => { const xs = tg.filter(test); return xs.length ? `<h5>${title}</h5>${xs.map(row).join('')}` : ''; };
+    const body = (k) => (L.share ? (L.free.trim() ? '💬 ' + L.free.trim() + '\n\n' : '') + L.share.text : L.mode === 'summary' ? summaryText(k) : L.free);
+    const previews = L.targets.filter((k) => tg.some((x) => x.key === k)).map((k) => ({ k, label: (tg.find((x) => x.key === k) || {}).label || k, text: body(k) }));
+    const from = `📨 ${S.me ? userName(S.me) + 'さん' : '（操作者を選んでね）'}より`;
+    const title = L.share ? (L.share.kind === 'partner' ? '🏨 施設情報をLINE WORKSで送る' : '🧑‍⚕️ 患者さんの状況をLINE WORKSで送る') : '💬 LINE WORKS 送信（自分・地域連携室・スタッフ・病棟・診療チーム）';
     $('#modal').innerHTML = `<div class="back" data-act="close-bg"><div class="box wide" style="--c:#10b981">
-      <div class="head"><h2>💬 LINE WORKS 送信（病棟・診療チーム・地域連携室）</h2><button class="sbtn" data-act="line-close">✖ 閉じる</button></div>
+      <div class="head"><h2>${title}</h2><button class="sbtn" data-act="line-close">✖ 閉じる</button></div>
       <div class="body">
-        <div class="info">🤖 Botはまだ無いので「送ったことにする」デモです。グループIDは ⚙️設定 → 🏷️マスタ で病棟・チームごとに登録できます。本文に氏名は入りません。</div>
+        <div class="info">${S.lw && S.lw.ready ? '✅ LINE WORKSに本当に送ります。' : '🧪 LINE WORKSが未設定なので「送ったことにする」デモです。'}本文の先頭に「${esc(from)}」が付きます。グループ宛て・人宛てに送ると、自分のLINE WORKSにも「送信しました」の控えが届きます。本文に患者さんの氏名は入りません。</div>
         <div class="lgrid" style="margin-top:12px">
           <div class="tgtbox">
             <div style="display:flex;gap:6px"><button class="sbtn sm" data-act="line-all">全部</button><button class="sbtn sm" data-act="line-none">クリア</button></div>
-            ${box('', '👥 地域連携室')}${box('ward:', '🏥 病棟グループ')}${box('team:', '🦴 診療チームグループ')}
+            ${box((x) => x.key === 'me', '🙋 自分')}${box((x) => x.key === 'msw', '👥 地域連携室グループ')}${box((x) => x.key.startsWith('user:'), '👩‍💼 地域連携スタッフ（個人宛て）')}
+            ${box((x) => x.key.startsWith('ward:'), '🏥 病棟グループ')}${box((x) => x.key.startsWith('team:'), '🦴 診療チームグループ')}
           </div>
           <div>
-            <div class="seg" style="margin-bottom:8px"><button class="${L.mode === 'summary' ? 'on' : ''}" data-act="line-mode" data-k="summary">📊 現状サマリー（宛先ごとに自動作成）</button><button class="${L.mode === 'free' ? 'on' : ''}" data-act="line-mode" data-k="free">✏️ 自由入力</button></div>
-            ${L.mode === 'free' ? `<div class="fld"><textarea data-line-free style="min-height:110px" placeholder="例：本日16時から退院調整カンファを行います">${esc(L.free)}</textarea></div>` : ''}
+            ${L.share ? '' : `<div class="seg" style="margin-bottom:8px"><button class="${L.mode === 'summary' ? 'on' : ''}" data-act="line-mode" data-k="summary">📊 現状サマリー（宛先ごとに自動作成）</button><button class="${L.mode === 'free' ? 'on' : ''}" data-act="line-mode" data-k="free">✏️ 自由入力</button></div>`}
+            ${L.share || L.mode === 'free' ? `<div class="fld"><label>${L.share ? '💬 ひとこと（任意。上に付きます）' : '✏️ 本文'}</label><textarea data-line-free style="min-height:${L.share ? 60 : 110}px" placeholder="${L.share ? '例：明日の転院の件、田中さんに直通で連絡お願いします🙏' : '例：本日16時から退院調整カンファを行います'}">${esc(L.free)}</textarea></div>` : ''}
             <div class="note" style="margin:6px 0">👀 プレビュー（${previews.length}件）</div>
-            ${previews.map((p) => `<div class="prev"><b>→ ${esc(p.label)}</b><pre>${esc(p.text || '（本文なし）')}</pre></div>`).join('') || '<div class="empty">👈 送信先を選んでね</div>'}
+            ${(() => { const g = []; previews.forEach((p) => { const x = g.find((y) => y.text === p.text); if (x) x.labels.push(p.label); else g.push({ text: p.text, labels: [p.label] }); }); // 同じ本文はまとめて1つに
+              return g.map((p) => `<div class="prev"><b>→ ${esc(p.labels.join('、'))}</b><pre>${esc(from + '\n' + (p.text || '（本文なし）'))}</pre></div>`).join(''); })() || '<div class="empty">👈 送信先を選んでね</div>'}
           </div>
         </div>
       </div>
       <div class="foot"><span class="note">送信は連携ログに残ります</span><span class="spacer"></span>
-        <button class="sbtn green" data-act="line-send">💬 ${previews.length}件 送信（デモ）</button></div>
+        <button class="sbtn green" data-act="line-send">💬 ${previews.length}件 送信${S.lw && S.lw.ready ? '' : '（デモ）'}</button></div>
     </div></div>`;
   }
   async function doLineSend() {
     if (!needMe()) return;
     const L = S.line;
     if (!L.targets.length) { toast('⚠️ 送信先を選んでね', 'err'); return; }
-    if (L.mode === 'free' && !L.free.trim()) { toast('⚠️ 本文を入れてね', 'err'); return; }
+    if (!L.share && L.mode === 'free' && !L.free.trim()) { toast('⚠️ 本文を入れてね', 'err'); return; }
     const tg = lineTargets();
-    const msgs = L.targets.map((k) => { const t = tg.find((x) => x.key === k); return { ...t.d, label: t.label, text: L.mode === 'summary' ? summaryText(k) : L.free }; });
-    await sendLine(msgs, L.mode === 'summary' ? '📊 現状サマリー' : '✏️ 自由入力');
+    const text = (k) => (L.share ? (L.free.trim() ? '💬 ' + L.free.trim() + '\n\n' : '') + L.share.text : L.mode === 'summary' ? summaryText(k) : L.free);
+    const msgs = L.targets.map((k) => tg.find((x) => x.key === k)).filter(Boolean).map((t) => ({ ...t.d, label: t.label, text: text(t.key) }));
+    if (!msgs.length) { toast('⚠️ 送信先を選んでね', 'err'); return; }
+    const c = L.share && L.share.kind === 'case' ? L.share.c : null;
+    await sendLine(msgs, L.share ? (L.share.kind === 'partner' ? '🏨 施設情報 ' + L.share.name : '🧑‍⚕️ 患者さんの状況') : L.mode === 'summary' ? '📊 現状サマリー' : '✏️ 自由入力', c);
     S.line = null;
     renderModal();
     if (location.hash === '#settings') renderSettings(); else renderMain();
@@ -4078,7 +4979,7 @@ function clientApp() {
   function partnerRows() {
     return S.config.partners.map((p) => {
       const s = partnerStats(p);
-      return { 施設名: p.name, 種別: p.type, 担当者: p.contact, TEL: p.tel, FAX: p.fax, メール: p.email, 紹介件数: s.refs.length, 打診件数: s.inqs.length,
+      return { 施設名: p.name, 種別: p.type, 主担当: (contactsOf(p.id).find((c) => c.main) || {}).name || p.contact || '', TEL: p.tel, FAX: p.fax, メール: p.email, 郵便番号: p.zip || '', 住所: p.address || '', 紹介件数: s.refs.length, 打診件数: s.inqs.length,
         受入可: s.ok.length, 受入不可: s.ng.length, 回答待ち: s.wait.length, 転院実績: s.transfers.length, 回答平均日数: s.avg, 今年度面会: s.meets.length };
     });
   }
@@ -4164,15 +5065,17 @@ function clientApp() {
           ${tableEditor('partners', [
             { key: 'id', label: '🆔 ID' }, { key: 'name', label: '🏥 名称', w: 200 }, { key: 'short', label: '🔤 略称', w: 80 },
             { key: 'type', label: '🏷️ 種別', type: 'select', options: C.partnerTypes }, { key: 'tel', label: '☎️ TEL', w: 110 },
-            { key: 'fax', label: '📠 FAX', w: 110 }, { key: 'email', label: '📧 メール', w: 150 }, { key: 'contact', label: '🙋 担当者', w: 120 }],
-            { note: '🤝 面会回数・打診実績などの履歴は、トップの「🏨 連携施設」タブで見られます' })}`;
+            { key: 'fax', label: '📠 FAX', w: 110 }, { key: 'email', label: '📧 代表メール', w: 150 },
+            { key: 'zip', label: '〒', w: 80, ph: '000-0000' }, { key: 'address', label: '📍 住所', w: 260, ph: '都道府県から（Googleマップで開けます）' },
+            { key: 'contact', label: '🙋 窓口メモ', w: 120, ph: '例：相談室' }],
+            { note: '👥 担当者（直通・携帯・メール）は、トップの「🏨 連携施設」で施設を選んで登録してね。⭐主担当にした人がBotや施設の窓口に出ます。🤝 面会回数・打診実績もそこで見られます' })}`;
         break;
       case 'notify':
         panel = `<h3>📣 現状をLINE WORKSへプッシュ</h3>
           <p class="note">地域連携室・各病棟グループ・各診療チームグループへ、今の状況サマリーを送れます（デモ）</p>
           <button class="sbtn green" data-act="line-open">💬 送信画面を開く</button>
           <h3>🔔 アクションごとの自動通知</h3>
-          <p class="note">⚙️ 今はデモ：ONのアクションは「送ったことにする」表示が出るだけ。本文に氏名は入りません（ID末尾4桁＋病棟）</p>
+          <p class="note">${S.lw && S.lw.ready ? '✅ ONのアクションは LINE WORKS に送ります（先頭に「🤖 自動通知」）。' : '🧪 LINE WORKSが未設定なので、ONのアクションは「送ったことにする」表示だけです。'}本文に氏名は入りません（ID末尾4桁＋病棟）</p>
           <table class="ed"><thead><tr><th>通知</th><th>アクション</th><th>📬 送信先</th></tr></thead><tbody>
           ${C.notify.actions.map((a, i) => `<tr>
             <td style="width:1%"><label class="switch"><input type="checkbox" data-bind="notify.actions.${i}.enabled" ${a.enabled ? 'checked' : ''}><span>${a.enabled ? 'ON' : 'OFF'}</span></label></td>
@@ -4267,7 +5170,7 @@ function clientApp() {
       <div class="note">⚠️ PID_KEY をなくす・変えると、保存済みの患者IDとバックアップは読めなくなります。キーは院内の安全な場所に控えてね</div></div>`;
     const lwBox = S.lw && S.lw.ready ? `<div class="pidbox ${S.lw.bot ? 'ok' : 'warn'}"><b>💬 LINE WORKS</b>：${S.lw.bot ? '送信・名刺登録Botとも使える設定です' : '送信は使えます（名刺登録Botには LW_BOT_SECRET が要ります）'}
       <button class="sbtn sm" data-act="lw-test">🔌 接続テスト</button>
-      <div class="note">📇 名刺の画像：${S.cards.r2 ? '✅ R2あり' : '⬜ R2なし（画像は保存しない）'}　🔍 文字の読み取り：${S.cards.ai ? '✅ Workers AIあり（β）' : '⬜ AIなし（PCで入力）'}　
+      <div class="note">📇 名刺の画像：${S.cards.r2 ? '✅ R2あり' : '⬜ R2なし（画像は保存しない）'}　🔍 文字の読み取り：${S.cards.ai ? '✅ Workers AIあり（β）' : '⬜ AIなし（PCで入力）'}　📮 キュー：${S.cards.queue ? '✅ あり（読み取りの時間制限なし）' : '⬜ なし（読み取りは20秒で打ち切り）'}　
       ／ Callback URL は <code>https://（このシステムのドメイン）/lw/callback</code>（WAFでこのパスだけ院外からも通す）</div></div>` : '';
     return pidBox + lwBox + S.envList.map((e) => `<div class="envrow"><span>${e.set ? '✅' : '⬜'}</span><code>${esc(e.name)}</code><span class="note">${esc(e.kind)}</span><span>${esc(e.desc)}</span></div>`).join('');
   }
@@ -4440,7 +5343,7 @@ function clientApp() {
       case 'xls-logs': exportBook('連携ログ', { 連携ログ: logRows() }); break;
       case 'xls-masters': exportBook('マスタ', {
         ユーザー: S.config.users.map((u) => ({ ID: u.id, 氏名: u.name, 職種: u.role, チーム: u.team, 直通番号: u.direct || '', LINEWORKSユーザーID: u.lwUserId })),
-        連携先: S.config.partners.map((p) => ({ ID: p.id, 名称: p.name, 略称: p.short, 種別: p.type, TEL: p.tel, FAX: p.fax, メール: p.email, 担当者: p.contact })),
+        連携先: S.config.partners.map((p) => ({ ID: p.id, 名称: p.name, 略称: p.short, 種別: p.type, TEL: p.tel, FAX: p.fax, メール: p.email, 郵便番号: p.zip || '', 住所: p.address || '', 窓口メモ: p.contact })),
         病棟: S.config.wards.map((w) => ({ 病棟: w.name, LINEWORKSグループID: w.lwChannelId })),
         チーム: S.config.teams.map((t) => ({ チーム: t.name, LINEWORKSグループID: t.lwChannelId })),
       }); break;
@@ -4518,9 +5421,11 @@ function clientApp() {
       case 'doc-record': await recordDoc(); break;
       // LINE
       case 'line-open': S.line = { targets: ['msw'], mode: 'summary', free: '' }; renderModal(); break;
+      case 'line-share-partner': { if (!needMe()) return; const p = S.config.partners.find((x) => x.id === k); if (!p) return; S.line = { targets: ['me', 'msw'], mode: 'free', free: '', share: { kind: 'partner', name: p.name, text: partnerShareText(p) } }; renderModal(); break; }
+      case 'line-share-case': { if (!needMe()) return; const c = S.draft; if (!c || !c.pid) { toast('⚠️ 患者IDを入れてから送ってね', 'err'); return; } S.line = { targets: ['me', 'msw'], mode: 'free', free: '', share: { kind: 'case', c, text: caseShareText(c) } }; renderModal(); break; }
       case 'line-close': S.line = null; renderModal(); break;
       case 'line-mode': S.line.mode = k; renderModal(); break;
-      case 'line-all': S.line.targets = lineTargets().map((x) => x.key); renderModal(); break;
+      case 'line-all': S.line.targets = lineTargets().map((x) => x.key).filter((k) => !S.line.share || (!k.startsWith('ward:') && !k.startsWith('team:')) || (S.line.share.kind === 'case' && (k === 'ward:' + S.line.share.c.ward || k === 'team:' + S.line.share.c.team))); renderModal(); break;
       case 'line-none': S.line.targets = []; renderModal(); break;
       case 'line-send': await doLineSend(); break;
       // 連携施設
@@ -4580,6 +5485,44 @@ function clientApp() {
       }
       case 'ct-ocr-use': S.ct.c[k] = S.ct.ocr[k]; renderModal(); break;
       case 'inbox-open': S.inbox = true; renderModal(); break;
+      // 🔍 施設一覧の数字の内訳
+      case 'pdrill': { const pid = k.split('|')[0]; S.pdrill = k; if (S.tab === 'partners' && S.pSel !== pid) { S.pSel = pid; renderMain(); } renderModal(); break; }
+      case 'pd-close': S.pdrill = null; renderModal(); break;
+      case 'pd-close-bg': if (e.target === el) { S.pdrill = null; renderModal(); } break;
+      case 'pd-open': { const id = el.dataset.id; S.pdrill = null; $('#modal').innerHTML = ''; openCase(id); break; }
+      // 📝 施設メモ
+      case 'pm-toggle': S.pmOpen[k] = !S.pmOpen[k]; renderMain(); break;
+      case 'pm-edit': S.pmEdit = k; renderMain(); { const t = $('#pmText'); if (t) t.focus(); } break;
+      case 'pm-cancel': S.pmEdit = ''; renderMain(); break;
+      case 'pm-save': {
+        const memo = ($('#pmText').value || '');
+        if (!S.persist) { if (memo.trim()) S.pmemos[k] = { memo, by: S.me, at: new Date().toISOString() }; else delete S.pmemos[k]; saveLocal(); }
+        else {
+          const r = await fetch('/api/pmemos', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: k, memo, me: S.me }) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok || !j.ok) { toast('❌ ' + esc(j.error || '保存に失敗'), 'err'); return; }
+          S.pmemos = j.pmemos;
+        }
+        S.pmEdit = ''; toast('📝 施設メモを保存しました', 'ok', 1500); renderMain(); break;
+      }
+      // ✅ マイタスク
+      case 'tk-open': if (!needMe()) return; S.tk = { q: '', showDone: false, edit: '', newDue: '' }; renderModal(); loadMyTasks().then(() => { if (S.tk) refreshTaskList(); updateTaskBtn(); }); break;
+      case 'tk-close': S.tk = null; renderModal(); updateTaskBtn(); break;
+      case 'tk-close-bg': if (e.target === el) { S.tk = null; renderModal(); updateTaskBtn(); } break;
+      case 'tk-add': await addTaskFromForm(); break;
+      case 'tk-due': $('#tkDue').value = k || ''; S.tk.newDue = k || ''; $('#tkTitle').focus(); break;
+      case 'tk-showdone': S.tk.showDone = el.checked; refreshTaskList(); break;
+      case 'tk-done': { const x = S.tasks.find((t) => t.id === k); if (!x) return; if (await taskOp({ op: 'save', task: { id: k, done: !x.done } })) { if (!x.done) toast('🎉 おつかれさま！完了です✨', 'ok', 2000); refreshTaskList(); updateTaskBtn(); } break; }
+      case 'tk-snooze': if (await taskOp({ op: 'save', task: { id: k, due: addD(todayStr(), 1) } })) { toast('⏭️ 明日にしました', 'ok', 1500); refreshTaskList(); updateTaskBtn(); } break;
+      case 'tk-del': { const x = S.tasks.find((t) => t.id === k); if (!x || !confirm(`🗑️「${x.title}」を消しますか？`)) return; if (await taskOp({ op: 'del', id: k })) { refreshTaskList(); updateTaskBtn(); } break; }
+      case 'tk-edit': S.tk.edit = k; refreshTaskList(); { const i = $('#tkeTitle'); if (i) i.focus(); } break;
+      case 'tk-cancel': S.tk.edit = ''; refreshTaskList(); break;
+      case 'tk-save': {
+        const title = ($('#tkeTitle').value || '').trim();
+        if (!title) { toast('⚠️ 内容を入れてね', 'err'); return; }
+        if (await taskOp({ op: 'save', task: { id: k, title, due: $('#tkeDue').value || '', memo: $('#tkeMemo').value || '' } })) { S.tk.edit = ''; toast('💾 保存しました', 'ok', 1500); refreshTaskList(); updateTaskBtn(); }
+        break;
+      }
       case 'inbox-close': S.inbox = false; renderModal(); break;
       case 'inbox-close-bg': if (e.target === el) { S.inbox = false; renderModal(); } break;
       // ファイル
@@ -4667,6 +5610,7 @@ function clientApp() {
 
   // ---- イベント：入力 ----
   document.addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'tkQ') { S.tk.q = e.target.value; refreshTaskList(); return; }
     const el = e.target;
     if (el.dataset.filter) {
       S.filter[el.dataset.filter] = el.type === 'checkbox' ? el.checked : el.value;
@@ -4734,7 +5678,7 @@ function clientApp() {
       el.value = '';
       return;
     }
-    if (el.dataset.me !== undefined) { S.me = el.value; lsSet('renkei_me', S.me); route(); if (S.me) toast(`👤 操作者：${esc(userName(S.me))}`, 'ok', 2000); return; }
+    if (el.dataset.me !== undefined) { S.me = el.value; lsSet('renkei_me', S.me); S.tasks = []; loadMyTasks().then(updateTaskBtn); route(); if (S.me) toast(`👤 操作者：${esc(userName(S.me))}`, 'ok', 2000); return; }
     if (el.id === 'newInq') { S.newInqPartner = el.value; return; }
     if (el.dataset.inq !== undefined && S.draft) {
       const q = S.draft.inquiries[Number(el.dataset.inq)];
@@ -4761,7 +5705,8 @@ function clientApp() {
     if (el.dataset.bind && el.tagName === 'SELECT' && /^docTemplates\.\d+\.(kinds|to|record)$/.test(el.dataset.bind)) return;
     if (el.id === 'csvFile' && el.files[0]) { loadCsv(el.files[0]); el.value = ''; return; }
     if (el.dataset.ct === 'partner' && S.ct) { S.ct.c.partner = el.value; renderModal(); return; }
-    if (el.dataset.ctMoved !== undefined && S.ct) { S.ct.c.status = el.checked ? 'moved' : 'active'; return; }
+    if (el.dataset.ctMoved !== undefined && S.ct) { S.ct.c.status = el.checked ? 'moved' : 'active'; if (el.checked) S.ct.c.main = 0; renderModal(); return; }
+    if (el.dataset.ctMain !== undefined && S.ct) { S.ct.c.main = el.checked ? 1 : 0; return; }
     if (el.id === 'ctImport' && el.files[0]) { if (needMe()) importContacts(el.files[0]); el.value = ''; return; }
     if (el.id === 'ctImage' && el.files[0] && S.ct) {
       const f = el.files[0];
@@ -4786,8 +5731,11 @@ function clientApp() {
     }
   });
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target && e.target.id === 'tkTitle' && !e.isComposing) { e.preventDefault(); addTaskFromForm(); return; }
     if (e.key !== 'Escape') return;
     if (S.ct) { S.ct = null; renderModal(); }
+    else if (S.pdrill) { S.pdrill = null; renderModal(); }
+    else if (S.tk) { if (S.tk.edit) { S.tk.edit = ''; refreshTaskList(); } else { S.tk = null; renderModal(); updateTaskBtn(); } }
     else if (S.inbox) { S.inbox = false; renderModal(); }
     else if (S.manual) { S.manual = false; renderModal(); }
     else if (S.line) { S.line = null; renderModal(); }
