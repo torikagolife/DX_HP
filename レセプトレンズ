@@ -85,6 +85,12 @@ input[type=checkbox]{accent-color:var(--accent)}
 .hidden{display:none !important}
 pre.raw{background:#1f3b33;color:#d9f5e7;padding:12px;border-radius:12px;font-size:11px;overflow:auto;max-height:320px;white-space:pre}
 .modal{position:fixed;inset:0;background:rgba(20,60,45,.35);display:flex;align-items:center;justify-content:center;z-index:10}
+.acbox{position:absolute;z-index:9999;background:#fff;border:1px solid #9fdcbc;border-radius:10px;box-shadow:0 8px 24px rgba(0,60,30,.18);max-height:340px;overflow:auto;font-size:12.5px;max-width:min(760px,96vw)}
+.acbox .achead,.acbox .acnone{padding:6px 10px;color:#5d7a6d;background:#f3fbf7;border-bottom:1px solid #e2f3ea;font-size:11.5px;position:sticky;top:0}
+.acbox .acit{display:flex;gap:8px;align-items:center;padding:5px 10px;cursor:pointer;border-bottom:1px solid #f1f6f3}
+.acbox .acit:hover,.acbox .acit.on{background:#e7f6ee}
+.acbox .ackind{flex:none;border-radius:999px;padding:0 7px;font-size:10.5px;background:#eef3f1;color:#3d7a60}
+.acbox .acnm{flex:1;font-weight:600}.acbox .accd{flex:none;color:#888;font-family:monospace;font-size:11.5px}.acbox .acn{flex:none;color:#1a6fc4;font-size:11.5px;min-width:90px;text-align:right}
 .ckb{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;white-space:nowrap}
 .ck-err{background:#fdecec;color:#b42318}.ck-warn{background:#fff6dd;color:#8a5a00}.ck-info{background:#e8f1fd;color:#1a5fb4}
 .ckchk{display:inline-block;border-radius:6px;padding:0 6px;font-size:10.5px;background:#f2f2f2;color:#666;border:1px solid #ddd}
@@ -1622,6 +1628,88 @@ const DEFAULT_DEPTS = [
 ];
 const DEPT_COLORS = ['#20b26b', '#6cc5f0', '#ffb347', '#b48ef5', '#ff8fb1', '#7fb3e8', '#ffd166', '#5fd6a0', '#f47c7c', '#8e9cf5', '#8fd0c8'];
 /* =========================================================
+   🔤 候補（オートコンプリート）
+   ・入力欄に2文字ほど打つと、読み込んだUKEに実際に出てくる項目・病名を候補に出す（回数の多い順、件数とコード付き）
+   ・選ぶと「名前〔コード〕」で入り、コードで探す（名前の似た別の項目は混ざらない）
+   ・選ばずにそのまま検索すれば、今までどおり名前の一部で探す
+   ・対象の欄：<input|textarea data-ac="act|surg|dis">（🔎条件検索・🩺点検ルールの編集）
+   ========================================================= */
+const AC_CODE_RE = /〔(\d{7}|\d{9})〕\s*$/;
+const acCodeOf = t => { const m = String(t).match(AC_CODE_RE); return m ? m[1] : t; };   // 「名前〔コード〕」→ コード
+let _acIdx = null, _acKey = '';
+function acIndex() {
+  const key = receipts.length + '|' + cfgVer + '|' + (receipts[0] ? ridx(receipts[0]) : '');
+  if (_acIdx && _acKey === key) return _acIdx;
+  const act = new Map(), surg = new Map(), dis = new Map();
+  for (const r of receipts) {
+    const seenA = new Set(), seenD = new Set();
+    for (const g of r.groups) for (const l of g.lines) {
+      if (l.t !== 'SI' && l.t !== 'IY' && l.t !== 'TO') continue;
+      let o = act.get(l.code); if (!o) act.set(l.code, o = { code: l.code, t: l.t, n: 0, recs: 0 });
+      o.n += (l.times ?? g.times) || 1; if (!seenA.has(l.code)) { seenA.add(l.code); o.recs++; }
+      if (g.diag === '50' && l.t === 'SI') { let s = surg.get(l.code); if (!s) surg.set(l.code, s = { code: l.code, t: 'SI', n: 0, recs: 0 }); s.n += (l.times ?? g.times) || 1; }
+    }
+    for (const g of r.groups) if (g.diag === '50') for (const c of new Set(g.lines.filter(l => l.t === 'SI').map(l => l.code))) { const s = surg.get(c); if (s && s._last !== r) { s._last = r; s.recs++; } }
+    for (const s of r.sy || []) {
+      const k = s.code === UNCODED ? 'N:' + (s.name || '') : s.code; if (seenD.has(k)) continue; seenD.add(k);
+      let o = dis.get(k); if (!o) dis.set(k, o = { code: s.code === UNCODED ? '' : s.code, name: disName(s), n: 0, recs: 0 });
+      o.n++; o.recs++;
+    }
+  }
+  const fin = m => [...m.values()].map(o => { o.name = o.name || codeName(o.code) || ''; o.key = ckNorm(o.name); delete o._last; return o; }).filter(o => o.name).sort((a, b) => b.n - a.n);
+  _acIdx = { act: fin(act), surg: fin(surg), dis: fin(dis) }; _acKey = key;
+  return _acIdx;
+}
+const AC_T = { SI: '行為', IY: '薬', TO: '材料' };
+let acEl = null, acList = [], acSel = -1;
+function acBox() { let b = $('#acBox'); if (!b) { b = document.createElement('div'); b.id = 'acBox'; b.className = 'acbox hidden'; document.body.appendChild(b); } return b; }
+function acHide() { acBox().classList.add('hidden'); acList = []; acSel = -1; }
+function acToken(el) {   // カーソルの前の、カンマで区切られた最後の言葉
+  const v = el.value, pos = el.selectionStart ?? v.length, head = v.slice(0, pos);
+  const st = Math.max(head.lastIndexOf(','), head.lastIndexOf('、')) + 1;
+  let en = v.slice(pos).search(/[,、]/); en = en < 0 ? v.length : pos + en;
+  return { st, en, word: v.slice(st, en).trim() };
+}
+function acShow(el) {
+  const kind = el.dataset.ac, { word } = acToken(el);
+  if (!receipts.length || !word || AC_CODE_RE.test(word) || /^(YJ|区分|識別|ICD)\s*[:：]/i.test(word) || /^\d+$/.test(word)) { acHide(); return; }
+  const w = ckNorm(word); if (w.length < 2) { acHide(); return; }
+  const idx = acIndex()[kind === 'dis' ? 'dis' : kind === 'surg' ? 'surg' : 'act'] || [];
+  const hit = idx.filter(o => o.key.includes(w));
+  hit.sort((a, b) => (b.key.startsWith(w) - a.key.startsWith(w)) || b.n - a.n);
+  acList = hit.slice(0, 40); acSel = -1;
+  const b = acBox();
+  if (!acList.length) { b.innerHTML = `<div class="acnone">候補なし（読み込んだUKEに「${esc(word)}」を含む${kind === 'dis' ? '病名' : '項目'}がありません。このまま名前の一部で探せます）</div>`; }
+  else b.innerHTML = `<div class="achead">${fmt(hit.length)}件の候補${hit.length > 40 ? '（上位40）' : ''}・選ぶとコードで探す／選ばなければ「${esc(word)}」を含むもの全部</div>` +
+    acList.map((o, i) => `<div class="acit" data-aci="${i}"><span class="ackind">${kind === 'dis' ? '病名' : AC_T[o.t] || ''}</span><span class="acnm">${esc(o.name)}</span><span class="accd">${esc(o.code || '未コード化')}</span><span class="acn">${fmt(o.n)}回・${fmt(o.recs)}件</span></div>`).join('');
+  const rc = el.getBoundingClientRect();
+  b.style.left = (rc.left + window.scrollX) + 'px'; b.style.top = (rc.bottom + window.scrollY + 2) + 'px'; b.style.minWidth = Math.max(rc.width, 420) + 'px';
+  b.classList.remove('hidden'); acEl = el;
+}
+function acPick(i) {
+  const o = acList[i], el = acEl; if (!o || !el) return;
+  const { st, en } = acToken(el), v = el.value;
+  const ins = o.code ? `${o.name}〔${o.code}〕` : o.name;
+  const before = v.slice(0, st).replace(/\s+$/, ''), after = v.slice(en);
+  el.value = (before ? before + (/[,、]$/.test(before) ? '' : ',') : '') + ins + after;
+  const p = (before ? before.length + (/[,、]$/.test(before) ? 0 : 1) : 0) + ins.length; el.setSelectionRange(p, p);
+  acHide(); el.focus();
+  el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+function acMark() { acBox().querySelectorAll('.acit').forEach((d, i) => d.classList.toggle('on', i === acSel)); const on = acBox().querySelector('.acit.on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
+document.addEventListener('input', e => { const el = e.target; if (el.dataset && el.dataset.ac && e.isTrusted) acShow(el); });
+document.addEventListener('focusin', e => { const el = e.target; if (el.dataset && el.dataset.ac) { _acKey = ''; acShow(el); } else if (!e.target.closest('#acBox')) acHide(); });
+document.addEventListener('keydown', e => {
+  if (acBox().classList.contains('hidden') || e.target !== acEl) return;
+  if (e.key === 'ArrowDown') { e.preventDefault(); acSel = Math.min(acList.length - 1, acSel + 1); acMark(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); acSel = Math.max(-1, acSel - 1); acMark(); }
+  else if (e.key === 'Enter' && acSel >= 0) { e.preventDefault(); e.stopPropagation(); acPick(acSel); }
+  else if (e.key === 'Escape' || e.key === 'Tab') acHide();
+}, true);
+document.addEventListener('mousedown', e => { const it = e.target.closest('#acBox .acit'); if (it) { e.preventDefault(); acPick(+it.dataset.aci); return; } if (!e.target.closest('#acBox') && e.target !== acEl) acHide(); });
+window.addEventListener('scroll', () => { if (acEl && !acBox().classList.contains('hidden')) acShow(acEl); }, true);
+
+/* =========================================================
    🩺 点検（簡易レセプトチェッカー）
    ・ルールは config.checkRules（設定JSONに入る）。⚙️設定と同じく追加・修正・オンオフできる
    ・項目・病名は「名前の一部」で書く（名称マスターの名前で判定）。コード9桁・YJ:・区分:・識別:も使える
@@ -1804,7 +1892,7 @@ const DEFAULT_CHECK_RULES = [
 
 /* ---------- 文字のそろえ方（全角・半角、ハイフン、空白の違いを無視） ---------- */
 const ckNorm = s => String(s || '').normalize('NFKC').toUpperCase().replace(/[\s\-‐‑–—―−・･]/g, '');
-const ckTokens = v => String(v || '').split(/[,、\n]+/).map(x => x.trim()).filter(Boolean);
+const ckTokens = v => String(v || '').split(/[,、\n]+/).map(x => acCodeOf(x.trim())).filter(Boolean);
 const ckIsUtagai = s => { const m = String(s.mod || ''); for (let i = 0; i + 4 <= m.length; i += 4) if (m.slice(i, i + 4) === '8002') return true; return /疑い/.test(s.name || ''); };
 const ckLastDay = ym => new Date(ym.y, ym.m, 0).getDate();
 const ckYmd = o => o ? o.y * 10000 + o.m * 100 + o.d : 0;
@@ -2073,7 +2161,8 @@ function editCheckRule(id, copy = false) {
     if (f.opts) return `<label class="ckf"><span>${f.label}</span><select data-f="${k}">${Object.entries(f.opts).map(([a, b]) => `<option value="${a}"${(v ?? '') === a ? ' selected' : ''}>${b}</option>`).join('')}</select></label>`;
     if (f.chk) return `<label class="ckf"><span>${f.label}</span><input type="checkbox" data-f="${k}"${v ? ' checked' : ''}></label>`;
     if (f.num) return `<label class="ckf"><span>${f.label}</span><input type="number" data-f="${k}" value="${esc(v ?? '')}" style="width:100px"></label>`;
-    return `<label class="ckf"><span>${f.label}</span><textarea data-f="${k}" rows="2" placeholder="${esc(f.ph)}">${esc(v ?? '')}</textarea></label>`;
+    const acK = k === 'dis' ? 'dis' : ['items', 'items2', 'when', 'unless'].includes(k) ? 'act' : '';
+    return `<label class="ckf"><span>${f.label}</span><textarea data-f="${k}" rows="2" placeholder="${esc(f.ph)}"${acK ? ` data-ac="${acK}"` : ''}>${esc(v ?? '')}</textarea></label>`;
   };
   const body = () => (CK_TYPES[r.type] || { f: [] }).f.map(k => fld(k, r[k])).join('') +
     `<details class="ckadv"${r.when || r.unless ? ' open' : ''}><summary>🔧 レセプトで絞る（あれば／なければ点検）</summary>${fld('when', r.when)}${fld('unless', r.unless)}</details>`;
@@ -5292,6 +5381,7 @@ function helpHtml() {
     '<ul><li><b>🔍 内訳</b>：<span class="lk">青い数字・名前</span>や、右上に🔍の付いたカードをクリックすると、元のレセプトの一覧が開きます。一覧の行をクリックするとレセプトの中身が見られます。</li>' +
     '<li><b>📗 Excel出力</b>：表ごとの「📗」、または上の「📗 Excel一括出力」でまとめて出せます。</li>' +
     '<li><b>🩺 点検</b>：病名漏れ・併算定・回数などをルールで点検（簡易レセプトチェッカー）。標準ルールは整形外科向けに🚶外来50・🛏️入院50。ルールは追加・修正・オンオフでき、設定JSONに入ります。「要確認」の付いたルールは医事課で確認してから使ってください。</li>' +
+    '<li><b>🔤 候補</b>：条件検索・点検ルールの項目／病名の欄に2文字ほど打つと、読み込んだUKEに出てくる候補が出ます（↑↓で選んでEnter）。選ぶと「名前〔コード〕」で入り、そのコードだけで探します。選ばなければ名前の一部で探します。</li>' +
     '<li><b>🔎 条件検索</b>：「○○を算定している患者」「この薬を使った患者」などをテンプレートから探せます。</li>' +
     '<li><b>⚙️ 設定</b>：チーム・算定チェック項目・手術の分類ルールなどを病院の運用に合わせて変えられます。変えたら「💾 JSONを保存」で設定ファイルに残すと、次回も同じ設定で出せます。</li>' +
     '<li><b>👨‍⚕️ 医師別</b>：予約情報CSVと手術予定CSVも入れると、人事提出用のExcel（3ファイル）をまとめて出せます。</li></ul>') +
@@ -6209,7 +6299,7 @@ function qOpesOf(item, idx) {
 /* ---------- 条件の判定 ---------- */
 const qSex = s => s === '1' || s === '男' ? '男' : s === '2' || s === '女' ? '女' : '不明';
 const qRehaUnits = r => r.groups.reduce((a, g) => a + g.lines.reduce((b, l) => b + (l.t === 'SI' && isReha(l.code) ? (l.times ?? g.times) : 0), 0), 0);
-const qTokens = v => String(v || '').split(/[,、]+/).map(x => x.trim()).filter(Boolean);
+const qTokens = v => String(v || '').split(/[,、]+/).map(x => acCodeOf(x.trim())).filter(Boolean);   // 候補から選んだ「名前〔コード〕」はコードで探す
 function qActMatcher(v) {
   const toks = qTokens(v), codes = new Set(toks.filter(t => /^\d{9}$/.test(t)));
   const { words, yj, kb } = parseWatchKeys(toks.filter(t => !codes.has(t)).join(','));
@@ -6300,7 +6390,7 @@ function qCondHtml(c, gi, ci) {
   else if (c.kind === 'pts') val = `<input type="number" ${id} data-f="v" value="${esc(c.v ?? '')}" style="width:100px" placeholder="下限"> 点 〜 <input type="number" ${id} data-f="v2" value="${esc(c.v2 ?? '')}" style="width:100px" placeholder="上限"> 点 <span class="muted">（入院・患者は合計点数）</span>`;
   else if (c.kind === 'sex') val = `<select ${id} data-f="v"><option value="">選んでね</option>${['男', '女'].map(x => `<option${c.v === x ? ' selected' : ''}>${x}</option>`).join('')}</select>`;
   else if (c.kind === 'team') val = `<select ${id} data-f="v"><option value="">選んでね</option>${(config.teams || []).map(t => t.name).filter(Boolean).concat([TEAM_OTHER]).map(x => `<option${c.v === x ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
-  else val = `<input type="text" ${id} data-f="v" value="${esc(c.v ?? '')}" placeholder="${esc(k.ph)}" style="flex:1;min-width:260px">`;
+  else val = `<input type="text" ${id} data-f="v" value="${esc(c.v ?? '')}" placeholder="${esc(k.ph)}" style="flex:1;min-width:260px"${['act', 'surg', 'dis'].includes(c.kind) ? ` data-ac="${c.kind}" autocomplete="off"` : ''}>`;
   let opt = '';
   if (c.kind === 'dis') opt = `<label class="nw"><input type="checkbox" ${id} data-f="opt" ${c.opt ? 'checked' : ''}> 主病名だけ</label>`;
   if (c.kind === 'doc') opt = `<select ${id} data-f="opt">${[['shujii', '主治医'], ['shitou', '執刀医'], ['either', 'どちらか']].map(([v, l]) => `<option value="${v}"${(c.opt || 'shujii') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
