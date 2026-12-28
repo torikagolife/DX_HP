@@ -6,11 +6,11 @@
 <title>感染症例QR</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%91%A8%E2%80%8D%E2%9D%A4%EF%B8%8F%E2%80%8D%F0%9F%91%A8%3C/text%3E%3C/svg%3E">
 <!--
-  感染症例QR  v0.3.0（テスト版：J-DOS study 人工関節／脊椎、NOCOTA-II）
+  感染症例QR  v0.3.5（テスト版：J-DOS study 人工関節／脊椎、NOCOTA-II）
   ・電子カルテPC（閉鎖網）用の単一HTML。外部通信・CDN参照は一切なし
   ・手術予定CSV（CP932/62列）を読み込み、登録用の入力用紙をQR付きで印刷する
   ・QRの中身は英数字と / - . だけ（QRリーダーのキーボード配列に左右されないため）
-  ・入力内容は保存しない（ページを閉じると消える）
+  ・入力途中の用紙はブラウザ内に自動保存（印刷・3日経過で消える）。外部へは送らない
 -->
 <style>
 :root{
@@ -52,6 +52,18 @@ button{ cursor:pointer; }
 .btn.main{ background:var(--accent); border-color:var(--accent); color:#fff; }
 .btn.main:hover{ filter:brightness(1.08); }
 .btn:disabled{ opacity:.45; cursor:default; }
+
+/* ---------- 自動保存（v0.3.4） ---------- */
+.draft-state{ color:var(--sub); font-size:12px; }
+.draft-state.ng{ color:var(--warn); font-weight:700; }
+.resume{
+  max-width:1180px; margin:16px auto 0; padding:12px 16px;
+  display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+  background:#fff8e1; border:2px solid #e0a800; border-radius:8px;
+}
+.resume[hidden]{ display:none; }
+.resume b{ font-size:15px; }
+.resume .sub{ color:var(--sub); font-size:12px; width:100%; }
 
 /* ---------- 患者選択 ---------- */
 .panel{ max-width:1180px; margin:16px auto; background:#fff; border:1px solid var(--line); border-radius:8px; }
@@ -140,7 +152,7 @@ input.dt{ width:34mm; }
 @page{ size:A4 portrait; margin:8mm; }
 @media print{
   body{ background:#fff; }
-  .bar,.panel,.screen-only,.empty{ display:none !important; }
+  .bar,.panel,.screen-only,.empty,.resume{ display:none !important; }
   #papers{ padding:0; }
   .paper{ margin:0; border:0; box-shadow:none; padding:0; width:auto; break-after:page; }
   .paper:last-child{ break-after:auto; }
@@ -170,9 +182,19 @@ input.dt{ width:34mm; }
     </select>
   </label>
   <span class="grow"></span>
+  <span class="draft-state" id="draftState"></span>
   <button class="btn" id="btnCsv">CSVを読み込む</button>
   <input type="file" id="file" accept=".csv,text/csv" hidden>
   <button class="btn main" id="btnPrint" disabled>入力用紙を印刷</button>
+</div>
+
+<div class="resume" id="resumeBox" hidden>
+  <b>💾 前回の続きがあります</b>
+  <span id="resumeInfo"></span>
+  <span class="grow" style="flex:1"></span>
+  <button class="btn main" id="btnResume">前回の続きから</button>
+  <button class="btn" id="btnDiscard">破棄する</button>
+  <span class="sub">入力中の用紙は、○をクリックするたびにこのパソコンのブラウザに自動保存されます。印刷したとき・保存から3日たったときに消えます。</span>
 </div>
 
 <section class="panel" id="pickPanel">
@@ -2702,26 +2724,24 @@ function jdUrineGlucose(){
       opts:[["K1","糖尿病ではないため"]], note:"他の理由はJ-DOSで手入力" }
   ];
 }
-// J-DOS 共通：SSI（手書き）
+// J-DOS 共通：SSI（QRなし。感染管理室の運用で「なし・生存」などをヘルパーの「固定値だけ入力」で入れる）
 function jdSsiSheet(reopText){
   return {
-    code:"SSI", title:"SSI（術後90日以降に記入）", qr:false,
+    code:"SSI", title:"SSI（術後90日以降・QRなし）", qr:false,
+    fixed:"最終評価の方法：直接評価／SSIの有無：なし／抗菌薬の追加投与：なし／SSI以外の感染症：なし／感染以外の再手術：なし／転帰：生存／再入院：なし",
     fields:[
-      { id:"D_SSI", label:"最後に評価した日の目安", kind:"show",
-        show:function(P){ var d = addDays(P.st.OPD, 90); return d ? d.replace(/-/g, "/") + "（手術日の90日後）以降" : "手術日が入ると表示されます"; } },
-      hand("H1", "最終評価の方法", "○直接評価　○間接評価 →（　　　　　　）　○連絡とれず"),
-      hand("H2", "SSIの有無", "○なし　○あり　○確認できず"),
-      hand("H3", "SSIに対する再手術", reopText),
-      hand("H4", "抗菌薬の追加投与", "○なし　○あり（SSI疑いに対する、予防的投与以外）"),
-      hand("H5", "SSI以外の感染症", "○なし　○あり →（□尿路　□呼吸器　□採骨部　□その他）"),
-      hand("H6", "感染以外の再手術", "○なし　○あり →（　　　　　　　　）"),
-      hand("H7", "転帰", "○生存　○死亡（○SSIが寄与　○SSIと無関係）　死亡日　　年　　月　　日"),
-      hand("H8", "再入院", "○なし　○あり（○SSI評価・治療目的　○SSIと無関係）　○不明")
+      { id:"D_SSI", label:"最後に評価した日", kind:"show",
+        show:function(P){ var d = addDays(P.st.OPD, 90); return d ? "後日手入力：" + d.replace(/-/g, "/") + "（手術日の90日後）以降" : "手術日が入ると表示されます"; } },
+      hand("H0", "入力のしかた", "90日後以降にSSIシートを開き、ヘルパーの「固定値だけ入力」→「最後に評価した日」を手入力→登録。SSIありなどの場合は、サイトで直接直す")
     ]
   };
 }
 // 糖尿病ありを選んだら、いつもの値「未測定（糖尿病ではないため）」を外す
 function jdOnSet(P, id, v){
+  // 輸血を「あり」にしたら、種類が未選択なら「術中回収自己血」を入れておく（v0.3.5）
+  if (id === "R0236" && v === "02" && !(P.st.C0237 || P.st.C0238 || P.st.C0239 || P.st.C0240)){
+    P.st.C0239 = true; P.src.G_TRF = "init";
+  }
   if (id === "R0141" && v !== "01" && P.st.R0303 === "02" && P.src.R0303 === "init"){
     delete P.st.R0303; delete P.st.T0305; delete P.src.R0303; delete P.src.T0305;
   }
@@ -2741,14 +2761,14 @@ function initCommon(P, put, idRule){
   put("HT", numOrBlank(col(r, "身長")), "csv");
   put("WT", numOrBlank(col(r, "体重")), "csv");
   put("OPMIN", String(minutesBetween(col(r, "執刀開始時刻"), col(r, "執刀終了時刻"))), "csv");
-  var bl = col(r, "出血量");
-  if (/^[0-9.]+$/.test(bl)) put("BLOOD", parseFloat(bl) === 0 ? "1" : bl, "csv");
+  // 出血量はCSVから入れない（感染管理室の要望 v0.3.5：麻酔記録を見て人が入力する）
 }
 function jdInitTransfusion(P, put){
   var stored = parseFloat(col(P.r, "保存血液輸血量")) || 0;
   var auto = parseFloat(col(P.r, "自己血液輸血量")) || 0;
   if (stored > 0 || auto > 0){
     put("R0236", "02", "guess");
+    P.st.C0239 = true; P.src.G_TRF = "init";   // 輸血ありなら「術中回収自己血」を入れておく（v0.3.5）
     if (stored > 0){ P.st.C0238 = true; P.src.G_TRF = "guess"; }
   } else put("R0236", "01", "csv");
 }
@@ -2861,7 +2881,7 @@ var DEF_JDA = {
     put("R0111", guessJointDisease(P.r), "guess");
     if (/リウマチ/.test(diagName(P.r))) put("R0145", "02", "guess");
     jdInitTransfusion(P, put);
-    put("R0302", "02", "init"); put("R0303", "02", "init"); put("T0305", "K1", "init");
+    put("R0303", "02", "init"); put("T0305", "K1", "init");   // 尿路カテーテル（R0302）は人が入力（v0.3.5）
   },
   onSet:jdOnSet,
   warnings:function(P){
@@ -2984,9 +3004,8 @@ var DEF_JDS = {
     if (/骨盤|腸骨|S2AI/i.test(t)) put("R0222", "06", "guess");
     jdInitTransfusion(P, put);
     put("R0287", isPovidoneSurgeon(P.r) ? "02" : "01", "guess");
-    put("R0278", "03", "init");
-    put("R0301", "02", "init");
-    put("R0302", "02", "init"); put("R0303", "02", "init"); put("T0305", "K1", "init");
+    // 抗菌薬の投与期間（R0278）・ドレーン留置期間（R0301）は人が入力（v0.3.5）
+    put("R0303", "02", "init"); put("T0305", "K1", "init");   // 尿路カテーテル（R0302）は人が入力（v0.3.5）
   },
   onSet:jdOnSet,
   warnings:function(P){
@@ -3046,8 +3065,14 @@ var NC_SITE = [
 ];
 
 // 術式名から手術術式を推定
+// 術式名が「A,B」と複数並ぶときは、先頭（主たる術式）で判定し、決まらなければ全体で判定する
 function guessNcOpe(r){
-  var t = nfkc(opeName(r)), rev = /再置換|リビジョン|revision/i.test(t);
+  var full = nfkc(opeName(r));
+  var first = full.split(/[,、，]/)[0];
+  return ncOpeFrom(first) || ncOpeFrom(full);
+}
+function ncOpeFrom(t){
+  var rev = /再置換|リビジョン|revision/i.test(t);
   var spine = /脊椎|椎体|椎弓|TLIF|PLIF|PLF|LLIF|OLIF|XLIF|PPS|[CTL]\d{1,2}\s*\/\s*\d|頚椎|頸椎|胸椎|腰椎|ヘルニア摘出|MED|PED|UBE/i.test(t) && !/関節固定|腱固定/.test(t);
   if (spine){
     var inst = /固定|TLIF|PLIF|PLF|LLIF|OLIF|XLIF|PPS|スクリュー|インスト/i.test(t);
@@ -3068,11 +3093,12 @@ function guessNcOpe(r){
   if (/人工股|THA/i.test(t)) return rev ? "16" : "15";
   if (/人工肘|TEA/i.test(t)) return rev ? "25" : "24";
   if (/人工足|TAA/i.test(t)) return rev ? "27" : "26";
-  if (/腱板/.test(t)) return "64";
+  // 「関節鏡下肩関節授動術（関節鏡下肩腱板断裂手術を伴うもの）」は授動術が主なので、腱板より先に判定する
+  if (/授動/.test(t)) return "66";
+  if (/腱板(?!疎部)|ARCR|SCR|上方関節包/i.test(t)) return "64";
   if (/半月板/.test(t)) return "61";
   if (/靭帯|靱帯|ACL|PCL|MPFL/i.test(t)) return "62";
   if (/関節唇|バンカート|Bankart/i.test(t)) return "65";
-  if (/授動/.test(t)) return "66";
   if (/滑膜切除/.test(t)) return "63";
   if (/手根管/.test(t)) return "81";
   if (/肘部管/.test(t)) return "82";
@@ -3143,14 +3169,14 @@ function ncSiteSheet(n){
     code:"OP2", site:n, title:"手術2（部位" + n + "）", qr:true,
     fixed:"創洗浄：（希釈）イソジン洗浄併用／抗菌縫合糸：使用した／局所抗菌薬：なし",
     fields:[
-      { id:p+"R3222", qn:"R3222", label:"手術術式", kind:"radio", opts:opts, group:true },
-      { id:p+"R3230", qn:"R3230", label:"主な手術部位（左右）", kind:"radio", opts:[["01","左"],["02","右"],["03","正中"],["04","両側"]] },
-      { id:p+"R3231", qn:"R3231", label:"主な手術部位", kind:"radio", opts:NC_SITE },
       { id:p+"R3202", qn:"R3202", label:"執刀前、最終術野消毒", kind:"radio", opts:[["01","イソジンアルコール"],["02","イソジン"],["03","クロルヘキシジンアルコール"],["04","オラネジン"],["05","その他"]],
         note:"アレルギーの人はイソジン" },
       { id:p+"R3205", qn:"R3205", label:"ヨード含有ドレープ", kind:"radio", opts:[["01","使用した"],["02","使用せず"]], note:"人工肩のみ使用" },
       { id:p+"R3219", qn:"R3219", label:"手術終了時体温", kind:"radio", opts:[["01","≧36℃"],["02","＜36℃"],["03","未測定"]], note:"麻酔記録" },
-      { id:p+"R3221", qn:"R3221", label:"手術回数", kind:"radio", opts:[["01","初回手術"],["02","再手術（SSI既往あり）"],["03","再手術（SSI既往なし）"]] }
+      { id:p+"R3221", qn:"R3221", label:"手術回数", kind:"radio", opts:[["01","初回手術"],["02","再手術（SSI既往あり）"],["03","再手術（SSI既往なし）"]] },
+      { id:p+"R3222", qn:"R3222", label:"手術術式", kind:"radio", opts:opts, group:true },
+      { id:p+"R3230", qn:"R3230", label:"主な手術部位（左右）", kind:"radio", opts:[["01","左"],["02","右"],["03","正中"],["04","両側"]] },
+      { id:p+"R3231", qn:"R3231", label:"主な手術部位", kind:"radio", opts:NC_SITE }
     ]
   };
 }
@@ -3201,7 +3227,7 @@ var NC_FIXED_SHEETS = {
       { id:"G_ABX", label:"予防的抗菌薬（複数可）", kind:"checks", items:[["C3116","CEZ"],["C3117","CLDM"],["C3118","VCM"],["C3120","その他"]], note:"その他の薬剤名はサイトで手入力" },
       { id:"R3122", label:"初回点滴のタイミング", kind:"radio", opts:[["01","適正である"],["02","適正でない"],["03","使用していない"]], note:"麻酔記録" },
       { id:"R3123", label:"同日複数部位手術", kind:"radio", opts:[["01","なし"],["02","あり（2か所）"],["03","あり（3か所以上）"]], note:"部位の数だけ手術2のQRが出ます" },
-      { id:"R3126", label:"術前除菌", kind:"radio", opts:YN, note:"TSA・RSA・SCRはあり" }
+      { id:"R3126", label:"術前除菌", kind:"radio", opts:YN, note:"TSA・RSA・SCRはあり（SCRはARCRと同じ表記のため手術記録で確認）" }
     ]
   },
   ND1:{
@@ -3226,8 +3252,7 @@ var NC_FIXED_SHEETS = {
     fields:[
       { id:"D_30", label:"30日評価の目安", kind:"show",
         show:function(P){ var d = addDays(P.st.OPD, 30); return d ? d.replace(/-/g, "/") + "（手術日の30日後）以降" : "手術日が入ると表示されます"; } },
-      hand("K1", "SSI有無（部位ごと）", "○なし　○あり　○確認できず →理由（　　　　　）"),
-      hand("K2", "SSI診断法", "○直接評価　○間接評価　○電話確認（○基準1　○基準2　○基準3　○基準4）"),
+      hand("K1", "SSI関連情報（部位ごと）", "30日後以降に各部位のSSI関連情報シートを開き、ヘルパーの「固定値だけ入力」（SSI有無：なし／SSI診断法：直接評価）→「30日評価を行った日」を手入力→登録。SSIありなどの場合は、サイトで直接直す"),
       hand("K3", "合併症（30日以内）", "呼吸器感染 ○なし ○あり／尿路感染 ○なし ○あり／その他感染 ○なし ○あり／抗菌薬追加 ○なし ○あり"),
       hand("K4", "再手術（30日以内）", "SSI治療目的 ○なし ○あり／それ以外 ○なし ○あり"),
       hand("K5", "術後30日の転帰", "○自宅療養中（退院日　　/　　）○他院療養中　○入院中（継続／再入院）○死亡　○確認できず"),
@@ -3248,7 +3273,7 @@ var DEF_NC = {
   },
   idRule:ncIdRule,
   sheets:function(P){
-    var F = NC_FIXED_SHEETS, n = ncSiteCount(P.st), list = [F.NEW, F.JOIN, F.COM, F.OP1];
+    var F = NC_FIXED_SHEETS, n = ncSiteCount(P.st), list = [F.NEW, F.COM, F.JOIN, F.OP1];   // 用紙は 基本情報 → 参加 の順（v0.3.5）
     for (var i=0;i<n;i++) list.push(NC_SITE_SHEETS[i]);
     return list.concat([F.ND1, F.ND2, F.D30]);
   },
@@ -3272,6 +3297,7 @@ var DEF_NC = {
     put("S1_R3202", "01", "init");
     put("R3123", "01", "init");
     put("R3154", "01", "init");
+    P.st.C3116 = true; P.src.G_ABX = "init";   // 予防的抗菌薬はCEZをいつもの値に（v0.3.5）
     ncDerive(P, true);
   },
   onSet:function(P, id, v){ ncDerive(P, false); },
@@ -3287,10 +3313,12 @@ var DEF_NC = {
     var lv = parseLevels(t);
     if (lv && lv.n >= 4 && /固定|TLIF|PLIF|LLIF|OLIF|XLIF|PPS/i.test(t)) w.push("4椎間以上の脊椎固定の可能性があります（除外基準8）");
     if (!s.S1_R3222) w.push("手術術式を術式名から推定できませんでした");
+    if (s.S1_R3222 === "64" && !isScr(P.r) && !s.R3126) w.push("腱板断裂手術はSCR（上方関節包再建）も同じ表記（腱板修復術・ARCR）になります。手術記録でSCRかどうか確認し、術前除菌を選んでください（SCRならあり）");
     commonWarnings(P, w);
     return w;
   }
 };
+function isScr(r){ return /SCR|上方関節包/i.test(nfkc(opeName(r))); }
 // 手術2（部位1）の術式から、大分類・ドレープ・術前除菌を連動させる（人が選んだものは触らない）
 function ncDerive(P, first){
   var s = P.st, code = s.S1_R3222 || "";
@@ -3304,8 +3332,13 @@ function ncDerive(P, first){
     var c = s["S" + n + "_R3222"];
     if (c) auto("S" + n + "_R3205", (c === "21" || c === "22" || c === "23") ? "01" : "02");
   });
-  var scr = /SCR|上方関節包/i.test(nfkc(opeName(P.r)));
-  if (code || scr) auto("R3126", (code === "21" || code === "22" || scr) ? "02" : "01");
+  // 術前除菌：TSA・RSA・SCRはあり。SCRは「腱板修復術」「ARCR」と同じ表記になり見分けられないため、
+  // 腱板断裂手術（64）は自動で決めず、人が手術記録で確認する（術式名にSCR・上方関節包があればあり）
+  var scr = isScr(P.r);
+  var pre = "";
+  if (code === "21" || code === "22" || scr) pre = "02";
+  else if (code && code !== "64") pre = "01";
+  if (code || scr) auto("R3126", pre);
 }
 
 var DEFS = { "JD-A":DEF_JDA, "JD-S":DEF_JDS, "NC":DEF_NC };
@@ -3314,7 +3347,7 @@ var DEFS = { "JD-A":DEF_JDA, "JD-S":DEF_JDS, "NC":DEF_NC };
 // 患者
 //   src: "csv"=CSVの値 / "guess"=推定 / "init"=いつもの値 / "user"=画面で選んだ
 // ============================================================
-var recs = [], picked = {}, patients = [], seq = 0;
+var recs = [], picked = {}, patients = [], seq = 0, loadSeq = 0;
 
 function makePatient(r, defKey){
   var def = DEFS[defKey];
@@ -3472,10 +3505,12 @@ function renderAll(){
   if (!patients.length){
     box.innerHTML = '<p class="empty">患者を選ぶと、ここに入力用紙が表示されます。○をクリックすると選べます。</p>';
     $("btnPrint").disabled = true;
+    saveDraft();
     return;
   }
   box.innerHTML = patients.map(renderPaper).join("");
   $("btnPrint").disabled = false;
+  saveDraft();
 }
 function rerender(P){
   var el = $("paper" + P.uid);
@@ -3483,6 +3518,7 @@ function rerender(P){
   var tmp = document.createElement("div");
   tmp.innerHTML = renderPaper(P);
   el.replaceWith(tmp.firstChild);
+  saveDraft();
 }
 function refreshQr(P){
   DEFS[P.defKey].sheets(P).forEach(function(sh){
@@ -3490,6 +3526,7 @@ function refreshQr(P){
     var box = $("qr" + P.uid + sh.code + (sh.site || ""));
     if (box) box.innerHTML = qrBox(P, sh);
   });
+  saveDraft();
 }
 function patientByUid(uid){
   uid = Number(uid);
@@ -3540,6 +3577,89 @@ $("papers").addEventListener("change", function(e){
   if (P) rerender(P);
 });
 
+
+// ============================================================
+// 自動保存（v0.3.4）
+//   入力中の用紙をブラウザ（localStorage）に保存し、開き直したら「前回の続きから」で再開できる。
+//   ・○クリック・入力・用紙の追加/削除のたびに保存（0.3秒まとめて）
+//   ・印刷したとき／用紙が0枚になったとき／保存から3日たったときに消す
+//   ・Windowsのログオフでブラウザのデータまで消える端末では効かない
+// ============================================================
+var DRAFT_KEY = "kansenQR.draft.v1", DRAFT_DAYS = 3;
+var draftReady = false;   // 起動時に「前回の続き」をどうするか決まるまで保存しない（上書き防止）
+var draftPending = null;  // 起動時に見つかった前回の続き
+var draftTimer = null;
+
+function draftRead(){
+  try {
+    var t = localStorage.getItem(DRAFT_KEY);
+    if (!t) return null;
+    var d = JSON.parse(t);
+    if (!d || !d.patients || !d.patients.length) return null;
+    if (Date.now() - new Date(d.savedAt).getTime() > DRAFT_DAYS * 86400000){ localStorage.removeItem(DRAFT_KEY); return null; }
+    return d;
+  } catch(e){ return null; }
+}
+function draftClear(){
+  try { localStorage.removeItem(DRAFT_KEY); } catch(e){}
+}
+function draftStamp(d){
+  var t = new Date(d);
+  return (t.getMonth() + 1) + "/" + t.getDate() + " " + t.getHours() + ":" + ("0" + t.getMinutes()).slice(-2);
+}
+function draftSetState(text, ng){
+  var el = $("draftState");
+  el.textContent = text;
+  el.classList.toggle("ng", !!ng);
+}
+function saveDraft(){
+  if (!draftReady) return;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraftNow, 300);
+}
+function saveDraftNow(){
+  if (!draftReady) return;
+  if (!patients.length){ draftClear(); draftSetState(""); return; }
+  var d = {
+    v:1, savedAt:new Date().toISOString(), seq:seq, loadSeq:loadSeq,
+    patients:patients.map(function(P){ return { uid:P.uid, defKey:P.defKey, r:P.r, st:P.st, src:P.src }; })
+  };
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+    draftSetState("💾 自動保存 " + draftStamp(d.savedAt) + "（" + patients.length + "人分）");
+  } catch(e){
+    draftSetState("⚠ 自動保存できませんでした（ブラウザの設定）", true);
+  }
+}
+function draftHideBox(){ $("resumeBox").hidden = true; draftPending = null; draftReady = true; }
+function draftResume(){
+  var d = draftPending;
+  if (!d) return;
+  var have = {};
+  patients.forEach(function(P){ have[P.r.__key + "|" + P.defKey] = true; });
+  var restored = d.patients.filter(function(x){ return DEFS[x.defKey] && !have[x.r.__key + "|" + x.defKey]; })
+    .map(function(x){ return { uid:++seq, defKey:x.defKey, r:x.r, st:x.st || {}, src:x.src || {} }; });
+  patients = restored.concat(patients);
+  seq = Math.max(seq, d.seq || 0);
+  loadSeq = Math.max(loadSeq, d.loadSeq || 0);   // 新しく読み込むCSVの行キーと重ならないように
+  draftHideBox();
+  renderAll();
+  var first = document.querySelector(".paper");
+  if (first) first.scrollIntoView({ behavior:"smooth", block:"start" });
+}
+function draftInit(){
+  draftPending = draftRead();
+  if (!draftPending){ draftReady = true; return; }
+  var d = draftPending;
+  $("resumeInfo").textContent = d.patients.length + "人分（" + draftStamp(d.savedAt) + " 保存）";
+  $("resumeBox").hidden = false;
+}
+$("btnResume").addEventListener("click", draftResume);
+$("btnDiscard").addEventListener("click", function(){
+  if (!confirm("前回の続き（" + draftPending.patients.length + "人分）を消します。よろしいですか？")) return;
+  draftClear(); draftHideBox(); saveDraft();
+});
+
 // ============================================================
 // CSV読み込みと患者選択
 // ============================================================
@@ -3554,12 +3674,14 @@ function loadFile(file){
       return;
     }
     recs = [];
+    loadSeq++;
     for (var i=1;i<rows.length;i++){
       if (rows[i].length < 5) continue;
       var o = {};
       head.forEach(function(h, k){ o[h] = rows[i][k]; });
       if (!col(o, "患者番号")) continue;
-      o.__key = col(o, "手術番号") || ("row" + i);
+      // 行の識別キー：CSVの何行目か＋読み込み回数（手術番号はExcelで開くと「3.2E+12」に化けて重複するため使わない）
+      o.__key = "L" + loadSeq + "R" + i;
       recs.push(o);
     }
     recs.sort(function(a, b){ return (col(a, "手術日") + col(a, "開始時刻")).localeCompare(col(b, "手術日") + col(b, "開始時刻")); });
@@ -3626,6 +3748,10 @@ $("pickBody").addEventListener("click", function(e){
 $("reg").addEventListener("change", function(){ if (recs.length) renderPick(); });
 
 $("btnMake").addEventListener("click", function(){
+  if (draftPending){
+    if (confirm("前回の続き（" + draftPending.patients.length + "人分）が残っています。\n\nOK：前回の続きを読み込んで、そこに追加する\nキャンセル：前回の続きを消して、新しく始める")) draftResume();
+    else { draftClear(); draftHideBox(); }
+  }
   var defKey = $("reg").value, have = {};
   patients.forEach(function(p){ have[p.r.__key + "|" + p.defKey] = true; });
   recs.forEach(function(r){
@@ -3654,8 +3780,12 @@ $("btnPrint").addEventListener("click", function(){
   var miss = patients.filter(function(P){ return document.querySelector("#paper" + P.uid + " .row.need"); }).length;
   if (miss && !confirm("黄色（未選択）の項目が残っている用紙が " + miss + " 枚あります。\n未選択の項目はQRに入らず、登録サイトで手入力になります。印刷しますか？")) return;
   window.print();
+  // 印刷したら自動保存を消す（このあと変更すると、また保存される）
+  clearTimeout(draftTimer);
+  if (draftReady){ draftClear(); draftSetState("🖨 印刷したので自動保存を消しました"); }
 });
 renderAll();
+draftInit();
 </script>
 </body>
 </html>
